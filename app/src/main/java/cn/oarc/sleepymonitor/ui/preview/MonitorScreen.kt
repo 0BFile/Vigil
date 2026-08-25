@@ -9,6 +9,7 @@ import android.content.res.Configuration
 import android.location.LocationManager
 import android.os.BatteryManager
 import android.util.Log
+import android.widget.Toast
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -52,6 +53,7 @@ import androidx.compose.material.icons.filled.Stop
 import androidx.compose.material.icons.filled.Videocam
 import androidx.compose.material.icons.filled.VideocamOff
 import androidx.compose.material.icons.filled.Wifi
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
@@ -61,6 +63,7 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.LocalMinimumInteractiveComponentSize
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.CompositionLocalProvider
@@ -80,6 +83,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
@@ -99,6 +103,7 @@ import cn.oarc.sleepymonitor.ui.settings.SettingsScreen
 import cn.oarc.sleepymonitor.ui.theme.SleepyMonitorTheme
 import cn.oarc.sleepymonitor.data.SettingsRepository
 import cn.oarc.sleepymonitor.data.AppSettings
+import cn.oarc.sleepymonitor.service.MonitorStateBus
 import cn.oarc.sleepymonitor.ui.settings.SettingsScreen
 import java.text.SimpleDateFormat
 import java.util.Date
@@ -182,7 +187,7 @@ fun MonitorScreen() {
     }
 
     var recording by remember { mutableStateOf(false) }
-    var monitoring by remember { mutableStateOf(false) }
+    val monitoring by MonitorStateBus.monitoring.collectAsState()
     var recordSeconds by remember { mutableLongStateOf(0L) }
     var torchMode by remember { mutableIntStateOf(TORCH_OFF) }
     var overlayOn by remember { mutableStateOf(false) }
@@ -190,7 +195,6 @@ fun MonitorScreen() {
     var selectedCameraId by remember { mutableStateOf<String?>(null) }
 
     val started = recording || monitoring
-    val overlayActive = overlayOn && recording
 
     DisposableEffect(Unit) {
         onDispose { cameraManager.release() }
@@ -225,20 +229,19 @@ fun MonitorScreen() {
 
     val onToggleRecord = {
         recording = !recording
-        if (!recording) overlayOn = false
         Unit
     }
     val onStartBoth = {
         recording = true
-        monitoring = true
+        MonitorStateBus.start()
     }
     val onStopAll = {
         recording = false
-        monitoring = false
+        MonitorStateBus.stop()
         overlayOn = false
     }
     val onToggleMonitor = {
-        monitoring = !monitoring
+        if (monitoring) MonitorStateBus.stop() else MonitorStateBus.start()
     }
     val onSetTorch = { mode: Int ->
         torchMode = mode
@@ -247,9 +250,6 @@ fun MonitorScreen() {
     val onSelectCamera = { id: String ->
         selectedCameraId = id
         cameraManager.bindCameraById(id, previewView, lifecycleOwner)
-    }
-    val onToggleOverlay = {
-        overlayOn = !overlayOn
     }
 
     val isPortrait = LocalConfiguration.current.orientation == Configuration.ORIENTATION_PORTRAIT
@@ -261,6 +261,25 @@ fun MonitorScreen() {
         "light" -> false
         "dark" -> true
         else -> isSystemInDarkTheme()
+    }
+    val overlayEnabled = appSettings.blackOverlay
+    val overlayActive = overlayOn && monitoring && overlayEnabled
+
+    var showOverlayConfirm by remember { mutableStateOf(false) }
+
+    LaunchedEffect(monitoring) {
+        if (!monitoring) {
+            overlayOn = false
+        }
+    }
+
+    val onToggleOverlay = {
+        if (overlayOn || !overlayEnabled) {
+            overlayOn = false
+        } else {
+            showOverlayConfirm = true
+        }
+        Unit
     }
 
     val activity = context as? Activity
@@ -325,6 +344,7 @@ fun MonitorScreen() {
     CompositionLocalProvider(LocalMinimumInteractiveComponentSize provides 0.dp) {
         when (val s = screen) {
             AppScreen.Preview -> if (isPortrait) {
+        Box(modifier = Modifier.fillMaxSize()) {
         Column(
             modifier = Modifier
                 .fillMaxSize()
@@ -355,18 +375,19 @@ fun MonitorScreen() {
                                 onSelect = onSelectCamera,
                             )
                         }
-        if (started) {
-            CircleIconButton(
-                icon = Icons.Filled.Smartphone,
-                onClick = onToggleOverlay,
-                active = overlayOn,
-            )
-        } else {
-            CircleIconButton(
-                icon = Icons.Filled.Settings,
-                onClick = { screen = AppScreen.Settings },
-            )
-        }
+                        when {
+                            !started ->
+                                CircleIconButton(
+                                    icon = Icons.Filled.Settings,
+                                    onClick = { screen = AppScreen.Settings },
+                                )
+                            overlayEnabled ->
+                                CircleIconButton(
+                                    icon = Icons.Filled.Smartphone,
+                                    onClick = onToggleOverlay,
+                                    active = overlayOn,
+                                )
+                        }
                     }
                     PreviewArea(
                         modifier = Modifier
@@ -374,7 +395,6 @@ fun MonitorScreen() {
                             .fillMaxHeight(),
                         cameraGranted = cameraGranted,
                         previewView = previewView,
-                        overlayOn = overlayActive,
                         onRequest = { permissionLauncher.launch(REQUIRED_PERMISSIONS) },
                         isPortrait = true,
                     )
@@ -421,7 +441,12 @@ fun MonitorScreen() {
              )
             Spacer(Modifier.height(CUTOUT_BUFFER))
         }
+        if (overlayActive) {
+            OverlayScrim(onExit = { overlayOn = false })
+        }
+        }
     } else {
+        Box(modifier = Modifier.fillMaxSize()) {
         Column(
             modifier = Modifier
                 .fillMaxSize()
@@ -439,6 +464,7 @@ fun MonitorScreen() {
                     cameraGranted = cameraGranted,
                     previewView = previewView,
                     overlayOn = overlayActive,
+                    overlayEnabled = overlayEnabled,
                     onRequest = { permissionLauncher.launch(REQUIRED_PERMISSIONS) },
                     recording = recording,
                     torchMode = torchMode,
@@ -470,6 +496,10 @@ fun MonitorScreen() {
                 Spacer(Modifier.width(CUTOUT_BUFFER))
             }
         }
+        if (overlayActive) {
+            OverlayScrim(onExit = { overlayOn = false })
+        }
+        }
         }
             is AppScreen.History -> HistoryScreen(
                 onBack = { screen = AppScreen.Preview },
@@ -483,6 +513,43 @@ fun MonitorScreen() {
                 onBack = { screen = AppScreen.History },
             )
         }
+        if (showOverlayConfirm) {
+            AlertDialog(
+                onDismissRequest = { showOverlayConfirm = false },
+                text = {
+                    Column {
+                        Text(
+                            text = "请知悉：开启后摄像头画面将被完全遮蔽。",
+                            fontWeight = FontWeight.Bold,
+                            fontSize = 15.sp,
+                            lineHeight = 20.sp,
+                        )
+                        Spacer(Modifier.height(4.dp))
+                        Text(
+                            text = "开启黑屏后，轻触屏幕以退出黑屏。",
+                            fontSize = 13.sp,
+                            lineHeight = 18.sp,
+                        )
+                        Spacer(Modifier.height(8.dp))
+                        Text(
+                            text = "在他人不知情的情况下进行录像可能违反当地法律，请确保您的使用场景已获得相关人员的知情同意。因不当使用产生的法律责任由您自行承担。",
+                            fontSize = 13.sp,
+                            lineHeight = 18.sp,
+                        )
+                    }
+                },
+                confirmButton = {
+                    TextButton(onClick = {
+                        showOverlayConfirm = false
+                        overlayOn = true
+                        Toast.makeText(context, "轻触以退出黑屏", Toast.LENGTH_SHORT).show()
+                    }) { Text("开启") }
+                },
+                dismissButton = {
+                    TextButton(onClick = { showOverlayConfirm = false }) { Text("取消") }
+                },
+            )
+        }
         }
     }
 }
@@ -493,6 +560,7 @@ private fun PreviewAndControls(
     cameraGranted: Boolean,
     previewView: PreviewView,
     overlayOn: Boolean,
+    overlayEnabled: Boolean,
     onRequest: () -> Unit,
     recording: Boolean,
     torchMode: Int,
@@ -549,7 +617,6 @@ private fun PreviewAndControls(
                     .weight(1f),
                 cameraGranted = cameraGranted,
                 previewView = previewView,
-                overlayOn = overlayOn,
                 onRequest = onRequest,
                 isPortrait = false,
             )
@@ -564,6 +631,7 @@ private fun PreviewAndControls(
                 onSelectCamera = onSelectCamera,
                 started = started,
                 overlayOn = overlayOn,
+                overlayEnabled = overlayEnabled,
                 onToggleOverlay = onToggleOverlay,
                 onOpenSettings = onOpenSettings,
             )
@@ -576,7 +644,6 @@ private fun PreviewArea(
     modifier: Modifier = Modifier,
     cameraGranted: Boolean,
     previewView: PreviewView,
-    overlayOn: Boolean,
     onRequest: () -> Unit,
     isPortrait: Boolean,
 ) {
@@ -586,13 +653,20 @@ private fun PreviewArea(
                 modifier = Modifier.aspectRatio(if (isPortrait) 3f / 4f else 4f / 3f),
                 factory = { previewView },
             )
-            if (overlayOn) {
-                Box(modifier = Modifier.fillMaxSize().background(Color.Black))
-            }
         } else {
             PermissionRequest(onRequest = onRequest)
         }
     }
+}
+
+@Composable
+private fun OverlayScrim(onExit: () -> Unit) {
+    Box(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(Color.Black)
+            .clickable { onExit() },
+    )
 }
 
 @Composable
@@ -605,6 +679,7 @@ private fun BottomControlsRow(
     onSelectCamera: (String) -> Unit,
     started: Boolean,
     overlayOn: Boolean,
+    overlayEnabled: Boolean,
     onToggleOverlay: () -> Unit,
     onOpenSettings: () -> Unit,
 ) {
@@ -625,14 +700,14 @@ private fun BottomControlsRow(
         } else {
             Spacer(Modifier.width(1.dp))
         }
-        if (started) {
-            CircleIconButton(
+        when {
+            !started -> CircleIconButton(icon = Icons.Filled.Settings, onClick = onOpenSettings)
+            overlayEnabled -> CircleIconButton(
                 icon = Icons.Filled.Smartphone,
                 onClick = onToggleOverlay,
                 active = overlayOn,
             )
-        } else {
-            CircleIconButton(icon = Icons.Filled.Settings, onClick = onOpenSettings)
+            else -> Box(Modifier.size(CONTROL))
         }
     }
 }
@@ -832,15 +907,29 @@ private fun RightPanel(
 
 @Composable
 private fun TopStatus() {
+    val context = LocalContext.current
     val now = rememberNowMillis()
     val date = dateFormat.format(Date(now))
     val time = timeFormat.format(Date(now))
-    Row(
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
-    ) {
-        Text(date, color = Color.White, fontSize = 18.sp, lineHeight = 20.sp)
-        Text(time, color = Color.White, fontSize = 18.sp, lineHeight = 20.sp)
+    val versionName = remember {
+        runCatching {
+            context.packageManager.getPackageInfo(context.packageName, 0).versionName
+        }.getOrNull() ?: ""
+    }
+    Column(horizontalAlignment = Alignment.CenterHorizontally) {
+        Text(
+            text = "PRE-DEV测试版本$versionName",
+            color = Color.White.copy(alpha = 0.7f),
+            fontSize = 12.sp,
+            lineHeight = 14.sp,
+        )
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            Text(date, color = Color.White, fontSize = 18.sp, lineHeight = 20.sp)
+            Text(time, color = Color.White, fontSize = 18.sp, lineHeight = 20.sp)
+        }
     }
 }
 

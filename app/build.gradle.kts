@@ -10,11 +10,11 @@ android {
     }
 
     defaultConfig {
-        applicationId = "cn.oarc.sleepymonitor"
+        applicationId = "cn.oarc.dev.smpre"
         minSdk = 29
         targetSdk = 37
-        versionCode = 11
-        versionName = "0.0.3fix1"
+        versionCode = 12
+        versionName = "0.1.1"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }

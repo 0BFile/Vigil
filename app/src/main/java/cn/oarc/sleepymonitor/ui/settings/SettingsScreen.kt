@@ -45,6 +45,8 @@ import androidx.compose.material.icons.filled.Security
 import androidx.compose.material.icons.filled.Sensors
 import androidx.compose.material.icons.filled.Tune
 import androidx.compose.material.icons.filled.Videocam
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Checkbox
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
@@ -53,6 +55,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -67,10 +70,12 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import cn.oarc.sleepymonitor.data.AppSettings
 import cn.oarc.sleepymonitor.data.SettingsRepository
+import cn.oarc.sleepymonitor.ui.overlay.OverlayLauncher
 import androidx.core.content.ContextCompat
 import android.content.pm.PackageManager
 import kotlinx.coroutines.launch
@@ -84,6 +89,7 @@ fun SettingsScreen(onBack: () -> Unit) {
 
     var query by remember { mutableStateOf("") }
     var openGroup by remember { mutableStateOf<String?>(null) }
+    var showLegalDialog by remember { mutableStateOf(false) }
 
     val filtered = SETTINGS_GROUPS.filter { g ->
         query.isBlank() || g.title.contains(query, ignoreCase = true) ||
@@ -191,6 +197,13 @@ fun SettingsScreen(onBack: () -> Unit) {
                                     selectedValue = settings.wakeLock,
                                     onSelect = { wl -> scope.launch { repo.setWakeLock(wl) } },
                                 )
+                            group.title == "监测设置" && label == "识别触发测试" ->
+                                SubRow(
+                                    title = label,
+                                    summary = "模拟触发：拉起浮窗弹卡（v0.1.1）",
+                                    showChevron = false,
+                                    onClick = { OverlayLauncher.launch(context) },
+                                )
                             else -> StubRow(label = label)
                         }
                     }
@@ -198,11 +211,96 @@ fun SettingsScreen(onBack: () -> Unit) {
                         SwitchSubRow(
                             title = "监测时启用全屏黑色遮罩",
                             checked = settings.blackOverlay,
-                            onCheckedChange = { bo -> scope.launch { repo.setBlackOverlay(bo) } },
+                            onCheckedChange = { bo ->
+                                if (bo) {
+                                    showLegalDialog = true
+                                } else {
+                                    scope.launch { repo.setBlackOverlay(false) }
+                                }
+                            },
+                        )
+                        Text(
+                            text = "在他人不知情的情况下进行录像可能违反当地法律，请确保您的使用场景已获得相关人员的知情同意。因不当使用产生的法律责任由您自行承担。",
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            fontSize = 12.sp,
+                            lineHeight = 16.sp,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 16.dp, vertical = 8.dp),
                         )
                     }
                     Spacer(Modifier.height(24.dp))
                 }
+            }
+            if (showLegalDialog) {
+                var acknowledged by remember { mutableStateOf(false) }
+                AlertDialog(
+                    onDismissRequest = { showLegalDialog = false },
+                    title = { Text("法律风险提示", fontWeight = FontWeight.Bold, fontSize = 22.sp) },
+                    text = {
+                        Column {
+                            Text(
+                                text = "您正在开启“全屏黑色遮罩”功能。开启后，他人将无法看到摄像头画面。",
+                                color = MaterialTheme.colorScheme.onSurface,
+                                fontWeight = FontWeight.Bold,
+                                fontSize = 16.sp,
+                                lineHeight = 23.sp,
+                            )
+                            Spacer(Modifier.height(10.dp))
+                            Text(
+                                text = "在他人不知情的情况下进行录像可能违反当地法律，请确保您的使用场景已获得相关人员的知情同意。",
+                                color = MaterialTheme.colorScheme.onSurface,
+                                fontSize = 15.sp,
+                                lineHeight = 21.sp,
+                            )
+                            Spacer(Modifier.height(10.dp))
+                            Text(
+                                text = "请确认：",
+                                color = MaterialTheme.colorScheme.onSurface,
+                                fontWeight = FontWeight.Bold,
+                                fontSize = 15.sp,
+                                lineHeight = 21.sp,
+                            )
+                            listOf(
+                                "您具有监控场所的合法权力",
+                                "您的使用方式不侵犯他人隐私权",
+                                "使用前已向相关方明确告知监控行为（如适用）",
+                                "因不当使用产生的法律后果由您自行承担。",
+                            ).forEach { line ->
+                                Text(
+                                    text = line,
+                                    color = MaterialTheme.colorScheme.onSurface,
+                                    fontSize = 15.sp,
+                                    lineHeight = 22.sp,
+                                )
+                            }
+                            Spacer(Modifier.height(12.dp))
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                modifier = Modifier.clickable { acknowledged = !acknowledged },
+                            ) {
+                                Checkbox(checked = acknowledged, onCheckedChange = { acknowledged = it })
+                                Text(
+                                    text = "我已知悉",
+                                    color = MaterialTheme.colorScheme.onSurface,
+                                    fontSize = 14.sp,
+                                )
+                            }
+                        }
+                    },
+                    confirmButton = {
+                        TextButton(
+                            onClick = {
+                                showLegalDialog = false
+                                scope.launch { repo.setBlackOverlay(true) }
+                            },
+                            enabled = acknowledged,
+                        ) { Text("启用") }
+                    },
+                    dismissButton = {
+                        TextButton(onClick = { showLegalDialog = false }) { Text("取消") }
+                    },
+                )
             }
         }
         return
