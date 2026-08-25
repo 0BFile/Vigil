@@ -8,6 +8,7 @@ import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -38,9 +39,12 @@ import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.DoneAll
+import androidx.compose.material.icons.filled.FileDownload
+import androidx.compose.material.icons.filled.FilterAlt
 import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Share
+import androidx.compose.material.icons.automirrored.filled.Sort
 import androidx.compose.material3.Button
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
@@ -61,6 +65,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.style.TextOverflow
@@ -68,8 +74,19 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.platform.LocalConfiguration
 import android.content.res.Configuration
+import android.content.ContentUris
+import android.provider.MediaStore
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.WindowInsetsSides
+import androidx.compose.foundation.layout.only
+import androidx.compose.foundation.layout.safeDrawing
+import androidx.compose.foundation.layout.windowInsetsPadding
 
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
 fun HistoryScreen(
     onBack: () -> Unit,
@@ -77,11 +94,17 @@ fun HistoryScreen(
 ) {
     val context = LocalContext.current
     var items by remember { mutableStateOf(HistoryRepository.snapshot()) }
+    var appeared by remember { mutableStateOf(false) }
+    androidx.compose.runtime.LaunchedEffect(Unit) {
+        items = HistoryRepository.load(context)
+        appeared = true
+    }
     var searchActive by remember { mutableStateOf(false) }
     var query by remember { mutableStateOf("") }
     var selectionMode by remember { mutableStateOf(false) }
     var selected by remember { mutableStateOf(setOf<Long>()) }
     var menuOpen by remember { mutableStateOf(false) }
+    val scope = androidx.compose.runtime.rememberCoroutineScope()
     val isPortrait = LocalConfiguration.current.orientation == Configuration.ORIENTATION_PORTRAIT
 
     BackHandler(enabled = selectionMode) {
@@ -94,49 +117,75 @@ fun HistoryScreen(
             it.location.contains(query, ignoreCase = true)
     }
 
+    Box(modifier = Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) {
+    androidx.compose.animation.AnimatedVisibility(
+        visible = appeared,
+        enter = fadeIn(tween(260)) +
+            androidx.compose.animation.slideInVertically(tween(260)) { it / 24 },
+) {
     Column(
         modifier = Modifier
             .fillMaxSize()
-            .background(Color.Black)
-            .statusBarsPadding(),
+            .background(MaterialTheme.colorScheme.background)
+            .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Top)),
     ) {
         Row(
             modifier = Modifier
                 .fillMaxWidth()
                 .height(52.dp)
-                .background(Color.Black)
+                .background(MaterialTheme.colorScheme.background)
                 .padding(horizontal = 4.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             IconButton(onClick = onBack) {
-                Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = null, tint = Color.White)
+                Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = null, tint = MaterialTheme.colorScheme.onSurface)
             }
             Text(
                 text = if (selectionMode) "已选 ${selected.size}" else "历史记录",
-                color = Color.White,
+                color = MaterialTheme.colorScheme.onSurface,
                 fontSize = 20.sp,
+                fontWeight = androidx.compose.ui.text.font.FontWeight.Bold,
                 modifier = Modifier.weight(1f),
             )
             IconButton(onClick = { searchActive = !searchActive }) {
                 Icon(
                     imageVector = Icons.Filled.Search,
                     contentDescription = null,
-                    tint = if (searchActive) MaterialTheme.colorScheme.primary else Color.White,
+                    tint = if (searchActive) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface,
                 )
-            }
-            IconButton(onClick = {
-                selectionMode = !selectionMode
-                selected = emptySet()
-            }) {
-                Icon(Icons.Filled.DoneAll, contentDescription = null, tint = Color.White)
             }
             Box {
                 IconButton(onClick = { menuOpen = true }) {
-                    Icon(Icons.Filled.MoreVert, contentDescription = null, tint = Color.White)
+                    Icon(Icons.Filled.MoreVert, contentDescription = null, tint = MaterialTheme.colorScheme.onSurface)
                 }
-                DropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
-                    DropdownMenuItem(text = { Text("筛选") }, onClick = { menuOpen = false })
-                    DropdownMenuItem(text = { Text("排序方式") }, onClick = { menuOpen = false })
+                DropdownMenu(
+                    expanded = menuOpen,
+                    onDismissRequest = { menuOpen = false },
+                    containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+                ) {
+                    DropdownMenuItem(
+                        leadingIcon = { Icon(Icons.Filled.DoneAll, contentDescription = null, tint = MaterialTheme.colorScheme.onSurface) },
+                        text = { Text("多选", color = MaterialTheme.colorScheme.onSurface) },
+                        onClick = {
+                            menuOpen = false
+                            selectionMode = !selectionMode
+                            selected = emptySet()
+                        },
+                    )
+                    DropdownMenuItem(
+                        leadingIcon = { Icon(Icons.Filled.FilterAlt, contentDescription = null, tint = MaterialTheme.colorScheme.onSurface) },
+                        text = { Text("筛选", color = MaterialTheme.colorScheme.onSurface) },
+                        onClick = {
+                            menuOpen = false
+                        },
+                    )
+                    DropdownMenuItem(
+                        leadingIcon = { Icon(Icons.AutoMirrored.Filled.Sort, contentDescription = null, tint = MaterialTheme.colorScheme.onSurface) },
+                        text = { Text("排序", color = MaterialTheme.colorScheme.onSurface) },
+                        onClick = {
+                            menuOpen = false
+                        },
+                    )
                 }
             }
         }
@@ -151,7 +200,7 @@ fun HistoryScreen(
                     .fillMaxWidth()
                     .padding(horizontal = 8.dp, vertical = 2.dp)
                     .height(45.dp)
-                    .background(Color(0xFF1E1E1E), RoundedCornerShape(50))
+                    .background(MaterialTheme.colorScheme.surfaceContainerHigh, RoundedCornerShape(50))
                     .padding(horizontal = 16.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
@@ -160,12 +209,12 @@ fun HistoryScreen(
                         value = query,
                         onValueChange = { query = it },
                         singleLine = true,
-                        textStyle = TextStyle(color = Color.White, fontSize = 15.sp),
+                        textStyle = TextStyle(color = MaterialTheme.colorScheme.onSurface, fontSize = 15.sp),
                         cursorBrush = SolidColor(MaterialTheme.colorScheme.primary),
                         modifier = Modifier.fillMaxWidth(),
                     )
                     if (query.isEmpty()) {
-                        Text("搜索...", color = Color.White.copy(alpha = 0.35f), fontSize = 15.sp)
+                        Text("搜索...", color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.35f), fontSize = 15.sp)
                     }
                 }
                 if (query.isNotEmpty()) {
@@ -176,7 +225,7 @@ fun HistoryScreen(
                             .clickable { query = "" },
                         contentAlignment = Alignment.Center,
                     ) {
-                        Icon(Icons.Filled.Close, contentDescription = null, tint = Color.White, modifier = Modifier.size(13.dp))
+                        Icon(Icons.Filled.Close, contentDescription = null, tint = MaterialTheme.colorScheme.onSurface, modifier = Modifier.size(13.dp))
                     }
                 }
             }
@@ -192,6 +241,7 @@ fun HistoryScreen(
             horizontalArrangement = Arrangement.spacedBy(8.dp),
         ) {
             items(filtered, key = { it.id }) { item ->
+                Box(modifier = Modifier.animateItem()) {
                 HistoryCard(
                     item = item,
                     selectionMode = selectionMode,
@@ -209,33 +259,46 @@ fun HistoryScreen(
                         selected = setOf(item.id)
                     },
                 )
+                }
             }
         }
 
-        if (selectionMode && selected.isNotEmpty()) {
+        androidx.compose.animation.AnimatedVisibility(
+            visible = selectionMode && selected.isNotEmpty(),
+            enter = expandVertically(tween(180)) + fadeIn(tween(180)),
+            exit = shrinkVertically(tween(180)) + fadeOut(tween(180)),
+        ) {
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
                     .height(56.dp)
-                    .background(Color(0xFF1E1E1E))
+                    .background(MaterialTheme.colorScheme.surfaceContainerHigh)
                     .padding(horizontal = 16.dp),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.SpaceBetween,
             ) {
                 Button(onClick = {
-                    items = items.filterNot { it.id in selected }
-                    selected = emptySet()
-                    selectionMode = false
+                    scope.launch {
+                        val ids = selected.toList()
+                        withContext(Dispatchers.IO) {
+                            ids.forEach { HistoryRepository.delete(context, it) }
+                        }
+                        items = HistoryRepository.load(context)
+                        selected = emptySet()
+                        selectionMode = false
+                    }
                 }) {
                     Icon(Icons.Filled.Delete, contentDescription = null, modifier = Modifier.size(18.dp))
                     Spacer(Modifier.width(4.dp))
                     Text("删除")
                 }
                 IconButton(onClick = { /* 分享占位 */ }) {
-                    Icon(Icons.Filled.Share, contentDescription = null, tint = Color.White)
+                    Icon(Icons.Filled.Share, contentDescription = null, tint = MaterialTheme.colorScheme.onSurface)
                 }
             }
         }
+    }
+    }
     }
 }
 
@@ -248,10 +311,28 @@ private fun HistoryCard(
     onClick: () -> Unit,
     onLongClick: () -> Unit,
 ) {
+    val cardContext = LocalContext.current
+    val thumb by androidx.compose.runtime.produceState<android.graphics.Bitmap?>(
+        initialValue = null,
+        key1 = item.id,
+    ) {
+        value = if (item.id > 0) {
+            runCatching {
+                cardContext.contentResolver.loadThumbnail(
+                    ContentUris.withAppendedId(MediaStore.Video.Media.EXTERNAL_CONTENT_URI, item.id),
+                    android.util.Size(480, 270),
+                    null,
+                )
+            }.getOrNull()
+        } else {
+            null
+        }
+    }
+    val thumbBitmap = thumb
     Column(
         modifier = Modifier
             .clip(RoundedCornerShape(8.dp))
-            .background(Color(0xFF161616))
+            .background(MaterialTheme.colorScheme.surfaceContainerLow)
             .then(
                 if (isSelected) Modifier.border(2.dp, MaterialTheme.colorScheme.primary, RoundedCornerShape(8.dp))
                 else Modifier
@@ -262,10 +343,23 @@ private fun HistoryCard(
             modifier = Modifier
                 .fillMaxWidth()
                 .aspectRatio(16f / 9f)
-                .background(Color.DarkGray),
+                .background(MaterialTheme.colorScheme.surfaceContainerHighest),
             contentAlignment = Alignment.Center,
         ) {
-            Text("画面", color = Color.White.copy(alpha = 0.5f), fontSize = 13.sp)
+            if (thumbBitmap != null) {
+                Image(
+                    bitmap = thumbBitmap.asImageBitmap(),
+                    contentDescription = null,
+                    modifier = Modifier.fillMaxSize(),
+                    contentScale = ContentScale.Crop,
+                )
+            } else {
+                Text(
+                    if (item.id > 0) "画面" else "记录",
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    fontSize = 13.sp,
+                )
+            }
             if (isSelected) {
                 Box(
                     modifier = Modifier
@@ -281,9 +375,9 @@ private fun HistoryCard(
             }
         }
         Column(modifier = Modifier.padding(horizontal = 8.dp, vertical = 6.dp)) {
-            Text(item.startText, color = Color.White, fontSize = 15.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
-            Text(item.location, color = Color.White.copy(alpha = 0.7f), fontSize = 14.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
-            Text("${item.sizeText} ${item.durationText}", color = Color.White.copy(alpha = 0.5f), fontSize = 12.sp)
+            Text(item.startText, color = MaterialTheme.colorScheme.onSurface, fontSize = 15.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(item.location, color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 14.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text("${item.sizeText} ${item.durationText}", color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 12.sp)
         }
     }
 }

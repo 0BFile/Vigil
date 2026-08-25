@@ -7,7 +7,14 @@ import java.util.Locale
 object FileHelper {
 
     const val DEFAULT_VIDEO_DIR = "Movies/SleepyMonitor"
+    const val DEFAULT_AUDIO_DIR = "Recordings/SleepyMonitor"
     private const val FALLBACK_PATTERN = "yyyyMMdd_HHmmss"
+
+    fun videoRelativeDir(setting: String): String =
+        if (setting.isBlank() || setting.startsWith("content:")) DEFAULT_VIDEO_DIR else setting
+
+    fun audioRelativeDir(setting: String): String =
+        if (setting.isBlank() || setting.startsWith("content:")) DEFAULT_AUDIO_DIR else setting
 
     fun buildFileName(pattern: String, at: Long = System.currentTimeMillis()): String {
         val safePattern = pattern.trim().ifEmpty { FALLBACK_PATTERN }

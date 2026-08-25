@@ -10,6 +10,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.ChevronRight
@@ -56,7 +57,7 @@ data class SettingsGroup(
 
 val SETTINGS_GROUPS = listOf(
     SettingsGroup("通用与界面设置", Icons.Filled.Tune, Color(0xFF1E88E5), listOf("语言", "深色模式", "监测时启用全屏黑色遮罩", "生物识别", "接入电源提示", "使用唤醒锁", "系统锁定后App行为", "后台保活引导")),
-    SettingsGroup("画面与音频采样设置", Icons.Filled.Videocam, Color(0xFF8E24AA), listOf("画面采样开关", "默认摄像头", "分辨率", "帧率范围", "音频采样开关", "解析度", "麦克风测试")),
+    SettingsGroup("采样设置", Icons.Filled.Videocam, Color(0xFF8E24AA), listOf("画面采样开关", "默认摄像头", "分辨率", "帧率范围", "音频采样开关", "解析度", "麦克风测试")),
     SettingsGroup("监测设置", Icons.Filled.Sensors, Color(0xFF00897B), listOf("监测画面范围", "分辨率", "抽帧", "识别触发测试", "分贝触发测试", "curl保活间隔", "ping测试", "陀螺仪与加速度计测试")),
     SettingsGroup("告警与触发设置", Icons.Filled.Notifications, Color(0xFFF4511E), listOf("关闭 / 全局 / 映射")),
     SettingsGroup("录制设置", Icons.Filled.FiberManualRecord, Color(0xFF43A047), listOf("录制开关", "文件存储位置", "隐藏相册", "按每次开始分文件夹保存", "声音视频分开保存", "文件命名方式", "保存分辨率设置", "非触发时抽帧", "触发时抽帧", "时间水印", "记录事件log", "每X分钟分片", "循环录制覆盖设置", "最长录制时间")),
@@ -165,6 +166,7 @@ fun DropdownSubRow(
 fun SwitchSubRow(
     title: String,
     checked: Boolean,
+    desc: String? = null,
     onCheckedChange: (Boolean) -> Unit,
 ) {
     Row(
@@ -174,7 +176,12 @@ fun SwitchSubRow(
         horizontalArrangement = Arrangement.SpaceBetween,
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Text(title, color = MaterialTheme.colorScheme.onSurface, fontSize = 16.sp)
+        Column(modifier = Modifier.weight(1f)) {
+            Text(title, color = MaterialTheme.colorScheme.onSurface, fontSize = 16.sp)
+            if (desc != null) {
+                Text(desc, color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 12.sp, lineHeight = 15.sp)
+            }
+        }
         Switch(checked = checked, onCheckedChange = onCheckedChange)
     }
 }
@@ -212,7 +219,7 @@ fun InputSubBlock(
     numericOnly: Boolean = false,
 ) {
     Column(modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp)) {
-        Text(title, color = MaterialTheme.colorScheme.onSurface, fontSize = 15.sp)
+        Text(title, color = MaterialTheme.colorScheme.onSurface, fontSize = 16.sp)
         Spacer(Modifier.height(6.dp))
         OutlinedTextField(
             value = value,
@@ -228,5 +235,60 @@ fun InputSubBlock(
             ),
             modifier = Modifier.fillMaxWidth(),
         )
+    }
+}
+
+@Composable
+fun InputRow(
+    title: String,
+    value: String,
+    onValueChange: (String) -> Unit,
+    placeholder: String,
+    numericOnly: Boolean = false,
+) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 16.dp, vertical = 8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        Text(
+            title,
+            color = MaterialTheme.colorScheme.onSurface,
+            fontSize = 16.sp,
+            modifier = Modifier.weight(1f),
+            maxLines = 1,
+        )
+        Box(
+            modifier = Modifier
+                .widthIn(min = 56.dp, max = 110.dp)
+                .clip(RoundedCornerShape(8.dp))
+                .background(MaterialTheme.colorScheme.surfaceContainerHigh)
+                .padding(horizontal = 10.dp, vertical = 7.dp),
+            contentAlignment = Alignment.CenterEnd,
+        ) {
+            androidx.compose.foundation.text.BasicTextField(
+                value = value,
+                onValueChange = { v ->
+                    onValueChange(if (numericOnly) v.filter { ch -> ch.isDigit() } else v)
+                },
+                singleLine = true,
+                textStyle = androidx.compose.ui.text.TextStyle(
+                    color = MaterialTheme.colorScheme.onSurface,
+                    fontSize = 16.sp,
+                ),
+                cursorBrush = androidx.compose.ui.graphics.SolidColor(MaterialTheme.colorScheme.primary),
+                modifier = Modifier.fillMaxWidth(),
+            )
+            if (value.isEmpty()) {
+                Text(
+                    placeholder,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.55f),
+                    fontSize = 12.sp,
+                    maxLines = 1,
+                )
+            }
+        }
     }
 }

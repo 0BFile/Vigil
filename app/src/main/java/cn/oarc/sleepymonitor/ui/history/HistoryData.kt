@@ -1,5 +1,14 @@
 package cn.oarc.sleepymonitor.ui.history
 
+import android.content.ContentUris
+import android.content.Context
+import android.provider.MediaStore
+import java.io.File
+import java.text.ParseException
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
+
 data class HistoryEvent(
     val label: String,
     val startSec: Int,
@@ -26,62 +35,123 @@ data class HistoryItem(
 
 object HistoryRepository {
 
-    private val items = listOf(
-        HistoryItem(
-            id = 1L,
-            startText = "2026-08-24 14:32",
-            location = "北京·朝阳区",
-            sizeBytes = 25_690_112L,
-            durationSec = 30,
-            events = listOf(
-                HistoryEvent("人形检测", 12, 18),
-                HistoryEvent("画面变化", 26, 31),
-            ),
-        ),
-        HistoryItem(
-            id = 2L,
-            startText = "2026-08-24 12:15",
-            location = "北京·海淀区",
-            sizeBytes = 8_601_600L,
-            durationSec = 10,
-            events = listOf(HistoryEvent("音量监测", 4, 6)),
-        ),
-        HistoryItem(
-            id = 3L,
-            startText = "2026-08-24 11:32",
-            location = "北京·朝阳区",
-            sizeBytes = 41_943_040L,
-            durationSec = 55,
-            events = listOf(
-                HistoryEvent("人形检测", 8, 15),
-                HistoryEvent("加速度计", 40, 44),
-            ),
-        ),
-        HistoryItem(
-            id = 4L,
-            startText = "2026-08-24 10:15",
-            location = "北京·海淀区",
-            sizeBytes = 17_825_792L,
-            durationSec = 22,
-            events = emptyList(),
-        ),
-        HistoryItem(
-            id = 5L,
-            startText = "2026-08-23 09:32",
-            location = "北京·朝阳区",
-            sizeBytes = 34_603_008L,
-            durationSec = 48,
-            events = listOf(HistoryEvent("画面变化", 5, 9)),
-        ),
-        HistoryItem(
-            id = 6L,
-            startText = "2026-08-23 08:11",
-            location = "北京·朝阳区",
-            sizeBytes = 2_097_152L,
-            durationSec = 5,
-            events = emptyList(),
-        ),
+    private var cache: List<HistoryItem> = emptyList()
+
+    fun snapshot(): List<HistoryItem> = cache
+
+    private data class RawVideo(
+        val id: Long,
+        val epochSec: Long,
+        val sizeBytes: Long,
+        val durationSec: Int,
     )
 
-    fun snapshot(): List<HistoryItem> = items
+    private data class LogEntry(
+        val file: File,
+        val epochStart: Long,
+        val epochEnd: Long,
+        val durationMs: Long,
+    )
+
+    private fun logIdFor(path: String): Long =
+        -((path.hashCode().toLong() and 0x7FFFFFFFL))
+
+    fun load(context: Context): List<HistoryItem> {
+        val videos = mutableListOf<RawVideo>()
+        runCatching {
+            val collection = MediaStore.Video.Media.getContentUri(MediaStore.VOLUME_EXTERNAL)
+            val projection = arrayOf(
+                MediaStore.Video.Media._ID,
+                MediaStore.Video.Media.DATE_ADDED,
+                MediaStore.Video.Media.SIZE,
+                MediaStore.Video.Media.DURATION,
+                MediaStore.Video.Media.RELATIVE_PATH,
+            )
+            context.contentResolver.query(
+                collection,
+                projection,
+                null,
+                null,
+                "${MediaStore.Video.Media.DATE_ADDED} DESC",
+            )?.use { c ->
+                val idCol = c.getColumnIndexOrThrow(MediaStore.Video.Media._ID)
+                val dateCol = c.getColumnIndexOrThrow(MediaStore.Video.Media.DATE_ADDED)
+                val sizeCol = c.getColumnIndexOrThrow(MediaStore.Video.Media.SIZE)
+                val durCol = c.getColumnIndexOrThrow(MediaStore.Video.Media.DURATION)
+                val pathCol = c.getColumnIndexOrThrow(MediaStore.Video.Media.RELATIVE_PATH)
+                while (c.moveToNext()) {
+                    val rel = c.getString(pathCol) ?: ""
+                    if (!rel.contains("SleepyMonitor", ignoreCase = true)) continue
+                    videos += RawVideo(
+                        id = c.getLong(idCol),
+                        epochSec = c.getLong(dateCol),
+                        sizeBytes = c.getLong(sizeCol),
+                        durationSec = ((c.getLong(durCol).coerceAtLeast(0L)) / 1000L).toInt(),
+                    )
+                }
+            }
+        }
+
+        val logs = mutableListOf<LogEntry>()
+        runCatching {
+            val logDir = File(context.getExternalFilesDir(null), "Data/record")
+            val files = logDir.listFiles { f -> f.isFile && f.name.endsWith(".txt") } ?: emptyArray()
+            for (f in files) {
+                val lines = runCatching { f.readLines() }.getOrDefault(emptyList())
+                val startLine = lines.firstOrNull { it.startsWith("START ") } ?: continue
+                val endLine = lines.lastOrNull { it.startsWith("END ") }
+                val tsText = startLine.removePrefix("START ").trim().take(19)
+                val start = parseEpoch(tsText) ?: (f.lastModified() / 1000L)
+                val durationMs = endLine?.substringAfter("DURATION_MS ", "")?.toLongOrNull() ?: 0L
+                val end = if (durationMs > 0) start + durationMs / 1000L else start + f.lastModified() / 1000L % 60
+                logs += LogEntry(f, start, end, durationMs)
+            }
+        }
+        logs.sortByDescending { it.epochStart }
+
+        val items = logs.map { log ->
+            val matched = videos.firstOrNull { v ->
+                v.epochSec >= log.epochStart - 2 && v.epochSec <= log.epochEnd + 5
+            }
+            HistoryItem(
+                id = matched?.id ?: logIdFor(log.file.absolutePath),
+                startText = formatEpoch(log.epochStart) ?: "--",
+                location = "--",
+                sizeBytes = matched?.sizeBytes ?: log.file.length(),
+                durationSec = matched?.durationSec ?: ((log.durationMs.coerceAtLeast(0L)) / 1000L).toInt(),
+                events = emptyList(),
+            )
+        }
+
+        cache = items
+        return items
+    }
+
+    fun delete(context: Context, id: Long): Boolean {
+        return if (id > 0) {
+            runCatching {
+                context.contentResolver.delete(
+                    ContentUris.withAppendedId(MediaStore.Video.Media.EXTERNAL_CONTENT_URI, id),
+                    null,
+                    null,
+                )
+            }.getOrDefault(0) > 0
+        } else {
+            runCatching {
+                val logDir = File(context.getExternalFilesDir(null), "Data/record")
+                logDir.listFiles()?.firstOrNull { logIdFor(it.absolutePath) == id }?.delete() == true
+            }.getOrDefault(false)
+        }
+    }
+
+    private fun formatEpoch(sec: Long): String? {
+        if (sec <= 0) return null
+        return SimpleDateFormat("yyyy-MM-dd HH:mm", Locale.getDefault()).format(Date(sec * 1000))
+    }
+
+    private fun parseEpoch(text: String): Long? = try {
+        SimpleDateFormat("yyyy-MM-dd HH:mm:ss", Locale.getDefault()).parse(text)?.time?.div(1000L)
+    } catch (_: ParseException) {
+        null
+    }
 }
