@@ -265,44 +265,6 @@ private fun SettingsMainList(
                     Icon(Icons.Filled.ChevronRight, contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
             }
-            item(key = "onboarding-entry") {
-                val entryContext = LocalContext.current
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .clip(RoundedCornerShape(14.dp))
-                        .background(MaterialTheme.colorScheme.surfaceContainerLow)
-                        .clickable {
-                            runCatching {
-                                entryContext.startActivity(
-                                    Intent(entryContext, cn.oarc.sleepymonitor.ui.onboarding.OnboardingActivity::class.java),
-                                )
-                            }
-                        }
-                        .padding(horizontal = 14.dp, vertical = 14.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Box(
-                        modifier = Modifier
-                            .size(44.dp)
-                            .clip(CircleShape)
-                            .background(Color(0xFF5C6BC0)),
-                        contentAlignment = Alignment.Center,
-                    ) {
-                        Icon(Icons.Filled.Info, contentDescription = null, tint = Color.White, modifier = Modifier.size(22.dp))
-                    }
-                    Spacer(Modifier.width(16.dp))
-                    Column(modifier = Modifier.weight(1f)) {
-                        Text("初次启动引导", color = MaterialTheme.colorScheme.onSurface, fontSize = 17.sp)
-                        Text(
-                            "重新运行首次启动向导（非设置项）",
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            fontSize = 12.sp,
-                            lineHeight = 15.sp,
-                        )
-                    }
-                }
-            }
         }
     }
 }
@@ -460,6 +422,21 @@ private fun GeneralGroupPage(
         Spacer(Modifier.height(10.dp))
         GroupSection(header = null) {
             SubRow("后台保活引导")
+        }
+        Spacer(Modifier.height(10.dp))
+        GroupSection(header = null) {
+            val onboardContext = LocalContext.current
+            SubRow(
+                title = "初次启动引导",
+                summary = "重新运行首次启动向导",
+                onClick = {
+                    runCatching {
+                        onboardContext.startActivity(
+                            Intent(onboardContext, cn.oarc.sleepymonitor.ui.onboarding.OnboardingActivity::class.java),
+                        )
+                    }
+                },
+            )
         }
         Spacer(Modifier.height(24.dp))
     }
@@ -906,9 +883,9 @@ private fun AlertsGroupPage(
             .fillMaxSize()
             .verticalScroll(rememberScrollState()),
     ) {
-        GroupSection(header = "告警模式") {
+        GroupSection(header = null) {
             ToggleGroupBlock(
-                title = "触发后执行方式",
+                title = "触发与执行模式",
                 options = listOf(Opt("off", "关闭"), Opt("global", "全局"), Opt("map", "映射")),
                 selectedValue = settings.alarmMode,
                 onSelect = { v -> scope.launch { repo.setAlarmMode(v) } },

@@ -86,6 +86,15 @@ import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.windowInsetsPadding
 
+private enum class SortMode(val label: String) {
+    TimeDesc("按时间：晚 → 早"),
+    TimeAsc("按时间：早 → 晚"),
+    SizeDesc("按空间：大 → 小"),
+    SizeAsc("按空间：小 → 大"),
+    DurationDesc("按时长：长 → 短"),
+    DurationAsc("按时长：短 → 长"),
+}
+
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
 fun HistoryScreen(
@@ -104,6 +113,8 @@ fun HistoryScreen(
     var selectionMode by remember { mutableStateOf(false) }
     var selected by remember { mutableStateOf(setOf<Long>()) }
     var menuOpen by remember { mutableStateOf(false) }
+    var showSortMenu by remember { mutableStateOf(false) }
+    var sortMode by remember { mutableStateOf(SortMode.TimeDesc) }
     val scope = androidx.compose.runtime.rememberCoroutineScope()
     val isPortrait = LocalConfiguration.current.orientation == Configuration.ORIENTATION_PORTRAIT
 
@@ -115,6 +126,15 @@ fun HistoryScreen(
     val filtered = items.filter {
         query.isBlank() || it.startText.contains(query, ignoreCase = true) ||
             it.location.contains(query, ignoreCase = true)
+    }
+
+    val displayed = when (sortMode) {
+        SortMode.TimeDesc -> filtered.sortedByDescending { it.startText }
+        SortMode.TimeAsc -> filtered.sortedBy { it.startText }
+        SortMode.SizeDesc -> filtered.sortedByDescending { it.sizeBytes }
+        SortMode.SizeAsc -> filtered.sortedBy { it.sizeBytes }
+        SortMode.DurationDesc -> filtered.sortedByDescending { it.durationSec }
+        SortMode.DurationAsc -> filtered.sortedBy { it.durationSec }
     }
 
     Box(modifier = Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) {
@@ -184,8 +204,30 @@ fun HistoryScreen(
                         text = { Text("排序", color = MaterialTheme.colorScheme.onSurface) },
                         onClick = {
                             menuOpen = false
+                            showSortMenu = true
                         },
                     )
+                }
+                DropdownMenu(
+                    expanded = showSortMenu,
+                    onDismissRequest = { showSortMenu = false },
+                    containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+                ) {
+                    SortMode.entries.forEach { mode ->
+                        DropdownMenuItem(
+                            text = {
+                                Text(
+                                    mode.label,
+                                    color = if (mode == sortMode) MaterialTheme.colorScheme.primary
+                                    else MaterialTheme.colorScheme.onSurface,
+                                )
+                            },
+                            onClick = {
+                                sortMode = mode
+                                showSortMenu = false
+                            },
+                        )
+                    }
                 }
             }
         }
@@ -240,7 +282,7 @@ fun HistoryScreen(
             verticalArrangement = Arrangement.spacedBy(8.dp),
             horizontalArrangement = Arrangement.spacedBy(8.dp),
         ) {
-            items(filtered, key = { it.id }) { item ->
+            items(displayed, key = { it.id }) { item ->
                 Box(modifier = Modifier.animateItem()) {
                 HistoryCard(
                     item = item,
