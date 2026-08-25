@@ -13,6 +13,13 @@ import android.widget.Toast
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideOutHorizontally
+import androidx.compose.animation.togetherWith
 import androidx.camera.core.CameraSelector
 import androidx.camera.view.PreviewView
 import androidx.compose.foundation.background
@@ -53,8 +60,8 @@ import androidx.compose.material.icons.filled.Stop
 import androidx.compose.material.icons.filled.Videocam
 import androidx.compose.material.icons.filled.VideocamOff
 import androidx.compose.material.icons.filled.Wifi
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -97,13 +104,20 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import cn.oarc.sleepymonitor.camera.CameraItem
 import cn.oarc.sleepymonitor.camera.CameraManager
+import cn.oarc.sleepymonitor.camera.FrameAnalyzer
+import cn.oarc.sleepymonitor.camera.ManagerRecorder
+import cn.oarc.sleepymonitor.camera.RecordRequest
+import cn.oarc.sleepymonitor.camera.RecordState
+import cn.oarc.sleepymonitor.sensor.AudioMonitor
+import cn.oarc.sleepymonitor.service.MonitorStateBus
+import cn.oarc.sleepymonitor.utils.FileHelper
+import cn.oarc.sleepymonitor.utils.RecordEventLogger
 import cn.oarc.sleepymonitor.ui.history.HistoryDetailScreen
 import cn.oarc.sleepymonitor.ui.history.HistoryScreen
 import cn.oarc.sleepymonitor.ui.settings.SettingsScreen
 import cn.oarc.sleepymonitor.ui.theme.SleepyMonitorTheme
 import cn.oarc.sleepymonitor.data.SettingsRepository
 import cn.oarc.sleepymonitor.data.AppSettings
-import cn.oarc.sleepymonitor.service.MonitorStateBus
 import cn.oarc.sleepymonitor.ui.settings.SettingsScreen
 import java.text.SimpleDateFormat
 import java.util.Date
@@ -186,7 +200,19 @@ fun MonitorScreen() {
         missingCount = missingPermissions(context).size
     }
 
-    var recording by remember { mutableStateOf(false) }
+    val recorder = remember { ManagerRecorder(cameraManager) }
+    val recordState by recorder.state.collectAsState()
+    val recording = recordState is RecordState.Recording
+    LaunchedEffect(recordState) {
+        val rs = recordState
+        if (rs is RecordState.Finished) {
+            Toast.makeText(
+                context,
+                "已保存到 Movies/SleepyMonitor",
+                Toast.LENGTH_SHORT,
+            ).show()
+        }
+    }
     val monitoring by MonitorStateBus.monitoring.collectAsState()
     var recordSeconds by remember { mutableLongStateOf(0L) }
     var torchMode by remember { mutableIntStateOf(TORCH_OFF) }
@@ -218,27 +244,64 @@ fun MonitorScreen() {
 
     LaunchedEffect(recording) {
         if (recording) {
+            val cameraMeta = selectedCameraId?.let { mapOf("id" to it) } ?: emptyMap()
+            RecordEventLogger.start(context, cameraMeta)
             while (true) {
                 delay(1000)
                 recordSeconds++
             }
         } else {
+            RecordEventLogger.end(videoCount = 1)
             recordSeconds = 0
         }
     }
 
+    val appSettings by remember {
+        SettingsRepository(context.applicationContext)
+    }.settings.collectAsState(initial = AppSettings())
+    cameraManager.preferredQuality = appSettings.resolution
+    val overlayEnabled = appSettings.blackOverlay
+
+    val disabledHardware = listOfNotNull(
+        "摄像头".takeIf { !appSettings.cameraEnabled },
+        "麦克风".takeIf { !appSettings.audioEnabled },
+    ).joinToString("、")
+
+    LaunchedEffect(appSettings.cameraEnabled) {
+        if (!appSettings.cameraEnabled) {
+            cameraManager.release()
+        } else if (!recording) {
+            val id = selectedCameraId
+            if (id != null) {
+                cameraManager.bindCameraById(id, previewView, lifecycleOwner)
+            } else {
+                cameraManager.bindPreview(previewView, lifecycleOwner)
+            }
+        }
+    }
+
     val onToggleRecord = {
-        recording = !recording
+        if (recording) {
+            recorder.stop()
+        } else if (appSettings.cameraEnabled) {
+            recorder.start(
+                RecordRequest(
+                    fileName = FileHelper.buildFileName(appSettings.namingPattern),
+                    relativeDir = FileHelper.videoRelativeDir(appSettings.videoStoragePath),
+                    withAudio = appSettings.audioEnabled && hasPermission(context, Manifest.permission.RECORD_AUDIO),
+                )
+            )
+        }
         Unit
     }
     val onStartBoth = {
-        recording = true
+        onToggleRecord()
         MonitorStateBus.start()
     }
     val onStopAll = {
-        recording = false
         MonitorStateBus.stop()
         overlayOn = false
+        if (recording) recorder.stop()
     }
     val onToggleMonitor = {
         if (monitoring) MonitorStateBus.stop() else MonitorStateBus.start()
@@ -251,25 +314,54 @@ fun MonitorScreen() {
         selectedCameraId = id
         cameraManager.bindCameraById(id, previewView, lifecycleOwner)
     }
-
-    val isPortrait = LocalConfiguration.current.orientation == Configuration.ORIENTATION_PORTRAIT
-
-    val appSettings by remember {
-        SettingsRepository(context.applicationContext)
-    }.settings.collectAsState(initial = AppSettings())
-    val darkTheme = when (appSettings.darkMode) {
-        "light" -> false
-        "dark" -> true
-        else -> isSystemInDarkTheme()
-    }
-    val overlayEnabled = appSettings.blackOverlay
     val overlayActive = overlayOn && monitoring && overlayEnabled
-
     var showOverlayConfirm by remember { mutableStateOf(false) }
 
     LaunchedEffect(monitoring) {
         if (!monitoring) {
             overlayOn = false
+        }
+    }
+
+    val frameAnalyzer = remember {
+        FrameAnalyzer(
+            onMotion = { pct ->
+                RecordEventLogger.event(
+                    "motion",
+                    "画面变化",
+                    durMs = 800L,
+                    extras = mapOf("diff" to "%.1f".format(pct)),
+                )
+            },
+            onHuman = {
+                RecordEventLogger.event("human", "人形检测")
+            },
+        )
+    }
+    val audioMonitor = remember {
+        AudioMonitor(
+            onExceed = { db ->
+                RecordEventLogger.event(
+                    "audio",
+                    "音量超阈",
+                    durMs = 1000L,
+                    extras = mapOf("peak" to "%.1f".format(db)),
+                )
+            },
+        )
+    }
+    DisposableEffect(Unit) {
+        onDispose {
+            audioMonitor.stop()
+            frameAnalyzer.release()
+        }
+    }
+    LaunchedEffect(monitoring) {
+        cameraManager.setFrameListener(if (monitoring) frameAnalyzer else null)
+        if (monitoring) {
+            audioMonitor.start(context)
+        } else {
+            audioMonitor.stop()
         }
     }
 
@@ -280,6 +372,14 @@ fun MonitorScreen() {
             showOverlayConfirm = true
         }
         Unit
+    }
+
+    val isPortrait = LocalConfiguration.current.orientation == Configuration.ORIENTATION_PORTRAIT
+
+    val darkTheme = when (appSettings.darkMode) {
+        "light" -> false
+        "dark" -> true
+        else -> isSystemInDarkTheme()
     }
 
     val activity = context as? Activity
@@ -342,7 +442,27 @@ fun MonitorScreen() {
 
     SleepyMonitorTheme(darkTheme = darkTheme) {
     CompositionLocalProvider(LocalMinimumInteractiveComponentSize provides 0.dp) {
-        when (val s = screen) {
+        AnimatedContent(
+            targetState = screen,
+            transitionSpec = {
+                val rank: (AppScreen) -> Int = { sc0 ->
+                    when (sc0) {
+                        AppScreen.Preview -> 0
+                        is AppScreen.Detail -> 2
+                        else -> 1
+                    }
+                }
+                if (rank(targetState) >= rank(initialState)) {
+                    (slideInHorizontally(tween(280)) { it } + fadeIn(tween(280))) togetherWith
+                        (slideOutHorizontally(tween(280)) { -it / 3 } + fadeOut(tween(280)))
+                } else {
+                    (slideInHorizontally(tween(280)) { -it } + fadeIn(tween(280))) togetherWith
+                        (slideOutHorizontally(tween(280)) { it / 3 } + fadeOut(tween(280)))
+                }
+            },
+            label = "root-nav",
+        ) { sc ->
+        when (sc) {
             AppScreen.Preview -> if (isPortrait) {
         Box(modifier = Modifier.fillMaxSize()) {
         Column(
@@ -394,6 +514,7 @@ fun MonitorScreen() {
                             .weight(1f)
                             .fillMaxHeight(),
                         cameraGranted = cameraGranted,
+                        cameraDisabled = !appSettings.cameraEnabled,
                         previewView = previewView,
                         onRequest = { permissionLauncher.launch(REQUIRED_PERMISSIONS) },
                         isPortrait = true,
@@ -433,13 +554,15 @@ fun MonitorScreen() {
                 recordSeconds = recordSeconds,
                 missingCount = missingCount,
                 topPadding = 0.dp,
+                    disabledHardware = disabledHardware,
+                recordState = recordState,
                     onToggleRecord = onToggleRecord,
                     onStartBoth = onStartBoth,
                     onToggleMonitor = onToggleMonitor,
                     onStopAll = onStopAll,
-                    onRequestLocation = onRequestLocation,
-             )
-            Spacer(Modifier.height(CUTOUT_BUFFER))
+                     onRequestLocation = onRequestLocation,
+              )
+             Spacer(Modifier.height(CUTOUT_BUFFER))
         }
         if (overlayActive) {
             OverlayScrim(onExit = { overlayOn = false })
@@ -462,6 +585,7 @@ fun MonitorScreen() {
                     modifier = Modifier
                         .fillMaxHeight(),
                     cameraGranted = cameraGranted,
+                    cameraDisabled = !appSettings.cameraEnabled,
                     previewView = previewView,
                     overlayOn = overlayActive,
                     overlayEnabled = overlayEnabled,
@@ -487,6 +611,8 @@ fun MonitorScreen() {
                     recordSeconds = recordSeconds,
                     missingCount = missingCount,
                     topPadding = 0.dp,
+                    disabledHardware = disabledHardware,
+                    recordState = recordState,
                     onToggleRecord = onToggleRecord,
                     onStartBoth = onStartBoth,
                     onToggleMonitor = onToggleMonitor,
@@ -507,11 +633,13 @@ fun MonitorScreen() {
             )
             AppScreen.Settings -> SettingsScreen(
                 onBack = { screen = AppScreen.Preview },
+                onEnterDebug = { screen = AppScreen.Preview },
             )
             is AppScreen.Detail -> HistoryDetailScreen(
-                itemId = s.itemId,
+                itemId = sc.itemId,
                 onBack = { screen = AppScreen.History },
             )
+        }
         }
         if (showOverlayConfirm) {
             AlertDialog(
@@ -519,14 +647,14 @@ fun MonitorScreen() {
                 text = {
                     Column {
                         Text(
-                            text = "请知悉：开启后摄像头画面将被完全遮蔽。",
+                            text = "请知悉：开启后摄像头画面将被完全遮蔽",
                             fontWeight = FontWeight.Bold,
                             fontSize = 15.sp,
                             lineHeight = 20.sp,
                         )
                         Spacer(Modifier.height(4.dp))
                         Text(
-                            text = "开启黑屏后，轻触屏幕以退出黑屏。",
+                            text = "开启黑屏后，轻触屏幕以退出黑屏",
                             fontSize = 13.sp,
                             lineHeight = 18.sp,
                         )
@@ -558,6 +686,7 @@ fun MonitorScreen() {
 private fun PreviewAndControls(
     modifier: Modifier = Modifier,
     cameraGranted: Boolean,
+    cameraDisabled: Boolean,
     previewView: PreviewView,
     overlayOn: Boolean,
     overlayEnabled: Boolean,
@@ -616,6 +745,7 @@ private fun PreviewAndControls(
                     .fillMaxWidth()
                     .weight(1f),
                 cameraGranted = cameraGranted,
+                cameraDisabled = cameraDisabled,
                 previewView = previewView,
                 onRequest = onRequest,
                 isPortrait = false,
@@ -643,18 +773,42 @@ private fun PreviewAndControls(
 private fun PreviewArea(
     modifier: Modifier = Modifier,
     cameraGranted: Boolean,
+    cameraDisabled: Boolean,
     previewView: PreviewView,
     onRequest: () -> Unit,
     isPortrait: Boolean,
 ) {
     Box(modifier = modifier.clipToBounds(), contentAlignment = Alignment.Center) {
-        if (cameraGranted) {
+        if (!cameraGranted) {
+            PermissionRequest(onRequest = onRequest)
+        } else if (cameraDisabled) {
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .background(Color.Black),
+                contentAlignment = Alignment.Center,
+            ) {
+                Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                    Icon(
+                        Icons.Filled.VideocamOff,
+                        contentDescription = null,
+                        tint = Color.White.copy(alpha = 0.5f),
+                        modifier = Modifier.size(40.dp),
+                    )
+                    Spacer(Modifier.height(8.dp))
+                    Text(
+                        "摄象机已禁用",
+                        color = Color.White.copy(alpha = 0.5f),
+                        fontSize = 14.sp,
+                        lineHeight = 16.sp,
+                    )
+                }
+            }
+        } else {
             AndroidView(
                 modifier = Modifier.aspectRatio(if (isPortrait) 3f / 4f else 4f / 3f),
                 factory = { previewView },
             )
-        } else {
-            PermissionRequest(onRequest = onRequest)
         }
     }
 }
@@ -707,7 +861,7 @@ private fun BottomControlsRow(
                 onClick = onToggleOverlay,
                 active = overlayOn,
             )
-            else -> Box(Modifier.size(CONTROL))
+            else -> Box(Modifier.size(44.dp))
         }
     }
 }
@@ -841,7 +995,9 @@ private fun RightPanel(
     monitoring: Boolean,
     recordSeconds: Long,
     missingCount: Int,
+    disabledHardware: String,
     topPadding: Dp,
+    recordState: RecordState,
     onRequestLocation: () -> Unit,
     onToggleRecord: () -> Unit,
     onStartBoth: () -> Unit,
@@ -888,9 +1044,17 @@ private fun RightPanel(
                             )
                             .padding(horizontal = 16.dp, vertical = 5.dp),
                     )
+                    val hint = when (val rs = recordState) {
+                        is RecordState.Failed -> rs.message
+                        else -> "锁定会打断监测"
+                    }
                     Text(
-                        text = if (recording) formatDuration(recordSeconds) else "锁定会打断监测",
-                        color = if (recording) Color.White else Color.White.copy(alpha = 0.6f),
+                        text = if (recording) formatDuration(recordSeconds) else hint,
+                        color = when {
+                            recording -> Color.White
+                            recordState is RecordState.Failed -> Color(0xFFEF5350)
+                            else -> Color.White.copy(alpha = 0.6f)
+                        },
                         fontSize = 16.sp,
                         lineHeight = 18.sp,
                     )
@@ -900,6 +1064,7 @@ private fun RightPanel(
         BottomStatus(
             missingCount = missingCount,
             started = recording || monitoring,
+            disabledHardware = disabledHardware,
             requestPermissions = onRequestLocation,
         )
     }
@@ -937,19 +1102,38 @@ private fun TopStatus() {
 private fun BottomStatus(
     missingCount: Int,
     started: Boolean,
+    disabledHardware: String,
     requestPermissions: () -> Unit,
 ) {
     Column(horizontalAlignment = Alignment.CenterHorizontally) {
-        if (!started && missingCount > 0) {
-            Text(
-                text = "缺少 $missingCount 项权限",
-                color = Color(0xFFFFB74D),
-                fontSize = 16.sp,
-                lineHeight = 18.sp,
-                modifier = Modifier
-                    .background(Color(0x33FF9800), shape = RoundedCornerShape(50))
-                    .padding(horizontal = 10.dp, vertical = 3.dp),
-            )
+        if (!started && (missingCount > 0 || disabledHardware.isNotEmpty())) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+            ) {
+                if (missingCount > 0) {
+                    Text(
+                        text = "缺少 $missingCount 项权限",
+                        color = Color(0xFFFFB74D),
+                        fontSize = 16.sp,
+                        lineHeight = 18.sp,
+                        modifier = Modifier
+                            .background(Color(0x33FF9800), shape = RoundedCornerShape(50))
+                            .padding(horizontal = 10.dp, vertical = 3.dp),
+                    )
+                }
+                if (disabledHardware.isNotEmpty()) {
+                    Text(
+                        text = "$disabledHardware 已禁用",
+                        color = Color.White.copy(alpha = 0.75f),
+                        fontSize = 16.sp,
+                        lineHeight = 18.sp,
+                        modifier = Modifier
+                            .background(Color(0x339E9E9E), shape = RoundedCornerShape(50))
+                            .padding(horizontal = 10.dp, vertical = 3.dp),
+                    )
+                }
+            }
         }
         Spacer(Modifier.height(4.dp))
         Row(

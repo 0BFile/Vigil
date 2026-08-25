@@ -5,6 +5,7 @@ import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.intPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
+import androidx.datastore.preferences.core.stringSetPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
@@ -41,6 +42,14 @@ private object Keys {
     val RTMP_URL = stringPreferencesKey("rtmp_url")
     val TIMERS_ENABLED = booleanPreferencesKey("timers_enabled")
     val VARIABLES_ENABLED = booleanPreferencesKey("variables_enabled")
+    val FOLDER_PER_START = booleanPreferencesKey("folder_per_start")
+    val SEPARATE_AV = booleanPreferencesKey("separate_av")
+    val AUDIO_STORAGE_PATH = stringPreferencesKey("audio_storage_path")
+    val ONBOARDING_DONE = booleanPreferencesKey("onboarding_done")
+    val ALERT_TRIGGERS = stringSetPreferencesKey("alert_triggers")
+    val ALERT_ACTIONS = stringSetPreferencesKey("alert_actions")
+    val ALARM_MODE = stringPreferencesKey("alarm_mode")
+    val LEGACY_EVENT_COMPAT = booleanPreferencesKey("legacy_event_compat")
 }
 
 data class AppSettings(
@@ -73,6 +82,14 @@ data class AppSettings(
     val rtmpUrl: String = "",
     val timersEnabled: Boolean = false,
     val variablesEnabled: Boolean = false,
+    val folderPerStart: Boolean = false,
+    val separateAV: Boolean = false,
+    val audioStoragePath: String = "",
+    val onboardingDone: Boolean = false,
+    val alertTriggers: Set<String> = setOf("motion", "human"),
+    val alertActions: Set<String> = setOf("notification", "flashlight"),
+    val alarmMode: String = "global",
+    val legacyEventCompat: Boolean = false,
 )
 
 class SettingsRepository(private val context: Context) {
@@ -108,6 +125,14 @@ class SettingsRepository(private val context: Context) {
             rtmpUrl = p[Keys.RTMP_URL] ?: "",
             timersEnabled = p[Keys.TIMERS_ENABLED] ?: false,
             variablesEnabled = p[Keys.VARIABLES_ENABLED] ?: false,
+            folderPerStart = p[Keys.FOLDER_PER_START] ?: false,
+            separateAV = p[Keys.SEPARATE_AV] ?: false,
+            audioStoragePath = p[Keys.AUDIO_STORAGE_PATH] ?: "",
+            onboardingDone = p[Keys.ONBOARDING_DONE] ?: false,
+            alertTriggers = p[Keys.ALERT_TRIGGERS] ?: setOf("motion", "human"),
+            alertActions = p[Keys.ALERT_ACTIONS] ?: setOf("notification", "flashlight"),
+            alarmMode = p[Keys.ALARM_MODE] ?: "global",
+            legacyEventCompat = p[Keys.LEGACY_EVENT_COMPAT] ?: false,
         )
     }
 
@@ -224,5 +249,37 @@ class SettingsRepository(private val context: Context) {
 
     suspend fun setVariablesEnabled(v: Boolean) {
         context.dataStore.edit { prefs -> prefs[Keys.VARIABLES_ENABLED] = v }
+    }
+
+    suspend fun setFolderPerStart(v: Boolean) {
+        context.dataStore.edit { prefs -> prefs[Keys.FOLDER_PER_START] = v }
+    }
+
+    suspend fun setSeparateAV(v: Boolean) {
+        context.dataStore.edit { prefs -> prefs[Keys.SEPARATE_AV] = v }
+    }
+
+    suspend fun setAudioStoragePath(v: String) {
+        context.dataStore.edit { prefs -> prefs[Keys.AUDIO_STORAGE_PATH] = v }
+    }
+
+    suspend fun setOnboardingDone(v: Boolean) {
+        context.dataStore.edit { prefs -> prefs[Keys.ONBOARDING_DONE] = v }
+    }
+
+    suspend fun setAlertTriggers(v: Set<String>) {
+        context.dataStore.edit { prefs -> prefs[Keys.ALERT_TRIGGERS] = v }
+    }
+
+    suspend fun setAlertActions(v: Set<String>) {
+        context.dataStore.edit { prefs -> prefs[Keys.ALERT_ACTIONS] = v }
+    }
+
+    suspend fun setAlarmMode(v: String) {
+        context.dataStore.edit { prefs -> prefs[Keys.ALARM_MODE] = v }
+    }
+
+    suspend fun setLegacyEventCompat(v: Boolean) {
+        context.dataStore.edit { prefs -> prefs[Keys.LEGACY_EVENT_COMPAT] = v }
     }
 }

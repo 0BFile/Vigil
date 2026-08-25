@@ -1,6 +1,9 @@
-﻿package cn.oarc.sleepymonitor.ui.history
+package cn.oarc.sleepymonitor.ui.history
 
+import android.content.ContentUris
 import android.content.res.Configuration
+import android.provider.MediaStore
+import android.widget.VideoView
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -23,8 +26,10 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.VolumeOff
 import androidx.compose.material.icons.automirrored.filled.VolumeUp
+import androidx.compose.material.icons.automirrored.filled.Sort
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.FastForward
+import androidx.compose.material.icons.filled.FilterAlt
 import androidx.compose.material.icons.filled.FastRewind
 import androidx.compose.material.icons.filled.Fullscreen
 import androidx.compose.material.icons.filled.Pause
@@ -33,10 +38,12 @@ import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Share
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Slider
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
@@ -50,6 +57,8 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.viewinterop.AndroidView
+import kotlinx.coroutines.delay
 
 @Composable
 fun HistoryDetailScreen(
@@ -58,6 +67,7 @@ fun HistoryDetailScreen(
 ) {
     val item = remember(itemId) { HistoryRepository.snapshot().firstOrNull { it.id == itemId } }
     val isPortrait = LocalConfiguration.current.orientation == Configuration.ORIENTATION_PORTRAIT
+    val context = androidx.compose.ui.platform.LocalContext.current
 
     var positionFraction by remember { mutableFloatStateOf(0f) }
     var playing by remember { mutableStateOf(false) }
@@ -65,11 +75,44 @@ fun HistoryDetailScreen(
     var speedIndex by remember { mutableIntStateOf(0) }
     val speeds = listOf("1.0x", "1.5x", "2.0x", "0.5x")
 
+    val isVideoRecord = itemId > 0
+    val videoUri = remember(itemId) {
+        if (isVideoRecord) {
+            ContentUris.withAppendedId(MediaStore.Video.Media.EXTERNAL_CONTENT_URI, itemId)
+        } else {
+            null
+        }
+    }
+    val videoView = remember { VideoView(context) }
+    var prepared by remember { mutableStateOf(false) }
+
+    LaunchedEffect(videoUri) {
+        prepared = false
+        if (videoUri != null) {
+            videoView.setOnPreparedListener { mp ->
+                prepared = true
+                mp.isLooping = false
+            }
+            videoView.setOnCompletionListener { playing = false }
+            videoView.setVideoURI(videoUri)
+        }
+    }
+    LaunchedEffect(playing, prepared) {
+        if (!prepared) return@LaunchedEffect
+        if (playing) videoView.start() else videoView.pause()
+    }
+    LaunchedEffect(playing, prepared) {
+        while (playing && prepared && videoView.duration > 0) {
+            positionFraction = videoView.currentPosition.toFloat() / videoView.duration.toFloat()
+            delay(300)
+        }
+    }
+
     if (item == null) {
         Column(
             modifier = Modifier
                 .fillMaxSize()
-                .background(Color.Black)
+                .background(MaterialTheme.colorScheme.background)
                 .statusBarsPadding(),
         ) {
             TopMenu(onBack = onBack)
@@ -84,17 +127,26 @@ fun HistoryDetailScreen(
 
     fun seekTo(sec: Int) {
         positionFraction = (sec.toFloat() / duration).coerceIn(0f, 1f)
+        if (prepared) videoView.seekTo(sec * 1000)
     }
     fun seekBy(deltaSec: Int) {
-        positionFraction = (positionFraction + deltaSec.toFloat() / duration).coerceIn(0f, 1f)
+        val target = ((positionFraction * duration).toInt() + deltaSec).coerceIn(0, duration)
+        seekTo(target)
     }
 
     val videoBox: @Composable (Modifier) -> Unit = { m ->
         Box(
-            modifier = m.background(Color.DarkGray),
+            modifier = m.background(Color.Black),
             contentAlignment = Alignment.Center,
         ) {
-            Text("视频预览", color = Color.White.copy(alpha = 0.5f), fontSize = 15.sp)
+            if (videoUri == null) {
+                Text("无视频文件（仅事件记录）", color = Color.White.copy(alpha = 0.5f), fontSize = 15.sp)
+            } else {
+                AndroidView(
+                    modifier = Modifier.fillMaxSize(),
+                    factory = { videoView },
+                )
+            }
         }
     }
     val timeLocationRow: @Composable (Modifier) -> Unit = { m ->
@@ -102,8 +154,8 @@ fun HistoryDetailScreen(
             modifier = m.padding(horizontal = 12.dp, vertical = 6.dp),
             horizontalArrangement = Arrangement.SpaceBetween,
         ) {
-            Text(fmt((positionFraction * duration).toInt()), color = Color.White, fontSize = 14.sp)
-            Text(item.location, color = Color.White.copy(alpha = 0.7f), fontSize = 14.sp)
+            Text(fmt((positionFraction * duration).toInt()), color = MaterialTheme.colorScheme.onSurface, fontSize = 14.sp)
+            Text(item.location, color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 14.sp)
         }
     }
     val controls: @Composable (Modifier) -> Unit = { m ->
@@ -134,7 +186,7 @@ fun HistoryDetailScreen(
         Column(
             modifier = Modifier
                 .fillMaxSize()
-                .background(Color.Black)
+                .background(MaterialTheme.colorScheme.background)
                 .statusBarsPadding(),
         ) {
             TopMenu(onBack = onBack)
@@ -146,7 +198,9 @@ fun HistoryDetailScreen(
             )
             Slider(
                 value = positionFraction,
-                onValueChange = { positionFraction = it },
+                onValueChange = { f ->
+                    seekTo((f * duration).toInt())
+                },
                 modifier = Modifier
                     .fillMaxWidth()
                     .padding(horizontal = 12.dp),
@@ -163,7 +217,7 @@ fun HistoryDetailScreen(
         Row(
             modifier = Modifier
                 .fillMaxSize()
-                .background(Color.Black)
+                .background(MaterialTheme.colorScheme.background)
                 .statusBarsPadding(),
         ) {
             Column(modifier = Modifier.weight(1.2f)) {
@@ -183,7 +237,9 @@ fun HistoryDetailScreen(
                 TopMenu(onBack = onBack)
                 Slider(
                     value = positionFraction,
-                    onValueChange = { positionFraction = it },
+                    onValueChange = { f ->
+                        seekTo((f * duration).toInt())
+                    },
                     modifier = Modifier
                         .fillMaxWidth()
                         .padding(horizontal = 8.dp),
@@ -210,17 +266,17 @@ private fun TopMenu(onBack: () -> Unit) {
         verticalAlignment = Alignment.CenterVertically,
     ) {
         IconButton(onClick = onBack) {
-            Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = null, tint = Color.White)
+            Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = null, tint = MaterialTheme.colorScheme.onSurface)
         }
-        Text("详情", color = Color.White, fontSize = 20.sp, modifier = Modifier.weight(1f))
+        Text("详情", color = MaterialTheme.colorScheme.onSurface, fontSize = 20.sp, modifier = Modifier.weight(1f))
         IconButton(onClick = { /* 搜索占位 */ }) {
-            Icon(Icons.Filled.Search, contentDescription = null, tint = Color.White)
+            Icon(Icons.Filled.Search, contentDescription = null, tint = MaterialTheme.colorScheme.onSurface)
         }
         IconButton(onClick = { /* 删除占位 */ }) {
-            Icon(Icons.Filled.Delete, contentDescription = null, tint = Color.White)
+            Icon(Icons.Filled.Delete, contentDescription = null, tint = MaterialTheme.colorScheme.onSurface)
         }
         IconButton(onClick = { /* 分享占位 */ }) {
-            Icon(Icons.Filled.Share, contentDescription = null, tint = Color.White)
+            Icon(Icons.Filled.Share, contentDescription = null, tint = MaterialTheme.colorScheme.onSurface)
         }
     }
 }
@@ -243,13 +299,13 @@ private fun ControlsRow(
         horizontalArrangement = Arrangement.SpaceEvenly,
     ) {
         IconButton(onClick = onSeekBack) {
-            Icon(Icons.Filled.FastRewind, contentDescription = null, tint = Color.White)
+            Icon(Icons.Filled.FastRewind, contentDescription = null, tint = MaterialTheme.colorScheme.onSurface)
         }
         IconButton(onClick = onTogglePlay) {
             Icon(
                 imageVector = if (playing) Icons.Filled.Pause else Icons.Filled.PlayArrow,
                 contentDescription = null,
-                tint = Color.White,
+                tint = MaterialTheme.colorScheme.onSurface,
                 modifier = Modifier.size(30.dp),
             )
         }
@@ -257,17 +313,17 @@ private fun ControlsRow(
             Icon(
                 imageVector = if (muted) Icons.AutoMirrored.Filled.VolumeOff else Icons.AutoMirrored.Filled.VolumeUp,
                 contentDescription = null,
-                tint = Color.White,
+                tint = MaterialTheme.colorScheme.onSurface,
             )
         }
         TextButton(onClick = onCycleSpeed) {
-            Text(speed, color = Color.White, fontSize = 15.sp)
+            Text(speed, color = MaterialTheme.colorScheme.onSurface, fontSize = 15.sp)
         }
         IconButton(onClick = onSeekForward) {
-            Icon(Icons.Filled.FastForward, contentDescription = null, tint = Color.White)
+            Icon(Icons.Filled.FastForward, contentDescription = null, tint = MaterialTheme.colorScheme.onSurface)
         }
         IconButton(onClick = { /* 全屏占位 */ }) {
-            Icon(Icons.Filled.Fullscreen, contentDescription = null, tint = Color.White)
+            Icon(Icons.Filled.Fullscreen, contentDescription = null, tint = MaterialTheme.colorScheme.onSurface)
         }
     }
 }
@@ -282,20 +338,20 @@ private fun ChipsRow(modifier: Modifier = Modifier, labels: List<String>) {
             Box(
                 modifier = Modifier
                     .clip(RoundedCornerShape(50))
-                    .background(Color(0xFF2A2A2A))
+                    .background(MaterialTheme.colorScheme.surfaceContainerHigh)
                     .padding(horizontal = 10.dp, vertical = 4.dp),
             ) {
-                Text("无事件", color = Color.White, fontSize = 13.sp)
+                Text("无事件", color = MaterialTheme.colorScheme.onSurface, fontSize = 13.sp)
             }
         } else {
             labels.forEach { label ->
                 Box(
                     modifier = Modifier
                         .clip(RoundedCornerShape(50))
-                        .background(Color(0xFF2A2A2A))
+                        .background(MaterialTheme.colorScheme.surfaceContainerHigh)
                         .padding(horizontal = 10.dp, vertical = 4.dp),
                 ) {
-                    Text(label, color = Color.White, fontSize = 13.sp)
+                    Text(label, color = MaterialTheme.colorScheme.onSurface, fontSize = 13.sp)
                 }
             }
         }
@@ -315,12 +371,22 @@ private fun EventsSection(
                 .padding(horizontal = 12.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            Text("事件", color = Color.White.copy(alpha = 0.7f), fontSize = 16.sp, modifier = Modifier.weight(1f))
-            TextButton(onClick = { /* 排序占位 */ }) {
-                Text("排序", color = Color.White.copy(alpha = 0.7f), fontSize = 14.sp)
+            Text("事件", color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 16.sp, modifier = Modifier.weight(1f))
+            IconButton(onClick = { /* 排序占位 */ }) {
+                Icon(
+                    Icons.AutoMirrored.Filled.Sort,
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.size(20.dp),
+                )
             }
-            TextButton(onClick = { /* 筛选占位 */ }) {
-                Text("筛选", color = Color.White.copy(alpha = 0.7f), fontSize = 14.sp)
+            IconButton(onClick = { /* 筛选占位 */ }) {
+                Icon(
+                    Icons.Filled.FilterAlt,
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.size(20.dp),
+                )
             }
         }
         LazyColumn {
@@ -332,12 +398,12 @@ private fun EventsSection(
                         .padding(horizontal = 16.dp, vertical = 10.dp),
                     horizontalArrangement = Arrangement.SpaceBetween,
                 ) {
-                    Text(e.label, color = Color.White, fontSize = 15.sp)
+                    Text(e.label, color = MaterialTheme.colorScheme.onSurface, fontSize = 15.sp)
                     Text(
                         text = e.endSec?.let { end ->
                             "${fmtRange(e.startSec)} - ${fmtRange(end)}"
                         } ?: "--",
-                        color = Color.White.copy(alpha = 0.6f),
+                        color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.8f),
                         fontSize = 15.sp,
                     )
                 }
