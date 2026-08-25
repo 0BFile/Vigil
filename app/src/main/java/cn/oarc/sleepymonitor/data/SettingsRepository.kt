@@ -1,0 +1,228 @@
+package cn.oarc.sleepymonitor.data
+
+import android.content.Context
+import androidx.datastore.preferences.core.booleanPreferencesKey
+import androidx.datastore.preferences.core.edit
+import androidx.datastore.preferences.core.intPreferencesKey
+import androidx.datastore.preferences.core.stringPreferencesKey
+import androidx.datastore.preferences.preferencesDataStore
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.map
+
+private val Context.dataStore by preferencesDataStore(name = "settings")
+
+private object Keys {
+    val LANGUAGE = stringPreferencesKey("language")
+    val DARK_MODE = stringPreferencesKey("dark_mode")
+    val BLACK_OVERLAY = booleanPreferencesKey("black_overlay")
+    val BIOMETRIC = stringPreferencesKey("biometric")
+    val POWER_PROMPT = stringPreferencesKey("power_prompt")
+    val WAKE_LOCK = stringPreferencesKey("wake_lock")
+    val LOCK_BEHAVIOR = stringPreferencesKey("lock_behavior")
+    val CAMERA_ENABLED = booleanPreferencesKey("camera_enabled")
+    val RESOLUTION = stringPreferencesKey("resolution")
+    val FPS_MIN = intPreferencesKey("fps_min")
+    val FPS_MAX = intPreferencesKey("fps_max")
+    val AUDIO_ENABLED = booleanPreferencesKey("audio_enabled")
+    val AUDIO_SAMPLE_RATE = intPreferencesKey("audio_sample_rate")
+    val ALERT_MODE = stringPreferencesKey("alert_mode")
+    val ADVANCED_ENABLED = booleanPreferencesKey("advanced_enabled")
+    val DEBUG_START = booleanPreferencesKey("debug_start")
+    val HIDE_GALLERY = booleanPreferencesKey("hide_gallery")
+    val VIDEO_STORAGE_PATH = stringPreferencesKey("video_storage_path")
+    val NAMING_PATTERN = stringPreferencesKey("naming_pattern")
+    val SEGMENT_MINUTES = intPreferencesKey("segment_minutes")
+    val MAX_RECORD_MINUTES = intPreferencesKey("max_record_minutes")
+    val WATERMARK = stringPreferencesKey("watermark")
+    val EVENT_LOG_ENABLED = booleanPreferencesKey("event_log_enabled")
+    val FRAME_SKIP_NORMAL = intPreferencesKey("frame_skip_normal")
+    val FRAME_SKIP_TRIGGER = intPreferencesKey("frame_skip_trigger")
+    val RTMP_ENABLED = booleanPreferencesKey("rtmp_enabled")
+    val RTMP_URL = stringPreferencesKey("rtmp_url")
+    val TIMERS_ENABLED = booleanPreferencesKey("timers_enabled")
+    val VARIABLES_ENABLED = booleanPreferencesKey("variables_enabled")
+}
+
+data class AppSettings(
+    val language: String = "system",
+    val darkMode: String = "auto",
+    val blackOverlay: Boolean = false,
+    val biometric: String = "never",
+    val powerPrompt: String = "app_start",
+    val wakeLock: String = "recording",
+    val lockBehavior: String = "background",
+    val cameraEnabled: Boolean = true,
+    val resolution: String = "1080p",
+    val fpsMin: Int = 15,
+    val fpsMax: Int = 30,
+    val audioEnabled: Boolean = true,
+    val audioSampleRate: Int = 44100,
+    val alertMode: String = "global",
+    val advancedEnabled: Boolean = false,
+    val debugStart: Boolean = false,
+    val hideGallery: Boolean = false,
+    val videoStoragePath: String = "",
+    val namingPattern: String = "yyyyMMdd_HHmm",
+    val segmentMinutes: Int = 0,
+    val maxRecordMinutes: Int = 0,
+    val watermark: String = "none",
+    val eventLogEnabled: Boolean = false,
+    val frameSkipNormal: Int = 6,
+    val frameSkipTrigger: Int = 1,
+    val rtmpEnabled: Boolean = false,
+    val rtmpUrl: String = "",
+    val timersEnabled: Boolean = false,
+    val variablesEnabled: Boolean = false,
+)
+
+class SettingsRepository(private val context: Context) {
+
+    val settings: Flow<AppSettings> = context.dataStore.data.map { p ->
+        AppSettings(
+            language = p[Keys.LANGUAGE] ?: "system",
+            darkMode = p[Keys.DARK_MODE] ?: "auto",
+            blackOverlay = p[Keys.BLACK_OVERLAY] ?: false,
+            biometric = p[Keys.BIOMETRIC] ?: "never",
+            powerPrompt = p[Keys.POWER_PROMPT] ?: "app_start",
+            wakeLock = p[Keys.WAKE_LOCK] ?: "recording",
+            lockBehavior = p[Keys.LOCK_BEHAVIOR] ?: "background",
+            cameraEnabled = p[Keys.CAMERA_ENABLED] ?: true,
+            resolution = p[Keys.RESOLUTION] ?: "1080p",
+            fpsMin = p[Keys.FPS_MIN] ?: 15,
+            fpsMax = p[Keys.FPS_MAX] ?: 30,
+            audioEnabled = p[Keys.AUDIO_ENABLED] ?: true,
+            audioSampleRate = p[Keys.AUDIO_SAMPLE_RATE] ?: 44100,
+            alertMode = p[Keys.ALERT_MODE] ?: "global",
+            advancedEnabled = p[Keys.ADVANCED_ENABLED] ?: false,
+            debugStart = p[Keys.DEBUG_START] ?: false,
+            hideGallery = p[Keys.HIDE_GALLERY] ?: false,
+            videoStoragePath = p[Keys.VIDEO_STORAGE_PATH] ?: "",
+            namingPattern = p[Keys.NAMING_PATTERN] ?: "yyyyMMdd_HHmm",
+            segmentMinutes = p[Keys.SEGMENT_MINUTES] ?: 0,
+            maxRecordMinutes = p[Keys.MAX_RECORD_MINUTES] ?: 0,
+            watermark = p[Keys.WATERMARK] ?: "none",
+            eventLogEnabled = p[Keys.EVENT_LOG_ENABLED] ?: false,
+            frameSkipNormal = p[Keys.FRAME_SKIP_NORMAL] ?: 6,
+            frameSkipTrigger = p[Keys.FRAME_SKIP_TRIGGER] ?: 1,
+            rtmpEnabled = p[Keys.RTMP_ENABLED] ?: false,
+            rtmpUrl = p[Keys.RTMP_URL] ?: "",
+            timersEnabled = p[Keys.TIMERS_ENABLED] ?: false,
+            variablesEnabled = p[Keys.VARIABLES_ENABLED] ?: false,
+        )
+    }
+
+    suspend fun setLanguage(v: String) {
+        context.dataStore.edit { prefs -> prefs[Keys.LANGUAGE] = v }
+    }
+
+    suspend fun setDarkMode(v: String) {
+        context.dataStore.edit { prefs -> prefs[Keys.DARK_MODE] = v }
+    }
+
+    suspend fun setBlackOverlay(v: Boolean) {
+        context.dataStore.edit { prefs -> prefs[Keys.BLACK_OVERLAY] = v }
+    }
+
+    suspend fun setBiometric(v: String) {
+        context.dataStore.edit { prefs -> prefs[Keys.BIOMETRIC] = v }
+    }
+
+    suspend fun setPowerPrompt(v: String) {
+        context.dataStore.edit { prefs -> prefs[Keys.POWER_PROMPT] = v }
+    }
+
+    suspend fun setWakeLock(v: String) {
+        context.dataStore.edit { prefs -> prefs[Keys.WAKE_LOCK] = v }
+    }
+
+    suspend fun setLockBehavior(v: String) {
+        context.dataStore.edit { prefs -> prefs[Keys.LOCK_BEHAVIOR] = v }
+    }
+
+    suspend fun setCameraEnabled(v: Boolean) {
+        context.dataStore.edit { prefs -> prefs[Keys.CAMERA_ENABLED] = v }
+    }
+
+    suspend fun setResolution(v: String) {
+        context.dataStore.edit { prefs -> prefs[Keys.RESOLUTION] = v }
+    }
+
+    suspend fun setFpsRange(min: Int, max: Int) {
+        context.dataStore.edit { prefs ->
+            prefs[Keys.FPS_MIN] = min
+            prefs[Keys.FPS_MAX] = max
+        }
+    }
+
+    suspend fun setAudioEnabled(v: Boolean) {
+        context.dataStore.edit { prefs -> prefs[Keys.AUDIO_ENABLED] = v }
+    }
+
+    suspend fun setAudioSampleRate(v: Int) {
+        context.dataStore.edit { prefs -> prefs[Keys.AUDIO_SAMPLE_RATE] = v }
+    }
+
+    suspend fun setAlertMode(v: String) {
+        context.dataStore.edit { prefs -> prefs[Keys.ALERT_MODE] = v }
+    }
+
+    suspend fun setAdvancedEnabled(v: Boolean) {
+        context.dataStore.edit { prefs -> prefs[Keys.ADVANCED_ENABLED] = v }
+    }
+
+    suspend fun setDebugStart(v: Boolean) {
+        context.dataStore.edit { prefs -> prefs[Keys.DEBUG_START] = v }
+    }
+
+    suspend fun setHideGallery(v: Boolean) {
+        context.dataStore.edit { prefs -> prefs[Keys.HIDE_GALLERY] = v }
+    }
+
+    suspend fun setVideoStoragePath(v: String) {
+        context.dataStore.edit { prefs -> prefs[Keys.VIDEO_STORAGE_PATH] = v }
+    }
+
+    suspend fun setNamingPattern(v: String) {
+        context.dataStore.edit { prefs -> prefs[Keys.NAMING_PATTERN] = v }
+    }
+
+    suspend fun setSegmentMinutes(v: Int) {
+        context.dataStore.edit { prefs -> prefs[Keys.SEGMENT_MINUTES] = v }
+    }
+
+    suspend fun setMaxRecordMinutes(v: Int) {
+        context.dataStore.edit { prefs -> prefs[Keys.MAX_RECORD_MINUTES] = v }
+    }
+
+    suspend fun setWatermark(v: String) {
+        context.dataStore.edit { prefs -> prefs[Keys.WATERMARK] = v }
+    }
+
+    suspend fun setEventLogEnabled(v: Boolean) {
+        context.dataStore.edit { prefs -> prefs[Keys.EVENT_LOG_ENABLED] = v }
+    }
+
+    suspend fun setFrameSkipNormal(v: Int) {
+        context.dataStore.edit { prefs -> prefs[Keys.FRAME_SKIP_NORMAL] = v }
+    }
+
+    suspend fun setFrameSkipTrigger(v: Int) {
+        context.dataStore.edit { prefs -> prefs[Keys.FRAME_SKIP_TRIGGER] = v }
+    }
+
+    suspend fun setRtmpEnabled(v: Boolean) {
+        context.dataStore.edit { prefs -> prefs[Keys.RTMP_ENABLED] = v }
+    }
+
+    suspend fun setRtmpUrl(v: String) {
+        context.dataStore.edit { prefs -> prefs[Keys.RTMP_URL] = v }
+    }
+
+    suspend fun setTimersEnabled(v: Boolean) {
+        context.dataStore.edit { prefs -> prefs[Keys.TIMERS_ENABLED] = v }
+    }
+
+    suspend fun setVariablesEnabled(v: Boolean) {
+        context.dataStore.edit { prefs -> prefs[Keys.VARIABLES_ENABLED] = v }
+    }
+}

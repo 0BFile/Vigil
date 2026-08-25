@@ -1,0 +1,350 @@
+﻿package cn.oarc.sleepymonitor.ui.history
+
+import android.content.res.Configuration
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.automirrored.filled.VolumeOff
+import androidx.compose.material.icons.automirrored.filled.VolumeUp
+import androidx.compose.material.icons.filled.Delete
+import androidx.compose.material.icons.filled.FastForward
+import androidx.compose.material.icons.filled.FastRewind
+import androidx.compose.material.icons.filled.Fullscreen
+import androidx.compose.material.icons.filled.Pause
+import androidx.compose.material.icons.filled.PlayArrow
+import androidx.compose.material.icons.filled.Search
+import androidx.compose.material.icons.filled.Share
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.Slider
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+
+@Composable
+fun HistoryDetailScreen(
+    itemId: Long,
+    onBack: () -> Unit,
+) {
+    val item = remember(itemId) { HistoryRepository.snapshot().firstOrNull { it.id == itemId } }
+    val isPortrait = LocalConfiguration.current.orientation == Configuration.ORIENTATION_PORTRAIT
+
+    var positionFraction by remember { mutableFloatStateOf(0f) }
+    var playing by remember { mutableStateOf(false) }
+    var muted by remember { mutableStateOf(false) }
+    var speedIndex by remember { mutableIntStateOf(0) }
+    val speeds = listOf("1.0x", "1.5x", "2.0x", "0.5x")
+
+    if (item == null) {
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .background(Color.Black)
+                .statusBarsPadding(),
+        ) {
+            TopMenu(onBack = onBack)
+        }
+        return
+    }
+
+    val duration = item.durationSec.coerceAtLeast(1)
+
+    fun fmt(sec: Int): String =
+        String.format(java.util.Locale.US, "%02d:%02d", sec / 60, sec % 60)
+
+    fun seekTo(sec: Int) {
+        positionFraction = (sec.toFloat() / duration).coerceIn(0f, 1f)
+    }
+    fun seekBy(deltaSec: Int) {
+        positionFraction = (positionFraction + deltaSec.toFloat() / duration).coerceIn(0f, 1f)
+    }
+
+    val videoBox: @Composable (Modifier) -> Unit = { m ->
+        Box(
+            modifier = m.background(Color.DarkGray),
+            contentAlignment = Alignment.Center,
+        ) {
+            Text("视频预览", color = Color.White.copy(alpha = 0.5f), fontSize = 15.sp)
+        }
+    }
+    val timeLocationRow: @Composable (Modifier) -> Unit = { m ->
+        Row(
+            modifier = m.padding(horizontal = 12.dp, vertical = 6.dp),
+            horizontalArrangement = Arrangement.SpaceBetween,
+        ) {
+            Text(fmt((positionFraction * duration).toInt()), color = Color.White, fontSize = 14.sp)
+            Text(item.location, color = Color.White.copy(alpha = 0.7f), fontSize = 14.sp)
+        }
+    }
+    val controls: @Composable (Modifier) -> Unit = { m ->
+        ControlsRow(
+            modifier = m,
+            playing = playing,
+            muted = muted,
+            speed = speeds[speedIndex],
+            onTogglePlay = { playing = !playing },
+            onToggleMute = { muted = !muted },
+            onCycleSpeed = { speedIndex = (speedIndex + 1) % speeds.size },
+            onSeekBack = { seekBy(-5) },
+            onSeekForward = { seekBy(5) },
+        )
+    }
+    val chips: @Composable (Modifier) -> Unit = { m ->
+        ChipsRow(modifier = m, labels = item.events.map { it.label })
+    }
+    val eventsSection: @Composable (Modifier) -> Unit = { m ->
+        EventsSection(
+            modifier = m,
+            events = item.events,
+            onEventClick = { e -> seekTo(e.startSec) },
+        )
+    }
+
+    if (isPortrait) {
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .background(Color.Black)
+                .statusBarsPadding(),
+        ) {
+            TopMenu(onBack = onBack)
+            timeLocationRow(Modifier.fillMaxWidth())
+            videoBox(
+                Modifier
+                    .fillMaxWidth()
+                    .aspectRatio(16f / 9f),
+            )
+            Slider(
+                value = positionFraction,
+                onValueChange = { positionFraction = it },
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 12.dp),
+            )
+            controls(Modifier.fillMaxWidth())
+            chips(Modifier.padding(horizontal = 12.dp))
+            eventsSection(
+                Modifier
+                    .weight(1f)
+                    .fillMaxWidth(),
+            )
+        }
+    } else {
+        Row(
+            modifier = Modifier
+                .fillMaxSize()
+                .background(Color.Black)
+                .statusBarsPadding(),
+        ) {
+            Column(modifier = Modifier.weight(1.2f)) {
+                videoBox(
+                    Modifier
+                        .weight(1f)
+                        .fillMaxWidth(),
+                )
+                timeLocationRow(Modifier.fillMaxWidth())
+            }
+            Column(
+                modifier = Modifier
+                    .weight(1f)
+                    .fillMaxHeight()
+                    .padding(end = 4.dp),
+            ) {
+                TopMenu(onBack = onBack)
+                Slider(
+                    value = positionFraction,
+                    onValueChange = { positionFraction = it },
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 8.dp),
+                )
+                controls(Modifier.fillMaxWidth())
+                chips(Modifier.padding(horizontal = 8.dp))
+                eventsSection(
+                    Modifier
+                        .weight(1f)
+                        .fillMaxWidth(),
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun TopMenu(onBack: () -> Unit) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .height(52.dp)
+            .padding(horizontal = 4.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        IconButton(onClick = onBack) {
+            Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = null, tint = Color.White)
+        }
+        Text("详情", color = Color.White, fontSize = 20.sp, modifier = Modifier.weight(1f))
+        IconButton(onClick = { /* 搜索占位 */ }) {
+            Icon(Icons.Filled.Search, contentDescription = null, tint = Color.White)
+        }
+        IconButton(onClick = { /* 删除占位 */ }) {
+            Icon(Icons.Filled.Delete, contentDescription = null, tint = Color.White)
+        }
+        IconButton(onClick = { /* 分享占位 */ }) {
+            Icon(Icons.Filled.Share, contentDescription = null, tint = Color.White)
+        }
+    }
+}
+
+@Composable
+private fun ControlsRow(
+    modifier: Modifier = Modifier,
+    playing: Boolean,
+    muted: Boolean,
+    speed: String,
+    onTogglePlay: () -> Unit,
+    onToggleMute: () -> Unit,
+    onCycleSpeed: () -> Unit,
+    onSeekBack: () -> Unit,
+    onSeekForward: () -> Unit,
+) {
+    Row(
+        modifier = modifier.padding(horizontal = 8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.SpaceEvenly,
+    ) {
+        IconButton(onClick = onSeekBack) {
+            Icon(Icons.Filled.FastRewind, contentDescription = null, tint = Color.White)
+        }
+        IconButton(onClick = onTogglePlay) {
+            Icon(
+                imageVector = if (playing) Icons.Filled.Pause else Icons.Filled.PlayArrow,
+                contentDescription = null,
+                tint = Color.White,
+                modifier = Modifier.size(30.dp),
+            )
+        }
+        IconButton(onClick = onToggleMute) {
+            Icon(
+                imageVector = if (muted) Icons.AutoMirrored.Filled.VolumeOff else Icons.AutoMirrored.Filled.VolumeUp,
+                contentDescription = null,
+                tint = Color.White,
+            )
+        }
+        TextButton(onClick = onCycleSpeed) {
+            Text(speed, color = Color.White, fontSize = 15.sp)
+        }
+        IconButton(onClick = onSeekForward) {
+            Icon(Icons.Filled.FastForward, contentDescription = null, tint = Color.White)
+        }
+        IconButton(onClick = { /* 全屏占位 */ }) {
+            Icon(Icons.Filled.Fullscreen, contentDescription = null, tint = Color.White)
+        }
+    }
+}
+
+@Composable
+private fun ChipsRow(modifier: Modifier = Modifier, labels: List<String>) {
+    Row(
+        modifier = modifier.padding(horizontal = 12.dp),
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        if (labels.isEmpty()) {
+            Box(
+                modifier = Modifier
+                    .clip(RoundedCornerShape(50))
+                    .background(Color(0xFF2A2A2A))
+                    .padding(horizontal = 10.dp, vertical = 4.dp),
+            ) {
+                Text("无事件", color = Color.White, fontSize = 13.sp)
+            }
+        } else {
+            labels.forEach { label ->
+                Box(
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(50))
+                        .background(Color(0xFF2A2A2A))
+                        .padding(horizontal = 10.dp, vertical = 4.dp),
+                ) {
+                    Text(label, color = Color.White, fontSize = 13.sp)
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun EventsSection(
+    modifier: Modifier = Modifier,
+    events: List<HistoryEvent>,
+    onEventClick: (HistoryEvent) -> Unit,
+) {
+    Column(modifier = modifier) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 12.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Text("事件", color = Color.White.copy(alpha = 0.7f), fontSize = 16.sp, modifier = Modifier.weight(1f))
+            TextButton(onClick = { /* 排序占位 */ }) {
+                Text("排序", color = Color.White.copy(alpha = 0.7f), fontSize = 14.sp)
+            }
+            TextButton(onClick = { /* 筛选占位 */ }) {
+                Text("筛选", color = Color.White.copy(alpha = 0.7f), fontSize = 14.sp)
+            }
+        }
+        LazyColumn {
+            items(events) { e ->
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clickable { onEventClick(e) }
+                        .padding(horizontal = 16.dp, vertical = 10.dp),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                ) {
+                    Text(e.label, color = Color.White, fontSize = 15.sp)
+                    Text(
+                        text = e.endSec?.let { end ->
+                            "${fmtRange(e.startSec)} - ${fmtRange(end)}"
+                        } ?: "--",
+                        color = Color.White.copy(alpha = 0.6f),
+                        fontSize = 15.sp,
+                    )
+                }
+            }
+        }
+    }
+}
+
+private fun fmtRange(sec: Int): String =
+    String.format(java.util.Locale.US, "%02d:%02d", sec / 60, sec % 60)

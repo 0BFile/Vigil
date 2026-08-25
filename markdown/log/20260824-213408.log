@@ -1,0 +1,3 @@
+21:34:08.171  loc begin granted=true enabled=[gps, network]
+21:34:08.175  loc lastKnown[gps]=false
+21:34:08.180  loc getCurrentLocation requested on gps (R+)

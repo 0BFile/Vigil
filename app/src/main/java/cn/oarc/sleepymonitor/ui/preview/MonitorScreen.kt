@@ -1,0 +1,1157 @@
+package cn.oarc.sleepymonitor.ui.preview
+
+import android.Manifest
+import android.app.Activity
+import android.content.Context
+import android.content.pm.ActivityInfo
+import android.content.pm.PackageManager
+import android.content.res.Configuration
+import android.location.LocationManager
+import android.os.BatteryManager
+import android.util.Log
+import androidx.activity.compose.BackHandler
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.camera.core.CameraSelector
+import androidx.camera.view.PreviewView
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.isSystemInDarkTheme
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.BatteryChargingFull
+import androidx.compose.material.icons.filled.Bluetooth
+import androidx.compose.material.icons.filled.FlashAuto
+import androidx.compose.material.icons.filled.FlashOff
+import androidx.compose.material.icons.filled.FlashOn
+import androidx.compose.material.icons.filled.FlipCameraAndroid
+import androidx.compose.material.icons.filled.History
+import androidx.compose.material.icons.filled.PlayArrow
+import androidx.compose.material.icons.filled.ScreenRotation
+import androidx.compose.material.icons.filled.Sensors
+import androidx.compose.material.icons.filled.SensorsOff
+import androidx.compose.material.icons.filled.Settings
+import androidx.compose.material.icons.filled.SignalCellularAlt
+import androidx.compose.material.icons.filled.Smartphone
+import androidx.compose.material.icons.filled.Stop
+import androidx.compose.material.icons.filled.Videocam
+import androidx.compose.material.icons.filled.VideocamOff
+import androidx.compose.material.icons.filled.Wifi
+import androidx.compose.material3.Button
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.LocalMinimumInteractiveComponentSize
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableLongStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.compose.ui.viewinterop.AndroidView
+import androidx.core.content.ContextCompat
+import androidx.core.view.WindowCompat
+import androidx.core.view.WindowInsetsCompat
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import cn.oarc.sleepymonitor.camera.CameraItem
+import cn.oarc.sleepymonitor.camera.CameraManager
+import cn.oarc.sleepymonitor.ui.history.HistoryDetailScreen
+import cn.oarc.sleepymonitor.ui.history.HistoryScreen
+import cn.oarc.sleepymonitor.ui.settings.SettingsScreen
+import cn.oarc.sleepymonitor.ui.theme.SleepyMonitorTheme
+import cn.oarc.sleepymonitor.data.SettingsRepository
+import cn.oarc.sleepymonitor.data.AppSettings
+import cn.oarc.sleepymonitor.ui.settings.SettingsScreen
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.withContext
+
+private val REQUIRED_PERMISSIONS = arrayOf(
+    Manifest.permission.CAMERA,
+    Manifest.permission.RECORD_AUDIO,
+    Manifest.permission.READ_MEDIA_VIDEO,
+    Manifest.permission.READ_MEDIA_AUDIO,
+    Manifest.permission.ACCESS_FINE_LOCATION,
+    Manifest.permission.ACCESS_COARSE_LOCATION,
+)
+
+private val dateFormat = SimpleDateFormat("yyyy/MM/dd", Locale.getDefault())
+private val timeFormat = SimpleDateFormat("HH:mm:ss", Locale.getDefault())
+
+private const val TORCH_OFF = 0
+private const val TORCH_ON = 1
+private const val TORCH_AUTO = 2
+
+private const val LOC_TAG = "SM-LOC"
+
+private var locLogFile: java.io.File? = null
+private val locLogLock = Any()
+
+private fun locLog(context: Context, message: String, error: Throwable? = null) {
+    synchronized(locLogLock) {
+        runCatching {
+            val f = locLogFile ?: java.io.File(
+                context.externalCacheDir,
+                SimpleDateFormat("yyyyMMdd-HHmmss", Locale.getDefault()).format(Date()) + ".log",
+            ).also { locLogFile = it }
+            val ts = SimpleDateFormat("HH:mm:ss.SSS", Locale.getDefault()).format(Date())
+            val line = buildString {
+                append(ts).append("  ").append(message)
+                if (error != null) {
+                    append('\n').append(Log.getStackTraceString(error))
+                }
+                append('\n')
+            }
+            f.appendText(line)
+            Log.e(LOC_TAG, message, error)
+        }
+    }
+}
+
+private val CONTROL: Dp = 39.dp
+private val CUTOUT_BUFFER: Dp = 39.dp
+private val LONG_SIDE_MARGIN: Dp = 39.dp
+private val PILL_UNIT: Dp = 68.dp
+private val SIDE_COLUMN_WIDTH: Dp = 51.dp
+
+sealed interface AppScreen {
+    data object Preview : AppScreen
+    data object History : AppScreen
+    data object Settings : AppScreen
+    data class Detail(val itemId: Long) : AppScreen
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun MonitorScreen() {
+    val context = LocalContext.current
+    val lifecycleOwner = LocalLifecycleOwner.current
+    val cameraManager = remember { CameraManager(context) }
+    val previewView = remember { PreviewView(context).apply { scaleType = PreviewView.ScaleType.FIT_CENTER } }
+
+    var cameraGranted by remember {
+        mutableStateOf(hasPermission(context, Manifest.permission.CAMERA))
+    }
+    var missingCount by remember { mutableStateOf(missingPermissions(context).size) }
+    val permissionLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.RequestMultiplePermissions(),
+    ) { result ->
+        cameraGranted = result[Manifest.permission.CAMERA] == true
+        missingCount = missingPermissions(context).size
+    }
+
+    var recording by remember { mutableStateOf(false) }
+    var monitoring by remember { mutableStateOf(false) }
+    var recordSeconds by remember { mutableLongStateOf(0L) }
+    var torchMode by remember { mutableIntStateOf(TORCH_OFF) }
+    var overlayOn by remember { mutableStateOf(false) }
+    var cameraItems by remember { mutableStateOf<List<CameraItem>>(emptyList()) }
+    var selectedCameraId by remember { mutableStateOf<String?>(null) }
+
+    val started = recording || monitoring
+    val overlayActive = overlayOn && recording
+
+    DisposableEffect(Unit) {
+        onDispose { cameraManager.release() }
+    }
+
+    LaunchedEffect(cameraGranted) {
+        if (!cameraGranted) return@LaunchedEffect
+        val items = withContext(Dispatchers.IO) { cameraManager.getCameraItems() }
+        cameraItems = items
+        if (selectedCameraId == null) {
+            selectedCameraId = items.firstOrNull { it.lensFacing == CameraSelector.LENS_FACING_BACK }?.cameraId
+                ?: items.firstOrNull()?.cameraId
+            val id = selectedCameraId
+            if (id != null) {
+                cameraManager.bindCameraById(id, previewView, lifecycleOwner)
+            } else {
+                cameraManager.bindPreview(previewView, lifecycleOwner)
+            }
+        }
+    }
+
+    LaunchedEffect(recording) {
+        if (recording) {
+            while (true) {
+                delay(1000)
+                recordSeconds++
+            }
+        } else {
+            recordSeconds = 0
+        }
+    }
+
+    val onToggleRecord = {
+        recording = !recording
+        if (!recording) overlayOn = false
+        Unit
+    }
+    val onStartBoth = {
+        recording = true
+        monitoring = true
+    }
+    val onStopAll = {
+        recording = false
+        monitoring = false
+        overlayOn = false
+    }
+    val onToggleMonitor = {
+        monitoring = !monitoring
+    }
+    val onSetTorch = { mode: Int ->
+        torchMode = mode
+        cameraManager.setTorch(mode == TORCH_ON)
+    }
+    val onSelectCamera = { id: String ->
+        selectedCameraId = id
+        cameraManager.bindCameraById(id, previewView, lifecycleOwner)
+    }
+    val onToggleOverlay = {
+        overlayOn = !overlayOn
+    }
+
+    val isPortrait = LocalConfiguration.current.orientation == Configuration.ORIENTATION_PORTRAIT
+
+    val appSettings by remember {
+        SettingsRepository(context.applicationContext)
+    }.settings.collectAsState(initial = AppSettings())
+    val darkTheme = when (appSettings.darkMode) {
+        "light" -> false
+        "dark" -> true
+        else -> isSystemInDarkTheme()
+    }
+
+    val activity = context as? Activity
+    val onRotateToPortrait = {
+        activity?.requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_PORTRAIT
+        Unit
+    }
+    val onRotateToLandscape = {
+        activity?.requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
+        Unit
+    }
+    val locationPermissionLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.RequestMultiplePermissions(),
+    ) { }
+    val onRequestLocation = {
+        locationPermissionLauncher.launch(
+            arrayOf(
+                Manifest.permission.ACCESS_FINE_LOCATION,
+                Manifest.permission.ACCESS_COARSE_LOCATION,
+            )
+        )
+        Unit
+    }
+
+    var screen by remember { mutableStateOf<AppScreen>(AppScreen.Preview) }
+    BackHandler(enabled = screen != AppScreen.Preview) {
+        screen = AppScreen.Preview
+    }
+
+    LaunchedEffect(screen) {
+        val act = context as? Activity
+        if (act != null) {
+            act.requestedOrientation = when (screen) {
+                AppScreen.Preview -> ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
+                else -> ActivityInfo.SCREEN_ORIENTATION_PORTRAIT
+            }
+        }
+        val insets = WindowCompat.getInsetsController(act!!.window, act.window.decorView)
+        if (screen == AppScreen.Preview) {
+            insets.hide(WindowInsetsCompat.Type.statusBars())
+        } else {
+            insets.show(WindowInsetsCompat.Type.statusBars())
+        }
+    }
+
+    LaunchedEffect(screen, cameraGranted) {
+        when (screen) {
+            AppScreen.Preview -> {
+                if (!cameraGranted) return@LaunchedEffect
+                val id = selectedCameraId
+                if (id != null) {
+                    cameraManager.bindCameraById(id, previewView, lifecycleOwner)
+                } else {
+                    cameraManager.bindPreview(previewView, lifecycleOwner)
+                }
+            }
+            else -> cameraManager.release()
+        }
+    }
+
+    SleepyMonitorTheme(darkTheme = darkTheme) {
+    CompositionLocalProvider(LocalMinimumInteractiveComponentSize provides 0.dp) {
+        when (val s = screen) {
+            AppScreen.Preview -> if (isPortrait) {
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .background(Color.Black),
+        ) {
+            Spacer(Modifier.height(CUTOUT_BUFFER))
+            BoxWithConstraints(modifier = Modifier.fillMaxWidth()) {
+                val previewWidth = maxWidth - SIDE_COLUMN_WIDTH * 2
+                val sectionWidth = previewWidth + SIDE_COLUMN_WIDTH * 2
+                val rowHeight = minOf(maxHeight, previewWidth * 4f / 3f)
+                Row(
+                    modifier = Modifier
+                        .height(rowHeight)
+                        .width(sectionWidth),
+                ) {
+                    Column(
+                        modifier = Modifier
+                            .width(SIDE_COLUMN_WIDTH)
+                            .fillMaxHeight(),
+                        verticalArrangement = Arrangement.SpaceBetween,
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                    ) {
+                        FlashlightButton(torchMode = torchMode, onSetTorch = onSetTorch)
+                        if (!started) {
+                            CameraSelectColumn(
+                                items = cameraItems,
+                                selectedId = selectedCameraId,
+                                onSelect = onSelectCamera,
+                            )
+                        }
+        if (started) {
+            CircleIconButton(
+                icon = Icons.Filled.Smartphone,
+                onClick = onToggleOverlay,
+                active = overlayOn,
+            )
+        } else {
+            CircleIconButton(
+                icon = Icons.Filled.Settings,
+                onClick = { screen = AppScreen.Settings },
+            )
+        }
+                    }
+                    PreviewArea(
+                        modifier = Modifier
+                            .weight(1f)
+                            .fillMaxHeight(),
+                        cameraGranted = cameraGranted,
+                        previewView = previewView,
+                        overlayOn = overlayActive,
+                        onRequest = { permissionLauncher.launch(REQUIRED_PERMISSIONS) },
+                        isPortrait = true,
+                    )
+                    Column(
+                        modifier = Modifier
+                            .width(SIDE_COLUMN_WIDTH)
+                            .fillMaxHeight(),
+                        verticalArrangement = Arrangement.SpaceBetween,
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                    ) {
+                        if (recording) {
+                            CircleIconButton(
+                                icon = Icons.Filled.Videocam,
+                                onClick = {},
+                                background = Color.DarkGray,
+                                foreground = Color.White,
+                            )
+                        } else {
+                            CircleIconButton(icon = Icons.Filled.History, onClick = { screen = AppScreen.History })
+                        }
+                        if (!started) {
+                            CircleIconButton(
+                                icon = Icons.Filled.ScreenRotation,
+                                onClick = onRotateToLandscape,
+                            )
+                        }
+                    }
+                }
+            }
+            RightPanel(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .weight(1f),
+                recording = recording,
+                monitoring = monitoring,
+                recordSeconds = recordSeconds,
+                missingCount = missingCount,
+                topPadding = 0.dp,
+                    onToggleRecord = onToggleRecord,
+                    onStartBoth = onStartBoth,
+                    onToggleMonitor = onToggleMonitor,
+                    onStopAll = onStopAll,
+                    onRequestLocation = onRequestLocation,
+             )
+            Spacer(Modifier.height(CUTOUT_BUFFER))
+        }
+    } else {
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .background(Color.Black),
+        ) {
+            Row(
+                modifier = Modifier
+                    .weight(1f)
+                    .fillMaxWidth(),
+            ) {
+                Spacer(Modifier.width(LONG_SIDE_MARGIN))
+                PreviewAndControls(
+                    modifier = Modifier
+                        .fillMaxHeight(),
+                    cameraGranted = cameraGranted,
+                    previewView = previewView,
+                    overlayOn = overlayActive,
+                    onRequest = { permissionLauncher.launch(REQUIRED_PERMISSIONS) },
+                    recording = recording,
+                    torchMode = torchMode,
+                    onSetTorch = onSetTorch,
+                    cameraItems = cameraItems,
+                    selectedCameraId = selectedCameraId,
+                    onSelectCamera = onSelectCamera,
+                    started = started,
+                    onToggleOverlay = onToggleOverlay,
+                    onRotateToPortrait = onRotateToPortrait,
+                    onOpenHistory = { screen = AppScreen.History },
+                    onOpenSettings = { screen = AppScreen.Settings },
+                )
+                RightPanel(
+                    modifier = Modifier
+                        .weight(1f)
+                        .fillMaxHeight(),
+                    recording = recording,
+                    monitoring = monitoring,
+                    recordSeconds = recordSeconds,
+                    missingCount = missingCount,
+                    topPadding = 0.dp,
+                    onToggleRecord = onToggleRecord,
+                    onStartBoth = onStartBoth,
+                    onToggleMonitor = onToggleMonitor,
+                    onStopAll = onStopAll,
+                    onRequestLocation = onRequestLocation,
+                )
+                Spacer(Modifier.width(CUTOUT_BUFFER))
+            }
+        }
+        }
+            is AppScreen.History -> HistoryScreen(
+                onBack = { screen = AppScreen.Preview },
+                onOpenDetail = { s2 -> screen = AppScreen.Detail(s2) },
+            )
+            AppScreen.Settings -> SettingsScreen(
+                onBack = { screen = AppScreen.Preview },
+            )
+            is AppScreen.Detail -> HistoryDetailScreen(
+                itemId = s.itemId,
+                onBack = { screen = AppScreen.History },
+            )
+        }
+        }
+    }
+}
+
+@Composable
+private fun PreviewAndControls(
+    modifier: Modifier = Modifier,
+    cameraGranted: Boolean,
+    previewView: PreviewView,
+    overlayOn: Boolean,
+    onRequest: () -> Unit,
+    recording: Boolean,
+    torchMode: Int,
+    onSetTorch: (Int) -> Unit,
+    cameraItems: List<CameraItem>,
+    selectedCameraId: String?,
+    onSelectCamera: (String) -> Unit,
+    started: Boolean,
+    onToggleOverlay: () -> Unit,
+    onRotateToPortrait: () -> Unit,
+    onOpenHistory: () -> Unit,
+    onOpenSettings: () -> Unit,
+) {
+    BoxWithConstraints(modifier = modifier.clipToBounds()) {
+        val chromeHeight = 44.dp + 51.dp
+        val previewWidth = minOf(maxWidth, (maxHeight - chromeHeight) * 4f / 3f)
+        val targetWidth = previewWidth + 16.dp
+        Column(
+            modifier = Modifier.width(targetWidth),
+            horizontalAlignment = Alignment.CenterHorizontally,
+        ) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(44.dp)
+                    .background(Color.Black)
+                    .padding(horizontal = 8.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween,
+            ) {
+                if (recording) {
+                    CircleIconButton(
+                        icon = Icons.Filled.Videocam,
+                        onClick = {},
+                        background = Color.DarkGray,
+                        foreground = Color.White,
+                    )
+                } else {
+                    CircleIconButton(
+                        icon = Icons.Filled.History,
+                        onClick = onOpenHistory,
+                    )
+                }
+                if (!started) {
+                    CircleIconButton(
+                        icon = Icons.Filled.ScreenRotation,
+                        onClick = onRotateToPortrait,
+                    )
+                }
+            }
+            PreviewArea(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .weight(1f),
+                cameraGranted = cameraGranted,
+                previewView = previewView,
+                overlayOn = overlayOn,
+                onRequest = onRequest,
+                isPortrait = false,
+            )
+            BottomControlsRow(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(51.dp),
+                torchMode = torchMode,
+                onSetTorch = onSetTorch,
+                cameraItems = cameraItems,
+                selectedCameraId = selectedCameraId,
+                onSelectCamera = onSelectCamera,
+                started = started,
+                overlayOn = overlayOn,
+                onToggleOverlay = onToggleOverlay,
+                onOpenSettings = onOpenSettings,
+            )
+        }
+    }
+}
+
+@Composable
+private fun PreviewArea(
+    modifier: Modifier = Modifier,
+    cameraGranted: Boolean,
+    previewView: PreviewView,
+    overlayOn: Boolean,
+    onRequest: () -> Unit,
+    isPortrait: Boolean,
+) {
+    Box(modifier = modifier.clipToBounds(), contentAlignment = Alignment.Center) {
+        if (cameraGranted) {
+            AndroidView(
+                modifier = Modifier.aspectRatio(if (isPortrait) 3f / 4f else 4f / 3f),
+                factory = { previewView },
+            )
+            if (overlayOn) {
+                Box(modifier = Modifier.fillMaxSize().background(Color.Black))
+            }
+        } else {
+            PermissionRequest(onRequest = onRequest)
+        }
+    }
+}
+
+@Composable
+private fun BottomControlsRow(
+    modifier: Modifier = Modifier,
+    torchMode: Int,
+    onSetTorch: (Int) -> Unit,
+    cameraItems: List<CameraItem>,
+    selectedCameraId: String?,
+    onSelectCamera: (String) -> Unit,
+    started: Boolean,
+    overlayOn: Boolean,
+    onToggleOverlay: () -> Unit,
+    onOpenSettings: () -> Unit,
+) {
+    Row(
+        modifier = modifier
+            .background(Color.Black)
+            .padding(horizontal = 8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.SpaceBetween,
+    ) {
+        FlashlightButton(torchMode = torchMode, onSetTorch = onSetTorch)
+        if (!started) {
+            CameraSelectRow(
+                items = cameraItems,
+                selectedId = selectedCameraId,
+                onSelect = onSelectCamera,
+            )
+        } else {
+            Spacer(Modifier.width(1.dp))
+        }
+        if (started) {
+            CircleIconButton(
+                icon = Icons.Filled.Smartphone,
+                onClick = onToggleOverlay,
+                active = overlayOn,
+            )
+        } else {
+            CircleIconButton(icon = Icons.Filled.Settings, onClick = onOpenSettings)
+        }
+    }
+}
+
+@Composable
+private fun FlashlightButton(
+    torchMode: Int,
+    onSetTorch: (Int) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    var menuOpen by remember { mutableStateOf(false) }
+    Box(modifier = modifier) {
+        CircleIconButton(
+            icon = torchIcon(torchMode),
+            onClick = { menuOpen = true },
+        )
+        DropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
+            DropdownMenuItem(
+                text = { Text("开", color = if (torchMode == TORCH_ON) MaterialTheme.colorScheme.primary else Color.Unspecified) },
+                onClick = { onSetTorch(TORCH_ON); menuOpen = false },
+            )
+            DropdownMenuItem(
+                text = { Text("关", color = if (torchMode == TORCH_OFF) MaterialTheme.colorScheme.primary else Color.Unspecified) },
+                onClick = { onSetTorch(TORCH_OFF); menuOpen = false },
+            )
+            DropdownMenuItem(
+                text = { Text("自动", color = if (torchMode == TORCH_AUTO) MaterialTheme.colorScheme.primary else Color.Unspecified) },
+                onClick = { onSetTorch(TORCH_AUTO); menuOpen = false },
+            )
+        }
+    }
+}
+
+@Composable
+private fun CircleIconButton(
+    icon: ImageVector,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    size: Dp = CONTROL,
+    iconSize: Dp = 20.dp,
+    active: Boolean = false,
+    background: Color = if (active) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surface,
+    foreground: Color = if (active) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurface,
+) {
+    IconButton(
+        onClick = onClick,
+        modifier = modifier
+            .size(size)
+            .clip(CircleShape)
+            .background(background),
+    ) {
+        Icon(
+            imageVector = icon,
+            contentDescription = null,
+            tint = foreground,
+            modifier = Modifier.size(iconSize),
+        )
+    }
+}
+
+@Composable
+private fun CameraSelectRow(
+    items: List<CameraItem>,
+    selectedId: String?,
+    onSelect: (String) -> Unit,
+) {
+    Row(
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        items.forEach { item ->
+            CameraButton(item = item, isUsed = item.cameraId == selectedId, onSelect = onSelect)
+        }
+    }
+}
+
+@Composable
+private fun CameraSelectColumn(
+    items: List<CameraItem>,
+    selectedId: String?,
+    onSelect: (String) -> Unit,
+) {
+    Column(
+        verticalArrangement = Arrangement.spacedBy(8.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+    ) {
+        items.forEach { item ->
+            CameraButton(item = item, isUsed = item.cameraId == selectedId, onSelect = onSelect)
+        }
+    }
+}
+
+@Composable
+private fun CameraButton(
+    item: CameraItem,
+    isUsed: Boolean,
+    onSelect: (String) -> Unit,
+) {
+    val background = if (isUsed) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surface
+    val foreground = if (isUsed) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurface
+    IconButton(
+        onClick = { onSelect(item.cameraId) },
+        modifier = Modifier
+            .size(CONTROL)
+            .clip(CircleShape)
+            .background(background),
+    ) {
+        if (item.zoomLabel == null) {
+            Icon(
+                imageVector = Icons.Filled.FlipCameraAndroid,
+                contentDescription = null,
+                tint = foreground,
+                modifier = Modifier.size(20.dp),
+            )
+        } else {
+            Text(item.zoomLabel, color = foreground, fontSize = 12.sp)
+        }
+    }
+}
+
+private fun torchIcon(mode: Int): ImageVector = when (mode) {
+    TORCH_ON -> Icons.Filled.FlashOn
+    TORCH_AUTO -> Icons.Filled.FlashAuto
+    else -> Icons.Filled.FlashOff
+}
+
+@Composable
+private fun RightPanel(
+    modifier: Modifier = Modifier,
+    recording: Boolean,
+    monitoring: Boolean,
+    recordSeconds: Long,
+    missingCount: Int,
+    topPadding: Dp,
+    onRequestLocation: () -> Unit,
+    onToggleRecord: () -> Unit,
+    onStartBoth: () -> Unit,
+    onToggleMonitor: () -> Unit,
+    onStopAll: () -> Unit,
+) {
+    Column(
+        modifier = modifier
+            .background(Color.Black.copy(alpha = 0.5f))
+            .padding(start = 8.dp, end = 8.dp, bottom = 8.dp, top = topPadding),
+        horizontalAlignment = Alignment.CenterHorizontally,
+    ) {
+        Spacer(Modifier.height(22.dp))
+        TopStatus()
+        Box(
+            modifier = Modifier
+                .weight(1f)
+                .fillMaxWidth(),
+            contentAlignment = Alignment.Center,
+        ) {
+            Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                RecordingPill(
+                    recording = recording,
+                    monitoring = monitoring,
+                    onToggleRecord = onToggleRecord,
+                    onStartBoth = onStartBoth,
+                    onToggleMonitor = onToggleMonitor,
+                    onStopAll = onStopAll,
+                )
+                Spacer(Modifier.height(8.dp))
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    Text(
+                        text = if (recording) "正在录制" else "未在录制",
+                        color = Color.White,
+                        fontSize = 16.sp,
+                        lineHeight = 18.sp,
+                        modifier = Modifier
+                            .background(
+                                if (recording) Color(0xFFE53935) else Color(0xFF757575),
+                                shape = RoundedCornerShape(50),
+                            )
+                            .padding(horizontal = 16.dp, vertical = 5.dp),
+                    )
+                    Text(
+                        text = if (recording) formatDuration(recordSeconds) else "锁定会打断监测",
+                        color = if (recording) Color.White else Color.White.copy(alpha = 0.6f),
+                        fontSize = 16.sp,
+                        lineHeight = 18.sp,
+                    )
+                }
+            }
+        }
+        BottomStatus(
+            missingCount = missingCount,
+            started = recording || monitoring,
+            requestPermissions = onRequestLocation,
+        )
+    }
+}
+
+@Composable
+private fun TopStatus() {
+    val now = rememberNowMillis()
+    val date = dateFormat.format(Date(now))
+    val time = timeFormat.format(Date(now))
+    Row(
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        Text(date, color = Color.White, fontSize = 18.sp, lineHeight = 20.sp)
+        Text(time, color = Color.White, fontSize = 18.sp, lineHeight = 20.sp)
+    }
+}
+
+@Composable
+private fun BottomStatus(
+    missingCount: Int,
+    started: Boolean,
+    requestPermissions: () -> Unit,
+) {
+    Column(horizontalAlignment = Alignment.CenterHorizontally) {
+        if (!started && missingCount > 0) {
+            Text(
+                text = "缺少 $missingCount 项权限",
+                color = Color(0xFFFFB74D),
+                fontSize = 16.sp,
+                lineHeight = 18.sp,
+                modifier = Modifier
+                    .background(Color(0x33FF9800), shape = RoundedCornerShape(50))
+                    .padding(horizontal = 10.dp, vertical = 3.dp),
+            )
+        }
+        Spacer(Modifier.height(4.dp))
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
+        ) {
+            val statusContext = LocalContext.current
+            val coordsText = rememberCoordinates(requestPermissions)
+            val networkIcon = if (isNetworkWifi(statusContext)) Icons.Filled.Wifi else Icons.Filled.SignalCellularAlt
+            val serviceOffText = "系统定位服务未开启"
+            Text(
+                text = coordsText,
+                color = if (coordsText == serviceOffText) Color.LightGray else Color.White.copy(alpha = 0.6f),
+                fontSize = 13.sp,
+                lineHeight = 15.sp,
+                modifier = Modifier.clickable {
+                    if (coordsText == serviceOffText) {
+                        runCatching {
+                            statusContext.startActivity(
+                                android.content.Intent(android.provider.Settings.ACTION_LOCATION_SOURCE_SETTINGS),
+                            )
+                        }
+                    }
+                },
+            )
+            Spacer(Modifier.width(10.dp))
+            Icon(networkIcon, contentDescription = null, tint = Color.White.copy(alpha = 0.7f), modifier = Modifier.size(18.dp))
+            Icon(Icons.Filled.Bluetooth, contentDescription = null, tint = Color.White.copy(alpha = 0.7f), modifier = Modifier.size(18.dp))
+            Icon(Icons.Filled.BatteryChargingFull, contentDescription = null, tint = Color.White.copy(alpha = 0.7f), modifier = Modifier.size(18.dp))
+            Text("${rememberBatteryLevel()}%", color = Color.White.copy(alpha = 0.7f), fontSize = 16.sp, lineHeight = 18.sp)
+        }
+    }
+}
+
+@Composable
+private fun RecordingPill(
+    recording: Boolean,
+    monitoring: Boolean,
+    onToggleRecord: () -> Unit,
+    onStartBoth: () -> Unit,
+    onToggleMonitor: () -> Unit,
+    onStopAll: () -> Unit,
+) {
+    val active = recording || monitoring
+    val unit = PILL_UNIT
+    val pillColor = MaterialTheme.colorScheme.surfaceVariant
+    Column(horizontalAlignment = Alignment.CenterHorizontally) {
+        Row(
+            modifier = Modifier
+                .width(unit * 3)
+                .height(unit)
+                .background(pillColor, shape = RoundedCornerShape(unit / 2)),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            PillIconButton(
+                icon = if (recording) Icons.Filled.VideocamOff else Icons.Filled.Videocam,
+                onClick = onToggleRecord,
+                background = pillColor,
+                contentColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                iconSize = 30.dp,
+                modifier = Modifier.size(unit),
+            )
+            PillIconButton(
+                icon = if (active) Icons.Filled.Stop else Icons.Filled.PlayArrow,
+                onClick = if (active) onStopAll else onStartBoth,
+                background = MaterialTheme.colorScheme.primary,
+                contentColor = MaterialTheme.colorScheme.onPrimary,
+                iconSize = 34.dp,
+                modifier = Modifier.size(unit),
+            )
+            PillIconButton(
+                icon = if (monitoring) Icons.Filled.SensorsOff else Icons.Filled.Sensors,
+                onClick = onToggleMonitor,
+                background = pillColor,
+                contentColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                iconSize = 30.dp,
+                modifier = Modifier.size(unit),
+            )
+        }
+        Spacer(Modifier.height(4.dp))
+        Row(modifier = Modifier.width(unit * 3)) {
+            PillLabel("录制", Modifier.weight(1f))
+            PillLabel(if (active) "终止" else "开始", Modifier.weight(1f))
+            PillLabel("监测", Modifier.weight(1f))
+        }
+    }
+}
+
+@Composable
+private fun PillLabel(text: String, modifier: Modifier = Modifier) {
+    Text(
+        text = text,
+        modifier = modifier,
+        color = Color.White.copy(alpha = 0.85f),
+        fontSize = 10.sp,
+        lineHeight = 12.sp,
+        textAlign = TextAlign.Center,
+        maxLines = 1,
+    )
+}
+
+@Composable
+private fun PillIconButton(
+    icon: ImageVector,
+    onClick: () -> Unit,
+    background: Color,
+    contentColor: Color,
+    iconSize: Dp,
+    modifier: Modifier = Modifier,
+) {
+    Box(modifier = modifier, contentAlignment = Alignment.Center) {
+        IconButton(
+            onClick = onClick,
+            modifier = Modifier
+                .fillMaxSize()
+                .clip(CircleShape)
+                .background(background),
+        ) {
+            Icon(
+                imageVector = icon,
+                contentDescription = null,
+                tint = contentColor,
+                modifier = Modifier.size(iconSize),
+            )
+        }
+    }
+}
+
+@Composable
+private fun PermissionRequest(onRequest: () -> Unit) {
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(Color(0xFF121212)),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.Center,
+    ) {
+        Text("需要摄像头权限", color = Color.White, fontSize = 16.sp, lineHeight = 18.sp)
+        Spacer(Modifier.height(16.dp))
+        Button(onClick = onRequest) { Text("授予权限", fontSize = 16.sp) }
+    }
+}
+
+@Composable
+private fun rememberNowMillis(): Long {
+    var now by remember { mutableLongStateOf(System.currentTimeMillis()) }
+    LaunchedEffect(Unit) {
+        while (true) {
+            now = System.currentTimeMillis()
+            delay(1000)
+        }
+    }
+    return now
+}
+
+@Composable
+private fun rememberBatteryLevel(): Int {
+    val context = LocalContext.current
+    return remember {
+        val manager = context.getSystemService(BatteryManager::class.java)
+        manager.getIntProperty(BatteryManager.BATTERY_PROPERTY_CAPACITY)
+    }
+}
+
+@Composable
+private fun rememberCoordinates(requestPermissions: () -> Unit): String {
+    val context = LocalContext.current
+    val lifecycleOwner = LocalLifecycleOwner.current
+    var text by remember { mutableStateOf("--") }
+    var granted by remember { mutableStateOf(hasAnyLocationPermission(context)) }
+    var requestedOnce by remember { mutableStateOf(false) }
+
+    DisposableEffect(lifecycleOwner) {
+        val observer = LifecycleEventObserver { _, event ->
+            if (event == Lifecycle.Event.ON_RESUME) {
+                val fine = checkedPermission(context, Manifest.permission.ACCESS_FINE_LOCATION)
+                val coarse = checkedPermission(context, Manifest.permission.ACCESS_COARSE_LOCATION)
+                granted = fine || coarse
+                if (!granted && !requestedOnce) {
+                    requestedOnce = true
+                    locLog(context, "permission missing -> request")
+                    requestPermissions()
+                }
+            }
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
+    }
+
+    LaunchedEffect(granted) {
+        if (!granted) {
+            locLog(context, "loc: not granted, skip")
+            return@LaunchedEffect
+        }
+        val fine = checkedPermission(context, Manifest.permission.ACCESS_FINE_LOCATION)
+        val coarse = checkedPermission(context, Manifest.permission.ACCESS_COARSE_LOCATION)
+        locLog(context, "loc fetch begin: granted=$granted fine=$fine coarse=$coarse")
+        val lm = context.getSystemService(Context.LOCATION_SERVICE) as? android.location.LocationManager
+            ?: run { locLog(context, "loc: no LocationManager"); return@LaunchedEffect }
+
+        fun fmt(location: android.location.Location?): String? =
+            location?.let {
+                val ns = if (it.latitude >= 0) "N" else "S"
+                val ew = if (it.longitude >= 0) "E" else "W"
+                String.format(
+                    Locale.getDefault(),
+                    "%.4f %s, %.4f %s",
+                    kotlin.math.abs(it.latitude),
+                    ns,
+                    kotlin.math.abs(it.longitude),
+                    ew,
+                )
+            }
+
+        val enabled = listOf(
+            android.location.LocationManager.GPS_PROVIDER,
+            android.location.LocationManager.NETWORK_PROVIDER,
+        ).filter { runCatching { lm.isProviderEnabled(it) }.getOrDefault(false) }
+        Log.e(LOC_TAG, "loc begin enabled=$enabled")
+        locLog(context, "loc begin granted=$granted enabled=$enabled")
+
+        if (enabled.isEmpty()) {
+            Log.e(LOC_TAG, "loc: NO provider enabled")
+            locLog(context, "loc: NO provider enabled")
+            text = "系统定位服务未开启"
+            return@LaunchedEffect
+        }
+
+        val lastKnown = enabled.mapNotNull { p ->
+            runCatching { lm.getLastKnownLocation(p)?.let { p to it } }.getOrNull()
+        }.maxByOrNull { it.second.time }
+        lastKnown?.let { (p, l) ->
+            fmt(l)?.let { s ->
+                text = s
+                Log.e(LOC_TAG, "loc lastKnown[$p]=$s")
+                locLog(context, "loc lastKnown[$p]=$s")
+            }
+        }
+
+        val executor = ContextCompat.getMainExecutor(context)
+        val consumer = java.util.function.Consumer<android.location.Location> { l ->
+            fmt(l)?.let { s ->
+                text = s
+                Log.e(LOC_TAG, "loc fix=$s")
+                locLog(context, "loc fix=$s")
+            }
+        }
+        enabled.forEach { p ->
+            runCatching {
+                if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.R) {
+                    lm.getCurrentLocation(p, null, executor, consumer)
+                    Log.e(LOC_TAG, "loc getCurrentLocation requested on $p (R+)")
+                    locLog(context, "loc getCurrentLocation requested on $p (R+)")
+                } else {
+                    @Suppress("DEPRECATION")
+                    lm.requestSingleUpdate(p, { l -> consumer.accept(l) }, null)
+                    Log.e(LOC_TAG, "loc requestSingleUpdate requested on $p (<R)")
+                    locLog(context, "loc requestSingleUpdate requested on $p (<R)")
+                }
+            }.onFailure { err ->
+                Log.e(LOC_TAG, "loc request failed on $p", err)
+                locLog(context, "loc request failed on $p", err)
+            }
+        }
+    }
+    return text
+}
+
+private fun hasAnyLocationPermission(context: Context): Boolean =
+    hasPermission(context, Manifest.permission.ACCESS_FINE_LOCATION) ||
+        hasPermission(context, Manifest.permission.ACCESS_COARSE_LOCATION)
+
+private fun checkedPermission(context: Context, permission: String): Boolean {
+    val granted = hasPermission(context, permission)
+    locLog(context, "perm ${permission.substringAfterLast('.')}: ${if (granted) "granted" else "denied"}")
+    return granted
+}
+
+private fun isNetworkWifi(context: Context): Boolean {
+    val cm = context.getSystemService(Context.CONNECTIVITY_SERVICE) as? android.net.ConnectivityManager
+        ?: return false
+    val caps = runCatching { cm.getNetworkCapabilities(cm.activeNetwork) }.getOrNull()
+        ?: return false
+    return caps.hasTransport(android.net.NetworkCapabilities.TRANSPORT_WIFI)
+}
+
+private fun formatDuration(seconds: Long): String =
+    String.format(Locale.getDefault(), "%02d:%02d:%02d", seconds / 3600, (seconds % 3600) / 60, seconds % 60)
+
+private fun hasPermission(context: Context, permission: String): Boolean =
+    ContextCompat.checkSelfPermission(context, permission) == PackageManager.PERMISSION_GRANTED
+
+private fun missingPermissions(context: Context): List<String> =
+    REQUIRED_PERMISSIONS.filter { !hasPermission(context, it) }
