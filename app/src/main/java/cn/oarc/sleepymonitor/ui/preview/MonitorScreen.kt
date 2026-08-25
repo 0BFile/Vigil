@@ -496,6 +496,7 @@ fun MonitorScreen() {
             )
             AppScreen.Settings -> SettingsScreen(
                 onBack = { screen = AppScreen.Preview },
+                onEnterDebug = { screen = AppScreen.Preview },
             )
             is AppScreen.Detail -> HistoryDetailScreen(
                 itemId = s.itemId,

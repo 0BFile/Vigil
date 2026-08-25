@@ -10,7 +10,7 @@ android {
     }
 
     defaultConfig {
-        applicationId = "cn.oarc.sleepymonitor"
+        applicationId = "cn.oarc.dev.smcur" // curdev branch only, do not merge
         minSdk = 29
         targetSdk = 37
         versionCode = 12

@@ -43,6 +43,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.unit.sp
 
 data class Opt(val value: String, val label: String)
 
@@ -128,12 +129,11 @@ fun DropdownSubRow(
     options: List<Opt>,
     selectedValue: String,
     onSelect: (String) -> Unit,
-    modifier: Modifier = Modifier,
 ) {
     var open by remember { mutableStateOf(false) }
     val currentLabel = options.firstOrNull { it.value == selectedValue }?.label ?: ""
     Row(
-        modifier = modifier
+        modifier = Modifier
             .fillMaxWidth()
             .clickable { open = true }
             .padding(horizontal = 16.dp, vertical = 13.dp),
@@ -166,10 +166,9 @@ fun SwitchSubRow(
     title: String,
     checked: Boolean,
     onCheckedChange: (Boolean) -> Unit,
-    modifier: Modifier = Modifier,
 ) {
     Row(
-        modifier = modifier
+        modifier = Modifier
             .fillMaxWidth()
             .padding(horizontal = 16.dp, vertical = 10.dp),
         horizontalArrangement = Arrangement.SpaceBetween,
@@ -186,9 +185,8 @@ fun ToggleGroupBlock(
     options: List<Opt>,
     selectedValue: String,
     onSelect: (String) -> Unit,
-    modifier: Modifier = Modifier,
 ) {
-    Column(modifier = modifier.padding(horizontal = 16.dp, vertical = 10.dp)) {
+    Column(modifier = Modifier.padding(horizontal = 16.dp, vertical = 10.dp)) {
         Text(title, color = MaterialTheme.colorScheme.onSurface, fontSize = 16.sp)
         Spacer(Modifier.height(8.dp))
         SingleChoiceSegmentedButtonRow(modifier = Modifier.fillMaxWidth()) {
@@ -211,10 +209,9 @@ fun InputSubBlock(
     value: String,
     onValueChange: (String) -> Unit,
     placeholder: String,
-    modifier: Modifier = Modifier,
     numericOnly: Boolean = false,
 ) {
-    Column(modifier = modifier.padding(horizontal = 16.dp, vertical = 8.dp)) {
+    Column(modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp)) {
         Text(title, color = MaterialTheme.colorScheme.onSurface, fontSize = 15.sp)
         Spacer(Modifier.height(6.dp))
         OutlinedTextField(
