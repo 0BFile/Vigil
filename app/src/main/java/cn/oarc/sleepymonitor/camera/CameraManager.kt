@@ -11,6 +11,8 @@ import android.provider.MediaStore
 import androidx.camera.camera2.interop.Camera2CameraInfo
 import androidx.camera.core.Camera
 import androidx.camera.core.CameraSelector
+import androidx.camera.core.ImageAnalysis
+import androidx.camera.core.ImageProxy
 import androidx.camera.core.Preview
 import androidx.camera.lifecycle.ProcessCameraProvider
 import androidx.camera.view.PreviewView
@@ -28,6 +30,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlin.math.sqrt
+import java.util.concurrent.Executors
 
 data class CameraItem(
     val cameraId: String,
@@ -47,6 +50,49 @@ class CameraManager(private val context: Context) {
 
     private var videoCapture: VideoCapture<CameraXRecorder>? = null
     private var activeRecording: Recording? = null
+
+    private val analysisExecutor = Executors.newSingleThreadExecutor()
+    private var analysis: ImageAnalysis? = null
+    private var frameListener: ImageAnalysis.Analyzer? = null
+    private var pendingFrameListener: ImageAnalysis.Analyzer? = null
+    private var lastPreviewView: PreviewView? = null
+    private var lastLifecycleOwner: LifecycleOwner? = null
+
+    fun setFrameListener(listener: ImageAnalysis.Analyzer?) {
+        synchronized(this) {
+            if (activeRecording != null) {
+                pendingFrameListener = listener
+                return
+            }
+            if (frameListener === listener) return
+            frameListener = listener
+        }
+        val p = provider ?: return
+        val v = lastPreviewView ?: return
+        val o = lastLifecycleOwner ?: return
+        rebind(p, v, o)
+    }
+
+    private fun forwardFrame(proxy: ImageProxy) {
+        val l = frameListener
+        if (l == null) {
+            proxy.close()
+            return
+        }
+        runCatching { l.analyze(proxy) }.onFailure { proxy.close() }
+    }
+
+    private fun applyPendingListener() {
+        val pending = pendingFrameListener ?: return
+        pendingFrameListener = null
+        if (frameListener !== pending) {
+            frameListener = pending
+            val p = provider ?: return
+            val v = lastPreviewView ?: return
+            val o = lastLifecycleOwner ?: return
+            rebind(p, v, o)
+        }
+    }
 
     var preferredQuality: String = "1080p"
 
@@ -76,6 +122,9 @@ class CameraManager(private val context: Context) {
         preview = null
         camera = null
         videoCapture = null
+        analysis = null
+        frameListener = null
+        pendingFrameListener = null
     }
 
     fun getCameraItems(): List<CameraItem> {
@@ -141,6 +190,7 @@ class CameraManager(private val context: Context) {
                             bytes = stats.numBytesRecorded,
                         )
                     }
+                    applyPendingListener()
                 }
                 else -> {}
             }
@@ -191,6 +241,8 @@ class CameraManager(private val context: Context) {
     }
 
     private fun bindInternal(previewView: PreviewView, lifecycleOwner: LifecycleOwner) {
+        lastPreviewView = previewView
+        lastLifecycleOwner = lifecycleOwner
         val current = provider
         if (current != null) {
             rebind(current, previewView, lifecycleOwner)
@@ -215,8 +267,18 @@ class CameraManager(private val context: Context) {
             )
             .build()
         videoCapture = VideoCapture.withOutput(recorder)
+        analysis = ImageAnalysis.Builder()
+            .setBackpressureStrategy(ImageAnalysis.STRATEGY_KEEP_ONLY_LATEST)
+            .build()
+            .also { it.setAnalyzer(analysisExecutor, ::forwardFrame) }
         try {
-            camera = p.bindToLifecycle(lifecycleOwner, buildSelector(), preview, videoCapture)
+            camera = p.bindToLifecycle(
+                lifecycleOwner,
+                buildSelector(),
+                preview,
+                videoCapture,
+                analysis,
+            )
             if (torchOn) camera?.cameraControl?.enableTorch(true)
         } catch (_: Exception) {
             camera = null

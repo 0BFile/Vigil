@@ -49,6 +49,7 @@ private object Keys {
     val ALERT_TRIGGERS = stringSetPreferencesKey("alert_triggers")
     val ALERT_ACTIONS = stringSetPreferencesKey("alert_actions")
     val ALARM_MODE = stringPreferencesKey("alarm_mode")
+    val LEGACY_EVENT_COMPAT = booleanPreferencesKey("legacy_event_compat")
 }
 
 data class AppSettings(
@@ -88,6 +89,7 @@ data class AppSettings(
     val alertTriggers: Set<String> = setOf("motion", "human"),
     val alertActions: Set<String> = setOf("notification", "flashlight"),
     val alarmMode: String = "global",
+    val legacyEventCompat: Boolean = false,
 )
 
 class SettingsRepository(private val context: Context) {
@@ -130,6 +132,7 @@ class SettingsRepository(private val context: Context) {
             alertTriggers = p[Keys.ALERT_TRIGGERS] ?: setOf("motion", "human"),
             alertActions = p[Keys.ALERT_ACTIONS] ?: setOf("notification", "flashlight"),
             alarmMode = p[Keys.ALARM_MODE] ?: "global",
+            legacyEventCompat = p[Keys.LEGACY_EVENT_COMPAT] ?: false,
         )
     }
 
@@ -274,5 +277,9 @@ class SettingsRepository(private val context: Context) {
 
     suspend fun setAlarmMode(v: String) {
         context.dataStore.edit { prefs -> prefs[Keys.ALARM_MODE] = v }
+    }
+
+    suspend fun setLegacyEventCompat(v: Boolean) {
+        context.dataStore.edit { prefs -> prefs[Keys.LEGACY_EVENT_COMPAT] = v }
     }
 }

@@ -8,11 +8,15 @@ import java.text.ParseException
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
+import cn.oarc.sleepymonitor.data.SettingsRepository
+import cn.oarc.sleepymonitor.utils.ClockFmt
+import kotlinx.coroutines.flow.first
 
 data class HistoryEvent(
     val label: String,
     val startSec: Int,
     val endSec: Int?,
+    val type: String = "",
 )
 
 data class HistoryItem(
@@ -51,12 +55,19 @@ object HistoryRepository {
         val epochStart: Long,
         val epochEnd: Long,
         val durationMs: Long,
+        val events: List<HistoryEvent>,
     )
+
+    private val evTokenRegex = Regex("""(\w+)=(?:"([^"]*)"|(\S+))""")
 
     private fun logIdFor(path: String): Long =
         -((path.hashCode().toLong() and 0x7FFFFFFFL))
 
-    fun load(context: Context): List<HistoryItem> {
+    suspend fun load(context: Context): List<HistoryItem> {
+        val legacyCompat = runCatching {
+            SettingsRepository(context.applicationContext).settings.first().legacyEventCompat
+        }.getOrDefault(false)
+
         val videos = mutableListOf<RawVideo>()
         runCatching {
             val collection = MediaStore.Video.Media.getContentUri(MediaStore.VOLUME_EXTERNAL)
@@ -95,16 +106,11 @@ object HistoryRepository {
         val logs = mutableListOf<LogEntry>()
         runCatching {
             val logDir = File(context.getExternalFilesDir(null), "Data/record")
-            val files = logDir.listFiles { f -> f.isFile && f.name.endsWith(".txt") } ?: emptyArray()
+            val files = logDir.listFiles { f ->
+                f.isFile && (f.name.endsWith(".log") || f.name.endsWith(".txt"))
+            } ?: emptyArray()
             for (f in files) {
-                val lines = runCatching { f.readLines() }.getOrDefault(emptyList())
-                val startLine = lines.firstOrNull { it.startsWith("START ") } ?: continue
-                val endLine = lines.lastOrNull { it.startsWith("END ") }
-                val tsText = startLine.removePrefix("START ").trim().take(19)
-                val start = parseEpoch(tsText) ?: (f.lastModified() / 1000L)
-                val durationMs = endLine?.substringAfter("DURATION_MS ", "")?.toLongOrNull() ?: 0L
-                val end = if (durationMs > 0) start + durationMs / 1000L else start + f.lastModified() / 1000L % 60
-                logs += LogEntry(f, start, end, durationMs)
+                runCatching { parseLog(f, legacyCompat) }.getOrNull()?.let { logs += it }
             }
         }
         logs.sortByDescending { it.epochStart }
@@ -119,12 +125,72 @@ object HistoryRepository {
                 location = "--",
                 sizeBytes = matched?.sizeBytes ?: log.file.length(),
                 durationSec = matched?.durationSec ?: ((log.durationMs.coerceAtLeast(0L)) / 1000L).toInt(),
-                events = emptyList(),
+                events = log.events,
             )
         }
 
         cache = items
         return items
+    }
+
+    private fun parseLog(f: File, legacyCompat: Boolean): LogEntry {
+        val lines = runCatching { f.readLines() }.getOrDefault(emptyList())
+        val startLine = lines.firstOrNull { it.startsWith("START ") }
+        val tsText = startLine?.removePrefix("START ")?.trim()?.take(19)
+        val start = parseEpoch(tsText ?: "") ?: (f.lastModified() / 1000L)
+
+        var durationMs = -1L
+        val real = mutableListOf<Triple<Long, Long, Pair<String, String>>>()
+        val legacyLabels = mutableListOf<String>()
+
+        for (line in lines) {
+            when {
+                line.startsWith("EV ") -> {
+                    val kv = evTokenRegex.findAll(line)
+                        .associate { it.groupValues[1] to it.groupValues[2].ifEmpty { it.groupValues[3] } }
+                    val tMs = ClockFmt.clockToMs(kv["t"] ?: "") ?: continue
+                    val durMs = ClockFmt.clockToMs(kv["dur"] ?: "-1") ?: -1L
+                    real += Triple(tMs, durMs, (kv["type"] ?: "") to (kv["label"] ?: ""))
+                }
+                line.startsWith("EVENT ") && legacyCompat -> {
+                    legacyLabels += line.removePrefix("EVENT ").trim()
+                }
+            }
+        }
+        real.sortBy { it.first }
+
+        val endLine = lines.lastOrNull { it.startsWith("END ") }
+        if (endLine != null) {
+            durationMs = Regex("""DURATION=(\S+)""").find(endLine)
+                ?.let { ClockFmt.clockToMs(it.groupValues[1]) }
+                ?: endLine.substringAfter("DURATION_MS ", "").toLongOrNull()
+                ?: -1L
+        }
+        if (durationMs < 0) {
+            durationMs = real.lastOrNull()?.let { ClockFmt.durationOrZero(it.second, it.first) } ?: 0L
+        }
+
+        val events = buildList {
+            real.forEach { (tMs, durMs, meta) ->
+                add(
+                    HistoryEvent(
+                        label = meta.second,
+                        startSec = (tMs / 1000L).toInt(),
+                        endSec = if (durMs < 0) null else ((tMs + durMs) / 1000L).toInt(),
+                        type = meta.first,
+                    ),
+                )
+            }
+            var cursorSec = real.lastOrNull()
+                ?.let { (ClockFmt.durationOrZero(it.second, it.first) / 1000L).toInt() }
+                ?: 0
+            legacyLabels.forEach { lbl ->
+                add(HistoryEvent(label = lbl, startSec = cursorSec, endSec = null))
+            }
+        }
+
+        val end = if (durationMs > 0) start + durationMs / 1000L else start + f.lastModified() / 1000L % 60
+        return LogEntry(f, start, end, durationMs, events)
     }
 
     fun delete(context: Context, id: Long): Boolean {

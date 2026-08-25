@@ -11,28 +11,75 @@ object RecordEventLogger {
     private var file: File? = null
     private var startMs = 0L
 
-    fun start(context: Context) {
+    fun start(context: Context, cameraMeta: Map<String, String> = emptyMap()) {
         runCatching {
             val dir = File(context.getExternalFilesDir(null), "Data/record").apply { mkdirs() }
-            val f = File(dir, "rec_" + SimpleDateFormat("yyyyMMdd_HHmmss", Locale.US).format(Date()) + ".txt")
             startMs = System.currentTimeMillis()
-            f.appendText("START " + SimpleDateFormat("yyyy-MM-dd HH:mm:ss", Locale.getDefault()).format(Date(startMs)) + "\n")
+            val f = File(
+                dir,
+                "rec_" + SimpleDateFormat("yyyyMMdd_HHmmss", Locale.US).format(Date(startMs)) + ".log",
+            )
+            f.appendText("START ${tsFormat().format(Date(startMs))}\n")
+            f.appendText("META ver=${appVersion(context)} schema=1\n")
+            if (cameraMeta.isNotEmpty()) {
+                val meta = cameraMeta.entries.joinToString(" ") { "${it.key}=${it.value}" }
+                f.appendText("CAMERA $meta\n")
+            }
             file = f
         }
     }
 
-    fun event(context: Context, line: String) {
+    fun event(type: String, label: String, durMs: Long = -1L, extras: Map<String, Any?> = emptyMap()) {
+        val f = file ?: return
         runCatching {
-            file?.appendText("EVENT $line\n")
+            val offset = System.currentTimeMillis() - startMs
+            val line = buildString {
+                append("EV t=").append(ClockFmt.msToClock(offset))
+                append(" type=").append(type)
+                append(" label=").append(sanitizeLabel(label))
+                append(" dur=").append(if (durMs < 0) "-1" else ClockFmt.msToClock(durMs))
+                extras.forEach { (k, v) ->
+                    if (v != null) append(' ').append(k).append('=').append(v)
+                }
+                append('\n')
+            }
+            f.appendText(line)
         }
     }
 
-    fun end(context: Context) {
+    fun end(videoCount: Int = 0, videoBytes: Long = 0L, audioCount: Int = 0, audioBytes: Long = 0L) {
         val f = file ?: return
         file = null
         runCatching {
             val now = System.currentTimeMillis()
-            f.appendText("END " + SimpleDateFormat("yyyy-MM-dd HH:mm:ss", Locale.getDefault()).format(Date(now)) + " DURATION_MS ${now - startMs}\n")
+            val duration = (now - startMs).coerceAtLeast(0L)
+            f.appendText(
+                "END ${tsFormat().format(Date(now))} " +
+                    "DURATION=${ClockFmt.msToClock(duration)} " +
+                    "FILES video=$videoCount,audio=$audioCount " +
+                    "SIZES video=$videoBytes,audio=$audioBytes\n",
+            )
         }
     }
+
+    private fun sanitizeLabel(raw: String): String {
+        val cleaned = raw.map { c ->
+            when {
+                c == '"' -> '’'
+                c.isISOControl() -> ' '
+                else -> c
+            }
+        }.joinToString("")
+        return when {
+            cleaned.isEmpty() -> "\"\""
+            cleaned.contains(' ') -> "\"$cleaned\""
+            else -> cleaned
+        }
+    }
+
+    private fun tsFormat() = SimpleDateFormat("yyyy-MM-dd HH:mm:ss XXX", Locale.US)
+
+    private fun appVersion(context: Context): String = runCatching {
+        context.packageManager.getPackageInfo(context.packageName, 0).versionName ?: ""
+    }.getOrDefault("")
 }

@@ -1,0 +1,81 @@
+package cn.oarc.sleepymonitor.camera
+
+import android.graphics.Bitmap
+import androidx.camera.core.ImageAnalysis
+import androidx.camera.core.ImageProxy
+import com.google.mlkit.vision.common.InputImage
+import com.google.mlkit.vision.pose.PoseDetection
+import com.google.mlkit.vision.pose.defaults.PoseDetectorOptions
+
+class FrameAnalyzer(
+    private val motionThresholdPct: Float = 15f,
+    private val cooldownMs: Long = 1500L,
+    private val diffPixelDelta: Int = 24,
+    private val onMotion: (Float) -> Unit,
+    private val onHuman: () -> Unit,
+) : ImageAnalysis.Analyzer {
+
+    private val detector = PoseDetection.getClient(
+        PoseDetectorOptions.Builder()
+            .setDetectorMode(PoseDetectorOptions.STREAM_MODE)
+            .build(),
+    )
+
+    private var prevGray: IntArray? = null
+    private var lastMotionAt = 0L
+
+    override fun analyze(proxy: ImageProxy) {
+        val rotation = proxy.imageInfo.rotationDegrees
+        val bitmap = try {
+            proxy.toBitmap()
+        } catch (_: Exception) {
+            proxy.close()
+            return
+        }
+
+        val diff = diffRatio(bitmap)
+        val now = System.currentTimeMillis()
+        val motion = diff >= motionThresholdPct && (now - lastMotionAt) >= cooldownMs
+        if (motion) {
+            lastMotionAt = now
+            onMotion(diff)
+            val media = proxy.image
+            if (media != null) {
+                val input = InputImage.fromMediaImage(media, rotation)
+                detector.process(input)
+                    .addOnSuccessListener { pose ->
+                        val inFrame = pose.allPoseLandmarks.count { it.inFrameLikelihood > 0.5f }
+                        if (inFrame >= 5) onHuman()
+                    }
+                    .addOnCompleteListener { proxy.close() }
+                return
+            }
+        }
+        proxy.close()
+    }
+
+    private fun diffRatio(src: Bitmap): Float {
+        val small = Bitmap.createScaledBitmap(src, 32, 32, true)
+        val px = IntArray(32 * 32)
+        small.getPixels(px, 0, 32, 0, 0, 32, 32)
+        small.recycle()
+        val gray = IntArray(px.size) { i ->
+            val p = px[i]
+            (p shr 16 and 0xFF) * 299 / 1000 +
+                (p shr 8 and 0xFF) * 587 / 1000 +
+                (p and 0xFF) * 114 / 1000
+        }
+        val prev = prevGray
+        prevGray = gray
+        if (prev == null || prev.size != gray.size) return 0f
+        var changed = 0
+        for (i in gray.indices) {
+            if (kotlin.math.abs(gray[i] - prev[i]) > diffPixelDelta) changed++
+        }
+        return changed * 100f / gray.size
+    }
+
+    fun release() {
+        runCatching { detector.close() }
+    }
+}

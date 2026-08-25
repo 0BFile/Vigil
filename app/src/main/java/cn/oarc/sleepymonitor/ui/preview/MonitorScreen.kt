@@ -104,9 +104,11 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import cn.oarc.sleepymonitor.camera.CameraItem
 import cn.oarc.sleepymonitor.camera.CameraManager
+import cn.oarc.sleepymonitor.camera.FrameAnalyzer
 import cn.oarc.sleepymonitor.camera.ManagerRecorder
 import cn.oarc.sleepymonitor.camera.RecordRequest
 import cn.oarc.sleepymonitor.camera.RecordState
+import cn.oarc.sleepymonitor.sensor.AudioMonitor
 import cn.oarc.sleepymonitor.service.MonitorStateBus
 import cn.oarc.sleepymonitor.utils.FileHelper
 import cn.oarc.sleepymonitor.utils.RecordEventLogger
@@ -242,13 +244,14 @@ fun MonitorScreen() {
 
     LaunchedEffect(recording) {
         if (recording) {
-            RecordEventLogger.start(context)
+            val cameraMeta = selectedCameraId?.let { mapOf("id" to it) } ?: emptyMap()
+            RecordEventLogger.start(context, cameraMeta)
             while (true) {
                 delay(1000)
                 recordSeconds++
             }
         } else {
-            RecordEventLogger.end(context)
+            RecordEventLogger.end(videoCount = 1)
             recordSeconds = 0
         }
     }
@@ -317,6 +320,48 @@ fun MonitorScreen() {
     LaunchedEffect(monitoring) {
         if (!monitoring) {
             overlayOn = false
+        }
+    }
+
+    val frameAnalyzer = remember {
+        FrameAnalyzer(
+            onMotion = { pct ->
+                RecordEventLogger.event(
+                    "motion",
+                    "画面变化",
+                    durMs = 800L,
+                    extras = mapOf("diff" to "%.1f".format(pct)),
+                )
+            },
+            onHuman = {
+                RecordEventLogger.event("human", "人形检测")
+            },
+        )
+    }
+    val audioMonitor = remember {
+        AudioMonitor(
+            onExceed = { db ->
+                RecordEventLogger.event(
+                    "audio",
+                    "音量超阈",
+                    durMs = 1000L,
+                    extras = mapOf("peak" to "%.1f".format(db)),
+                )
+            },
+        )
+    }
+    DisposableEffect(Unit) {
+        onDispose {
+            audioMonitor.stop()
+            frameAnalyzer.release()
+        }
+    }
+    LaunchedEffect(monitoring) {
+        cameraManager.setFrameListener(if (monitoring) frameAnalyzer else null)
+        if (monitoring) {
+            audioMonitor.start(context)
+        } else {
+            audioMonitor.stop()
         }
     }
 

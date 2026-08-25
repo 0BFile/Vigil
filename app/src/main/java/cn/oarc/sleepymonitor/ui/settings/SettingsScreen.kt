@@ -87,6 +87,7 @@ import androidx.core.content.ContextCompat
 import cn.oarc.sleepymonitor.data.AppSettings
 import cn.oarc.sleepymonitor.data.SettingsRepository
 import cn.oarc.sleepymonitor.ui.overlay.OverlayLauncher
+import cn.oarc.sleepymonitor.utils.RecordEventLogger
 import kotlin.math.roundToInt
 import kotlinx.coroutines.launch
 
@@ -602,14 +603,24 @@ private fun MonitorGroupPage(
             }
             SubRow(
                 title = "识别触发测试",
-                summary = "模拟触发：拉起浮窗弹卡",
+                summary = "模拟人形事件并拉起浮窗",
                 showChevron = false,
-                onClick = { OverlayLauncher.launch(context) },
+                onClick = {
+                    RecordEventLogger.event("human", "人形检测（测试）")
+                    OverlayLauncher.launch(context)
+                },
             )
         }
         Spacer(Modifier.height(12.dp))
         GroupSection(header = "音频监测设置") {
-            SubRow("分贝触发测试")
+            SubRow(
+                title = "分贝触发测试",
+                summary = "模拟音量超阈事件",
+                showChevron = false,
+                onClick = {
+                    RecordEventLogger.event("audio", "音量超阈（测试）", durMs = 1000L, extras = mapOf("peak" to 99.9))
+                },
+            )
             SubRow("识别触发测试")
         }
         Spacer(Modifier.height(12.dp))
@@ -1001,6 +1012,18 @@ private fun ExperimentalGroupPage(
         GroupSection(header = null) {
             SwitchSubRow("高级设置", settings.advancedEnabled) { v ->
                 scope.launch { repo.setAdvancedEnabled(v) }
+            }
+        }
+        if (settings.advancedEnabled) {
+            Spacer(Modifier.height(12.dp))
+            GroupSection(header = null) {
+                SwitchSubRow(
+                    title = "兼容旧版事件日志",
+                    checked = settings.legacyEventCompat,
+                    desc = "解析旧版无时间戳 EVENT 行",
+                ) { v ->
+                    scope.launch { repo.setLegacyEventCompat(v) }
+                }
             }
         }
         Spacer(Modifier.height(12.dp))
