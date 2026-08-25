@@ -43,3 +43,8 @@
 - ℹ️ **多镜头说明**：设备仅上报正面+背面广角两个 CameraX 逻辑摄像头属正常现象——多数机型将多个物理镜头合成一个逻辑 multi-camera id，物理镜头需经 Camera2 physicalId 枚举（归入 v1.0.1 多镜头切换）。
 - ⏭️ **下一步 = v0.0.3**：设置界面框架（DataStore 配置存储 + 一级菜单）。
 
+
+lmm <lmm@sleepmonitor.android.local> master:
+    **v0.2.0 完成（commit 721d0a2）**：设置重构——通用/关于每项独立色块、高级设置门控(规格^标记项:唤醒锁/监测分辨率/抽帧/curl/ping/存储位置/分开保存/命名格式)、文件存储位置三级菜单(视频/音频双板块+系统目录选择器自定义位置)、右侧紧凑输入行(16sp)、帧率RangeSlider、告警与触发页SegmentedButton(关闭/全局/映射,alarmMode)；合入 predev 黑屏浮窗——MonitorStateBus+OverlayActivity(锁屏卡片)+法律风险勾选弹窗+开启确认弹窗+OverlayScrim轻触退出；合入 elydev 初次启动引导——OnboardingActivity六屏+privacy/terms.html+首启自动拉起+主列表入口；历史记录实数据化——MediaStore扫描+RecordEventLogger事件日志(Data/record/)驱动列表、VideoView真实播放(播放/暂停/seek/进度轮询)、loadThumbnail缩略图、真删除(视频/日志)、深色模式适配、根级AnimatedContent层级方向导航动画、漏斗筛选图标；采样开关硬件级生效(关闭释放相机→黑屏+摄象机已禁用图标+已禁用状态胶囊)；Manifest启用enableOnBackInvokedCallback预测性返回。
+lmm <lmm@sleepmonitor.android.local> master:
+    **v0.2.1 完成（commit 97969eb）**：初次启动引导入口移入通用与界面设置二级菜单底部（主列表项移除）；告警与触发设置页去除「告警模式」分组标题、控件更名「触发与执行模式」；历史首页排序功能落地——更多菜单内排序项展开二级下拉，六种模式（时间晚→早/早→晚、空间大→小/小→大、时长长→短/短→长，startText 字典序即时间序），当前模式 primary 高亮，切换即时重排并触发 animateItem 位移动画。

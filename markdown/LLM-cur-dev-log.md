@@ -82,6 +82,10 @@ lmc <lmc@sleepmonitor.android.local> curdev:
 lmc <lmc@sleepmonitor.android.local> curdev:
     **v0.0.3fix1 完成**：设置页 M3 风格重构——每个设置项为统一「圆形图标+文字」色块行（surfaceContainerLow 圆角块 + primaryContainer 图标圆），分组容器圆角化；搜索框 leadingIcon 内边距修正（不再贴左缘）；通用与界面设置组全控件落地：语言/深色模式/生物识别/接入电源提示/使用唤醒锁 下拉菜单、黑色遮罩 Switch、其余 Chevron 占位；深色模式设置真正联动全局主题背景色。
 lmc <lmc@sleepmonitor.android.local> curdev:
+    **master分支构建通过**：`local.properties` 已补入 master worktree（sdk.dir=H:/Library/Android/Sdk），assembleDebug 通过。设置页全部控件已就位。
+lmc <lmc@sleepmonitor.android.local> curdev:
+    **下一步 = v0.0.4**：录制功能——CameraX VideoCapture + MediaStore 保存 + 录制开关接线。
+lmc <lmc@sleepmonitor.android.local> curdev:
     **多镜头说明**：设备仅上报正面+背面广角两个 CameraX 逻辑摄像头属正常现象——多数机型将多个物理镜头合成一个逻辑 multi-camera id，物理镜头需经 Camera2 physicalId 枚举（归入 v1.0.1 多镜头切换）。
 lmc <lmc@sleepmonitor.android.local> curdev:
     **下一步 = v0.0.3**：设置界面框架（DataStore 配置存储 + 一级菜单）。
