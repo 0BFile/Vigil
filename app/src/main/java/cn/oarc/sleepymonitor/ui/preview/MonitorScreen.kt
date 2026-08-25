@@ -93,6 +93,10 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import cn.oarc.sleepymonitor.camera.CameraItem
 import cn.oarc.sleepymonitor.camera.CameraManager
+import cn.oarc.sleepymonitor.camera.ManagerRecorder
+import cn.oarc.sleepymonitor.camera.RecordRequest
+import cn.oarc.sleepymonitor.camera.RecordState
+import cn.oarc.sleepymonitor.utils.FileHelper
 import cn.oarc.sleepymonitor.ui.history.HistoryDetailScreen
 import cn.oarc.sleepymonitor.ui.history.HistoryScreen
 import cn.oarc.sleepymonitor.ui.settings.SettingsScreen
@@ -181,7 +185,9 @@ fun MonitorScreen() {
         missingCount = missingPermissions(context).size
     }
 
-    var recording by remember { mutableStateOf(false) }
+    val recorder = remember { ManagerRecorder(cameraManager) }
+    val recordState by recorder.state.collectAsState()
+    val recording = recordState is RecordState.Recording
     var monitoring by remember { mutableStateOf(false) }
     var recordSeconds by remember { mutableLongStateOf(0L) }
     var torchMode by remember { mutableIntStateOf(TORCH_OFF) }
@@ -223,19 +229,33 @@ fun MonitorScreen() {
         }
     }
 
+    val appSettings by remember {
+        SettingsRepository(context.applicationContext)
+    }.settings.collectAsState(initial = AppSettings())
+    cameraManager.preferredQuality = appSettings.resolution
+
     val onToggleRecord = {
-        recording = !recording
-        if (!recording) overlayOn = false
+        if (recording) {
+            recorder.stop()
+        } else {
+            recorder.start(
+                RecordRequest(
+                    fileName = FileHelper.buildFileName(appSettings.namingPattern),
+                    relativeDir = FileHelper.DEFAULT_VIDEO_DIR,
+                    withAudio = hasPermission(context, Manifest.permission.RECORD_AUDIO),
+                )
+            )
+        }
         Unit
     }
     val onStartBoth = {
-        recording = true
+        onToggleRecord()
         monitoring = true
     }
     val onStopAll = {
-        recording = false
         monitoring = false
         overlayOn = false
+        if (recording) recorder.stop()
     }
     val onToggleMonitor = {
         monitoring = !monitoring
@@ -254,9 +274,6 @@ fun MonitorScreen() {
 
     val isPortrait = LocalConfiguration.current.orientation == Configuration.ORIENTATION_PORTRAIT
 
-    val appSettings by remember {
-        SettingsRepository(context.applicationContext)
-    }.settings.collectAsState(initial = AppSettings())
     val darkTheme = when (appSettings.darkMode) {
         "light" -> false
         "dark" -> true
@@ -413,6 +430,7 @@ fun MonitorScreen() {
                 recordSeconds = recordSeconds,
                 missingCount = missingCount,
                 topPadding = 0.dp,
+                recordState = recordState,
                     onToggleRecord = onToggleRecord,
                     onStartBoth = onStartBoth,
                     onToggleMonitor = onToggleMonitor,
@@ -461,6 +479,7 @@ fun MonitorScreen() {
                     recordSeconds = recordSeconds,
                     missingCount = missingCount,
                     topPadding = 0.dp,
+                    recordState = recordState,
                     onToggleRecord = onToggleRecord,
                     onStartBoth = onStartBoth,
                     onToggleMonitor = onToggleMonitor,
@@ -767,6 +786,7 @@ private fun RightPanel(
     recordSeconds: Long,
     missingCount: Int,
     topPadding: Dp,
+    recordState: RecordState,
     onRequestLocation: () -> Unit,
     onToggleRecord: () -> Unit,
     onStartBoth: () -> Unit,
@@ -779,7 +799,14 @@ private fun RightPanel(
             .padding(start = 8.dp, end = 8.dp, bottom = 8.dp, top = topPadding),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
-        Spacer(Modifier.height(22.dp))
+        Spacer(Modifier.height(4.dp))
+        Text(
+            text = "ELY-DEV测试版本 ${rememberVersionName()}",
+            color = Color.White.copy(alpha = 0.6f),
+            fontSize = 12.sp,
+            lineHeight = 14.sp,
+        )
+        Spacer(Modifier.height(2.dp))
         TopStatus()
         Box(
             modifier = Modifier
@@ -813,9 +840,20 @@ private fun RightPanel(
                             )
                             .padding(horizontal = 16.dp, vertical = 5.dp),
                     )
+                    val hint = when (val rs = recordState) {
+                        is RecordState.Failed -> rs.message
+                        is RecordState.Finished ->
+                            "已保存 ${FileHelper.formatBytes(rs.bytes)} · Movies/SleepyMonitor"
+                        else -> "锁定会打断监测"
+                    }
                     Text(
-                        text = if (recording) formatDuration(recordSeconds) else "锁定会打断监测",
-                        color = if (recording) Color.White else Color.White.copy(alpha = 0.6f),
+                        text = if (recording) formatDuration(recordSeconds) else hint,
+                        color = when {
+                            recording -> Color.White
+                            recordState is RecordState.Failed -> Color(0xFFEF5350)
+                            recordState is RecordState.Finished -> Color(0xFF81C784)
+                            else -> Color.White.copy(alpha = 0.6f)
+                        },
                         fontSize = 16.sp,
                         lineHeight = 18.sp,
                     )
@@ -827,6 +865,16 @@ private fun RightPanel(
             started = recording || monitoring,
             requestPermissions = onRequestLocation,
         )
+    }
+}
+
+@Composable
+private fun rememberVersionName(): String {
+    val context = LocalContext.current
+    return remember {
+        runCatching {
+            context.packageManager.getPackageInfo(context.packageName, 0).versionName
+        }.getOrNull() ?: ""
     }
 }
 

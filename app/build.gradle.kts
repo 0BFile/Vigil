@@ -10,11 +10,11 @@ android {
     }
 
     defaultConfig {
-        applicationId = "cn.oarc.sleepymonitor"
+        applicationId = "cn.oarc.dev.smely"
         minSdk = 29
         targetSdk = 37
-        versionCode = 11
-        versionName = "0.0.3fix1"
+        versionCode = 12
+        versionName = "0.1.0"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
@@ -48,6 +48,7 @@ dependencies {
     implementation(libs.androidx.camera.camera2)
     implementation(libs.androidx.camera.lifecycle)
     implementation(libs.androidx.camera.view)
+    implementation(libs.androidx.camera.video)
     implementation(libs.androidx.lifecycle.runtime.compose)
     implementation(libs.androidx.compose.material.icons.extended)
     debugImplementation(libs.androidx.compose.ui.tooling)
