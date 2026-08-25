@@ -10,7 +10,7 @@ android {
     }
 
     defaultConfig {
-        applicationId = "cn.oarc.dev.smely"
+        applicationId = "cn.oarc.sleepymonitor"
         minSdk = 29
         targetSdk = 37
         versionCode = 12

@@ -799,14 +799,7 @@ private fun RightPanel(
             .padding(start = 8.dp, end = 8.dp, bottom = 8.dp, top = topPadding),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
-        Spacer(Modifier.height(4.dp))
-        Text(
-            text = "ELY-DEV测试版本 ${rememberVersionName()}",
-            color = Color.White.copy(alpha = 0.6f),
-            fontSize = 12.sp,
-            lineHeight = 14.sp,
-        )
-        Spacer(Modifier.height(2.dp))
+        Spacer(Modifier.height(22.dp))
         TopStatus()
         Box(
             modifier = Modifier
@@ -865,16 +858,6 @@ private fun RightPanel(
             started = recording || monitoring,
             requestPermissions = onRequestLocation,
         )
-    }
-}
-
-@Composable
-private fun rememberVersionName(): String {
-    val context = LocalContext.current
-    return remember {
-        runCatching {
-            context.packageManager.getPackageInfo(context.packageName, 0).versionName
-        }.getOrNull() ?: ""
     }
 }
 
