@@ -50,6 +50,14 @@ private object Keys {
     val ALERT_ACTIONS = stringSetPreferencesKey("alert_actions")
     val ALARM_MODE = stringPreferencesKey("alarm_mode")
     val LEGACY_EVENT_COMPAT = booleanPreferencesKey("legacy_event_compat")
+    val RECORD_MODE = stringPreferencesKey("record_mode")
+    val EVENT_ONLY_LOG = booleanPreferencesKey("event_only_log")
+    val MOTION_SENS = intPreferencesKey("motion_sens")
+    val MOTION_DUR = intPreferencesKey("motion_dur_ms")
+    val HUMAN_SENS = intPreferencesKey("human_sens")
+    val HUMAN_DUR = intPreferencesKey("human_dur_ms")
+    val AUDIO_SENS = intPreferencesKey("audio_sens_db")
+    val AUDIO_DUR = intPreferencesKey("audio_dur_ms")
 }
 
 data class AppSettings(
@@ -75,7 +83,7 @@ data class AppSettings(
     val segmentMinutes: Int = 0,
     val maxRecordMinutes: Int = 0,
     val watermark: String = "none",
-    val eventLogEnabled: Boolean = false,
+    val eventLogEnabled: Boolean = true,
     val frameSkipNormal: Int = 6,
     val frameSkipTrigger: Int = 1,
     val rtmpEnabled: Boolean = false,
@@ -86,10 +94,18 @@ data class AppSettings(
     val separateAV: Boolean = false,
     val audioStoragePath: String = "",
     val onboardingDone: Boolean = false,
-    val alertTriggers: Set<String> = setOf("motion", "human"),
+    val alertTriggers: Set<String> = setOf("motion", "human", "audio"),
     val alertActions: Set<String> = setOf("notification", "flashlight"),
     val alarmMode: String = "global",
     val legacyEventCompat: Boolean = false,
+    val recordMode: String = "all",
+    val eventOnlyLog: Boolean = false,
+    val motionSens: Int = 15,
+    val motionDurMs: Int = 800,
+    val humanSens: Int = 4,
+    val humanDurMs: Int = -1,
+    val audioSens: Int = 75,
+    val audioDurMs: Int = 1000,
 )
 
 class SettingsRepository(private val context: Context) {
@@ -118,7 +134,7 @@ class SettingsRepository(private val context: Context) {
             segmentMinutes = p[Keys.SEGMENT_MINUTES] ?: 0,
             maxRecordMinutes = p[Keys.MAX_RECORD_MINUTES] ?: 0,
             watermark = p[Keys.WATERMARK] ?: "none",
-            eventLogEnabled = p[Keys.EVENT_LOG_ENABLED] ?: false,
+            eventLogEnabled = p[Keys.EVENT_LOG_ENABLED] ?: true,
             frameSkipNormal = p[Keys.FRAME_SKIP_NORMAL] ?: 6,
             frameSkipTrigger = p[Keys.FRAME_SKIP_TRIGGER] ?: 1,
             rtmpEnabled = p[Keys.RTMP_ENABLED] ?: false,
@@ -129,10 +145,18 @@ class SettingsRepository(private val context: Context) {
             separateAV = p[Keys.SEPARATE_AV] ?: false,
             audioStoragePath = p[Keys.AUDIO_STORAGE_PATH] ?: "",
             onboardingDone = p[Keys.ONBOARDING_DONE] ?: false,
-            alertTriggers = p[Keys.ALERT_TRIGGERS] ?: setOf("motion", "human"),
+            alertTriggers = p[Keys.ALERT_TRIGGERS] ?: setOf("motion", "human", "audio"),
             alertActions = p[Keys.ALERT_ACTIONS] ?: setOf("notification", "flashlight"),
             alarmMode = p[Keys.ALARM_MODE] ?: "global",
             legacyEventCompat = p[Keys.LEGACY_EVENT_COMPAT] ?: false,
+            recordMode = p[Keys.RECORD_MODE] ?: "all",
+            eventOnlyLog = p[Keys.EVENT_ONLY_LOG] ?: false,
+            motionSens = p[Keys.MOTION_SENS] ?: 15,
+            motionDurMs = p[Keys.MOTION_DUR] ?: 800,
+            humanSens = p[Keys.HUMAN_SENS] ?: 4,
+            humanDurMs = p[Keys.HUMAN_DUR] ?: -1,
+            audioSens = p[Keys.AUDIO_SENS] ?: 75,
+            audioDurMs = p[Keys.AUDIO_DUR] ?: 1000,
         )
     }
 
@@ -281,5 +305,34 @@ class SettingsRepository(private val context: Context) {
 
     suspend fun setLegacyEventCompat(v: Boolean) {
         context.dataStore.edit { prefs -> prefs[Keys.LEGACY_EVENT_COMPAT] = v }
+    }
+
+    suspend fun setRecordMode(v: String) {
+        context.dataStore.edit { prefs -> prefs[Keys.RECORD_MODE] = v }
+    }
+
+    suspend fun setEventOnlyLog(v: Boolean) {
+        context.dataStore.edit { prefs -> prefs[Keys.EVENT_ONLY_LOG] = v }
+    }
+
+    suspend fun setMotionThreshold(sens: Int, durMs: Int) {
+        context.dataStore.edit { prefs ->
+            prefs[Keys.MOTION_SENS] = sens
+            prefs[Keys.MOTION_DUR] = durMs
+        }
+    }
+
+    suspend fun setHumanThreshold(sens: Int, durMs: Int) {
+        context.dataStore.edit { prefs ->
+            prefs[Keys.HUMAN_SENS] = sens
+            prefs[Keys.HUMAN_DUR] = durMs
+        }
+    }
+
+    suspend fun setAudioThreshold(sens: Int, durMs: Int) {
+        context.dataStore.edit { prefs ->
+            prefs[Keys.AUDIO_SENS] = sens
+            prefs[Keys.AUDIO_DUR] = durMs
+        }
     }
 }

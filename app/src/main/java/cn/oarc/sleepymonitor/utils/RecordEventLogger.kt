@@ -10,26 +10,42 @@ object RecordEventLogger {
 
     private var file: File? = null
     private var startMs = 0L
+    private var appContext: Context? = null
+    private var cameraMeta: Map<String, String> = emptyMap()
+    private var lazyPending = false
 
-    fun start(context: Context, cameraMeta: Map<String, String> = emptyMap()) {
+    fun start(context: Context, cameraMeta: Map<String, String> = emptyMap(), lazy: Boolean = false) {
         runCatching {
-            val dir = File(context.getExternalFilesDir(null), "Data/record").apply { mkdirs() }
+            appContext = context.applicationContext
+            this.cameraMeta = cameraMeta
             startMs = System.currentTimeMillis()
-            val f = File(
-                dir,
-                "rec_" + SimpleDateFormat("yyyyMMdd_HHmmss", Locale.US).format(Date(startMs)) + ".log",
-            )
-            f.appendText("START ${tsFormat().format(Date(startMs))}\n")
-            f.appendText("META ver=${appVersion(context)} schema=1\n")
-            if (cameraMeta.isNotEmpty()) {
-                val meta = cameraMeta.entries.joinToString(" ") { "${it.key}=${it.value}" }
-                f.appendText("CAMERA $meta\n")
+            if (lazy) {
+                lazyPending = true
+            } else {
+                materialize()
             }
-            file = f
         }
     }
 
+    private fun materialize() {
+        val ctx = appContext ?: return
+        val dir = File(ctx.getExternalFilesDir(null), "Data/record").apply { mkdirs() }
+        val f = File(
+            dir,
+            "rec_" + SimpleDateFormat("yyyyMMdd_HHmmss", Locale.US).format(Date(startMs)) + ".log",
+        )
+        f.appendText("START ${tsFormat().format(Date(startMs))}\n")
+        f.appendText("META ver=${appVersion(ctx)} schema=1\n")
+        if (cameraMeta.isNotEmpty()) {
+            val meta = cameraMeta.entries.joinToString(" ") { "${it.key}=${it.value}" }
+            f.appendText("CAMERA $meta\n")
+        }
+        file = f
+        lazyPending = false
+    }
+
     fun event(type: String, label: String, durMs: Long = -1L, extras: Map<String, Any?> = emptyMap()) {
+        if (lazyPending) materialize()
         val f = file ?: return
         runCatching {
             val offset = System.currentTimeMillis() - startMs
@@ -50,6 +66,7 @@ object RecordEventLogger {
     fun end(videoCount: Int = 0, videoBytes: Long = 0L, audioCount: Int = 0, audioBytes: Long = 0L) {
         val f = file ?: return
         file = null
+        lazyPending = false
         runCatching {
             val now = System.currentTimeMillis()
             val duration = (now - startMs).coerceAtLeast(0L)

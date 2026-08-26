@@ -11,6 +11,8 @@ class FrameAnalyzer(
     private val motionThresholdPct: Float = 15f,
     private val cooldownMs: Long = 1500L,
     private val diffPixelDelta: Int = 24,
+    private val humanMinPoints: Int = 4,
+    private val humanLikelihood: Float = 0.45f,
     private val onMotion: (Float) -> Unit,
     private val onHuman: () -> Unit,
 ) : ImageAnalysis.Analyzer {
@@ -44,8 +46,8 @@ class FrameAnalyzer(
                 val input = InputImage.fromMediaImage(media, rotation)
                 detector.process(input)
                     .addOnSuccessListener { pose ->
-                        val inFrame = pose.allPoseLandmarks.count { it.inFrameLikelihood > 0.5f }
-                        if (inFrame >= 5) onHuman()
+                        val inFrame = pose.allPoseLandmarks.count { it.inFrameLikelihood > humanLikelihood }
+                        if (inFrame >= humanMinPoints) onHuman()
                     }
                     .addOnCompleteListener { proxy.close() }
                 return

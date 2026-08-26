@@ -45,6 +45,7 @@ import androidx.compose.material.icons.filled.ChevronRight
 import androidx.compose.material.icons.filled.Create
 import androidx.compose.material.icons.filled.Image
 import androidx.compose.material.icons.filled.Info
+import androidx.compose.material.icons.filled.MoreHoriz
 import androidx.compose.material.icons.filled.LocationOn
 import androidx.compose.material.icons.filled.LocationSearching
 import androidx.compose.material.icons.filled.Mic
@@ -56,6 +57,8 @@ import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Checkbox
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -664,8 +667,16 @@ private fun RecordGroupPage(
             DropdownSubRow(
                 "录制开关",
                 listOf(Opt("all", "全部"), Opt("video_only", "仅视频"), Opt("audio_only", "仅音频"), Opt("off", "关闭")),
-                settings.alertMode.takeIf { it != "global" } ?: "all",
-            ) { _ -> }
+                settings.recordMode,
+            ) { v -> scope.launch { repo.setRecordMode(v) } }
+            SwitchSubRow(
+                title = "仅有事件时记录",
+                checked = settings.eventOnlyLog,
+                onCheckedChange = { v ->
+                    scope.launch { repo.setEventOnlyLog(v) }
+                },
+                desc = "开启后：未触发任何事件则不生成事件日志文件",
+            )
             SwitchSubRow(
                 title = "隐藏相册",
                 checked = settings.hideGallery,
@@ -691,8 +702,15 @@ private fun RecordGroupPage(
             DropdownSubRow("时间水印", listOf(Opt("none", "不启用"), Opt("overlay", "叠加在画面"), Opt("outside_white", "白底黑字"), Opt("outside_black", "黑底白字")), settings.watermark) { v ->
                 scope.launch { repo.setWatermark(v) }
             }
-            SwitchSubRow("记录事件log", settings.eventLogEnabled) { v ->
-                scope.launch { repo.setEventLogEnabled(v) }
+            if (settings.advancedEnabled) {
+                SwitchSubRow(
+                    title = "记录事件log",
+                    checked = settings.eventLogEnabled,
+                    onCheckedChange = { v ->
+                        scope.launch { repo.setEventLogEnabled(v) }
+                    },
+                    desc = "关闭后，历史记录将无法显示新的录制",
+                )
             }
         }
         Spacer(Modifier.height(12.dp))
@@ -889,6 +907,7 @@ private fun AlertsGroupPage(
     scope: kotlinx.coroutines.CoroutineScope,
     settings: AppSettings,
 ) {
+    var thresholdEditing by remember { mutableStateOf<String?>(null) }
     Column(
         modifier = Modifier
             .fillMaxSize()
@@ -902,7 +921,140 @@ private fun AlertsGroupPage(
                 onSelect = { v -> scope.launch { repo.setAlarmMode(v) } },
             )
         }
+        if (settings.alarmMode == "global") {
+            Spacer(Modifier.height(12.dp))
+            GroupSection(header = "当检测到（触发方式）") {
+                AlertCheckRow(
+                    label = "画面变化",
+                    checked = "motion" in settings.alertTriggers,
+                    summary = "灵敏度 ${settings.motionSens}% · 持续 ${settings.motionDurMs}ms",
+                    onToggle = { on ->
+                        val next = settings.alertTriggers.toMutableSet()
+                        if (on) next += "motion" else next -= "motion"
+                        scope.launch { repo.setAlertTriggers(next) }
+                    },
+                    onEdit = { thresholdEditing = "motion" },
+                )
+                AlertCheckRow(
+                    label = "人形检测",
+                    checked = "human" in settings.alertTriggers,
+                    summary = "关键点 ${settings.humanSens} · 持续 ${settings.humanDurMs}ms",
+                    onToggle = { on ->
+                        val next = settings.alertTriggers.toMutableSet()
+                        if (on) next += "human" else next -= "human"
+                        scope.launch { repo.setAlertTriggers(next) }
+                    },
+                    onEdit = { thresholdEditing = "human" },
+                )
+                AlertCheckRow(
+                    label = "音量超阈",
+                    checked = "audio" in settings.alertTriggers,
+                    summary = "灵敏度 ${settings.audioSens}dB · 持续 ${settings.audioDurMs}ms",
+                    onToggle = { on ->
+                        val next = settings.alertTriggers.toMutableSet()
+                        if (on) next += "audio" else next -= "audio"
+                        scope.launch { repo.setAlertTriggers(next) }
+                    },
+                    onEdit = { thresholdEditing = "audio" },
+                )
+            }
+            Spacer(Modifier.height(12.dp))
+            GroupSection(header = "就通过以下方式告警（可多选并行）") {
+                AlertCheckRow(
+                    label = "系统通知",
+                    checked = "notification" in settings.alertActions,
+                    onToggle = { on ->
+                        val next = settings.alertActions.toMutableSet()
+                        if (on) next += "notification" else next -= "notification"
+                        scope.launch { repo.setAlertActions(next) }
+                    },
+                )
+                AlertCheckRow(
+                    label = "闪光灯闪烁",
+                    checked = "flashlight" in settings.alertActions,
+                    onToggle = { on ->
+                        val next = settings.alertActions.toMutableSet()
+                        if (on) next += "flashlight" else next -= "flashlight"
+                        scope.launch { repo.setAlertActions(next) }
+                    },
+                )
+                AlertCheckRow(
+                    label = "播放录音",
+                    checked = "sound" in settings.alertActions,
+                    onToggle = { on ->
+                        val next = settings.alertActions.toMutableSet()
+                        if (on) next += "sound" else next -= "sound"
+                        scope.launch { repo.setAlertActions(next) }
+                    },
+                )
+            }
+        }
         Spacer(Modifier.height(24.dp))
+    }
+    thresholdEditing?.let { type ->
+        val curSens = when (type) {
+            "motion" -> settings.motionSens
+            "human" -> settings.humanSens
+            else -> settings.audioSens
+        }
+        val curDur = when (type) {
+            "motion" -> settings.motionDurMs
+            "human" -> settings.humanDurMs
+            else -> settings.audioDurMs
+        }
+        val label = when (type) {
+            "motion" -> "画面变化"
+            "human" -> "人形检测"
+            else -> "音量超阈"
+        }
+        var sensText by remember(type) { mutableStateOf(curSens.toString()) }
+        var durText by remember(type) { mutableStateOf(curDur.toString()) }
+        AlertDialog(
+            onDismissRequest = { thresholdEditing = null },
+            title = { Text("$label · 阈值") },
+            text = {
+                Column {
+                    OutlinedTextField(
+                        value = sensText,
+                        onValueChange = { sensText = it.filter(Char::isDigit) },
+                        label = {
+                            Text(
+                                when (type) {
+                                    "audio" -> "灵敏度（dB，越大越难触发）"
+                                    "human" -> "灵敏度（所需关键点数）"
+                                    else -> "灵敏度（% 画面变化）"
+                                }
+                            )
+                        },
+                        singleLine = true,
+                    )
+                    Spacer(Modifier.height(8.dp))
+                    OutlinedTextField(
+                        value = durText,
+                        onValueChange = { durText = it.filter(Char::isDigit) },
+                        label = { Text("持续时间（ms，0=瞬时事件）") },
+                        singleLine = true,
+                    )
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = {
+                    val s = sensText.toIntOrNull() ?: return@TextButton
+                    val d = durText.toIntOrNull() ?: 0
+                    scope.launch {
+                        when (type) {
+                            "motion" -> repo.setMotionThreshold(s, d)
+                            "human" -> repo.setHumanThreshold(s, d)
+                            else -> repo.setAudioThreshold(s, d)
+                        }
+                    }
+                    thresholdEditing = null
+                }) { Text("确定") }
+            },
+            dismissButton = {
+                TextButton(onClick = { thresholdEditing = null }) { Text("取消") }
+            },
+        )
     }
 }
 
@@ -1086,5 +1238,39 @@ private fun ExperimentalGroupPage(
                 TextButton(onClick = { pendingToggle = null }) { Text("取消") }
             },
         )
+    }
+}
+@Composable
+private fun AlertCheckRow(
+    label: String,
+    checked: Boolean,
+    summary: String? = null,
+    onToggle: (Boolean) -> Unit,
+    onEdit: (() -> Unit)? = null,
+) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clickable { onToggle(!checked) }
+            .padding(horizontal = 12.dp, vertical = 14.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Checkbox(checked = checked, onCheckedChange = { onToggle(it) })
+        Spacer(Modifier.width(4.dp))
+        Column(modifier = Modifier.weight(1f)) {
+            Text(label, color = MaterialTheme.colorScheme.onSurface, fontSize = 15.sp)
+            if (summary != null) {
+                Text(summary, color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 12.sp, lineHeight = 14.sp)
+            }
+        }
+        if (onEdit != null) {
+            IconButton(onClick = onEdit) {
+                Icon(
+                    Icons.Filled.MoreHoriz,
+                    contentDescription = "编辑阈值",
+                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+        }
     }
 }

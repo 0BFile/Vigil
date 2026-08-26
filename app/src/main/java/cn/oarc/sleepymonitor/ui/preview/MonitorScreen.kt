@@ -110,6 +110,7 @@ import cn.oarc.sleepymonitor.camera.RecordRequest
 import cn.oarc.sleepymonitor.camera.RecordState
 import cn.oarc.sleepymonitor.sensor.AudioMonitor
 import cn.oarc.sleepymonitor.service.MonitorStateBus
+import cn.oarc.sleepymonitor.rule.AlertEngine
 import cn.oarc.sleepymonitor.utils.FileHelper
 import cn.oarc.sleepymonitor.utils.RecordEventLogger
 import cn.oarc.sleepymonitor.ui.history.HistoryDetailScreen
@@ -134,6 +135,13 @@ private val REQUIRED_PERMISSIONS = arrayOf(
     Manifest.permission.ACCESS_FINE_LOCATION,
     Manifest.permission.ACCESS_COARSE_LOCATION,
 )
+
+private fun requestedPermissions(): Array<String> =
+    if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.TIRAMISU) {
+        REQUIRED_PERMISSIONS + Manifest.permission.POST_NOTIFICATIONS
+    } else {
+        REQUIRED_PERMISSIONS
+    }
 
 private val dateFormat = SimpleDateFormat("yyyy/MM/dd", Locale.getDefault())
 private val timeFormat = SimpleDateFormat("HH:mm:ss", Locale.getDefault())
@@ -242,25 +250,36 @@ fun MonitorScreen() {
         }
     }
 
-    LaunchedEffect(recording) {
-        if (recording) {
-            val cameraMeta = selectedCameraId?.let { mapOf("id" to it) } ?: emptyMap()
-            RecordEventLogger.start(context, cameraMeta)
-            while (true) {
-                delay(1000)
-                recordSeconds++
-            }
-        } else {
-            RecordEventLogger.end(videoCount = 1)
-            recordSeconds = 0
-        }
-    }
-
     val appSettings by remember {
         SettingsRepository(context.applicationContext)
     }.settings.collectAsState(initial = AppSettings())
     cameraManager.preferredQuality = appSettings.resolution
     val overlayEnabled = appSettings.blackOverlay
+
+    val alertEngine = remember(appSettings.alertTriggers, appSettings.alertActions) {
+        AlertEngine(
+            context = context.applicationContext,
+            enabledTriggers = appSettings.alertTriggers,
+            enabledActions = appSettings.alertActions,
+            cameraManager = cameraManager,
+        )
+    }
+
+    LaunchedEffect(recording, appSettings.recordMode, appSettings.eventLogEnabled, appSettings.eventOnlyLog) {
+        if (recording) {
+            if (appSettings.eventLogEnabled) {
+                val cameraMeta = selectedCameraId?.let { mapOf("id" to it) } ?: emptyMap()
+                RecordEventLogger.start(context, cameraMeta, lazy = appSettings.eventOnlyLog)
+            }
+            while (true) {
+                delay(1000)
+                recordSeconds++
+            }
+        } else {
+            RecordEventLogger.end(videoCount = if (appSettings.recordMode != "off") 1 else 0)
+            recordSeconds = 0
+        }
+    }
 
     val disabledHardware = listOfNotNull(
         "摄像头".takeIf { !appSettings.cameraEnabled },
@@ -283,12 +302,14 @@ fun MonitorScreen() {
     val onToggleRecord = {
         if (recording) {
             recorder.stop()
-        } else if (appSettings.cameraEnabled) {
+        } else if (appSettings.cameraEnabled && appSettings.recordMode != "off") {
             recorder.start(
                 RecordRequest(
                     fileName = FileHelper.buildFileName(appSettings.namingPattern),
                     relativeDir = FileHelper.videoRelativeDir(appSettings.videoStoragePath),
-                    withAudio = appSettings.audioEnabled && hasPermission(context, Manifest.permission.RECORD_AUDIO),
+                    withAudio = appSettings.audioEnabled &&
+                        hasPermission(context, Manifest.permission.RECORD_AUDIO) &&
+                        appSettings.recordMode == "all",
                 )
             )
         }
@@ -323,30 +344,48 @@ fun MonitorScreen() {
         }
     }
 
-    val frameAnalyzer = remember {
+    val frameAnalyzer = remember(
+        alertEngine,
+        appSettings.motionSens,
+        appSettings.motionDurMs,
+        appSettings.humanSens,
+        appSettings.humanDurMs,
+    ) {
         FrameAnalyzer(
+            motionThresholdPct = appSettings.motionSens.toFloat(),
+            cooldownMs = appSettings.motionDurMs.coerceAtLeast(500).toLong(),
+            humanMinPoints = appSettings.humanSens.coerceIn(1, 33),
             onMotion = { pct ->
                 RecordEventLogger.event(
                     "motion",
                     "画面变化",
-                    durMs = 800L,
+                    durMs = appSettings.motionDurMs.toLong(),
                     extras = mapOf("diff" to "%.1f".format(pct)),
                 )
+                alertEngine.onTrigger("motion", "画面变化")
             },
             onHuman = {
-                RecordEventLogger.event("human", "人形检测")
+                RecordEventLogger.event(
+                    "human",
+                    "人形检测",
+                    durMs = if (appSettings.humanDurMs > 0) appSettings.humanDurMs.toLong() else -1L,
+                )
+                alertEngine.onTrigger("human", "人形检测")
             },
         )
     }
-    val audioMonitor = remember {
+    val audioMonitor = remember(alertEngine, appSettings.audioSens, appSettings.audioDurMs) {
         AudioMonitor(
+            thresholdDb = appSettings.audioSens.toDouble().coerceIn(30.0, 110.0),
+            cooldownMs = 2000L,
             onExceed = { db ->
                 RecordEventLogger.event(
                     "audio",
                     "音量超阈",
-                    durMs = 1000L,
+                    durMs = appSettings.audioDurMs.toLong(),
                     extras = mapOf("peak" to "%.1f".format(db)),
                 )
+                alertEngine.onTrigger("audio", "音量超阈")
             },
         )
     }
@@ -356,7 +395,7 @@ fun MonitorScreen() {
             frameAnalyzer.release()
         }
     }
-    LaunchedEffect(monitoring) {
+    LaunchedEffect(monitoring, frameAnalyzer, audioMonitor) {
         cameraManager.setFrameListener(if (monitoring) frameAnalyzer else null)
         if (monitoring) {
             audioMonitor.start(context)
@@ -409,12 +448,13 @@ fun MonitorScreen() {
         screen = AppScreen.Preview
     }
 
-    LaunchedEffect(screen) {
+    LaunchedEffect(screen, started) {
         val act = context as? Activity
         if (act != null) {
-            act.requestedOrientation = when (screen) {
-                AppScreen.Preview -> ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
-                else -> ActivityInfo.SCREEN_ORIENTATION_PORTRAIT
+            act.requestedOrientation = when {
+                screen != AppScreen.Preview -> ActivityInfo.SCREEN_ORIENTATION_PORTRAIT
+                started -> ActivityInfo.SCREEN_ORIENTATION_LOCKED
+                else -> ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
             }
         }
         val insets = WindowCompat.getInsetsController(act!!.window, act.window.decorView)
@@ -516,7 +556,7 @@ fun MonitorScreen() {
                         cameraGranted = cameraGranted,
                         cameraDisabled = !appSettings.cameraEnabled,
                         previewView = previewView,
-                        onRequest = { permissionLauncher.launch(REQUIRED_PERMISSIONS) },
+                        onRequest = { permissionLauncher.launch(requestedPermissions()) },
                         isPortrait = true,
                     )
                     Column(
@@ -589,7 +629,7 @@ fun MonitorScreen() {
                     previewView = previewView,
                     overlayOn = overlayActive,
                     overlayEnabled = overlayEnabled,
-                    onRequest = { permissionLauncher.launch(REQUIRED_PERMISSIONS) },
+                    onRequest = { permissionLauncher.launch(requestedPermissions()) },
                     recording = recording,
                     torchMode = torchMode,
                     onSetTorch = onSetTorch,
