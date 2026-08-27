@@ -1438,12 +1438,17 @@ private fun TopStatus() {
             context.packageManager.getPackageInfo(context.packageName, 0).versionName
         }.getOrNull() ?: "--"
     }
+    val versionCode = remember {
+        runCatching {
+            context.packageManager.getPackageInfo(context.packageName, 0).longVersionCode
+        }.getOrNull() ?: 0
+    }
     val now = rememberNowMillis()
     val date = dateFormat.format(Date(now))
     val time = timeFormat.format(Date(now))
     Column(horizontalAlignment = Alignment.CenterHorizontally) {
         Text(
-            text = "预览版本$versionName",
+            text = "预览版本$versionName($versionCode)",
             color = pvFg(0.55f),
             fontSize = 12.sp,
             lineHeight = 14.sp,
