@@ -17,6 +17,7 @@ data class HistoryEvent(
 
 data class HistoryItem(
     val id: Long,
+    val videoId: Long = -1L,
     val startText: String,
     val location: String,
     val sizeBytes: Long,
@@ -94,7 +95,7 @@ object HistoryRepository {
 
         val logs = mutableListOf<LogEntry>()
         runCatching {
-            val logDir = File(context.getExternalFilesDir(null), "Data/record")
+            val logDir = File(context.getExternalFilesDir(null), "record")
             val files = logDir.listFiles { f -> f.isFile && f.name.endsWith(".txt") } ?: emptyArray()
             for (f in files) {
                 val lines = runCatching { f.readLines() }.getOrDefault(emptyList())
@@ -114,7 +115,8 @@ object HistoryRepository {
                 v.epochSec >= log.epochStart - 2 && v.epochSec <= log.epochEnd + 5
             }
             HistoryItem(
-                id = matched?.id ?: logIdFor(log.file.absolutePath),
+                id = logIdFor(log.file.absolutePath),
+                videoId = matched?.id ?: -1L,
                 startText = formatEpoch(log.epochStart) ?: "--",
                 location = "--",
                 sizeBytes = matched?.sizeBytes ?: log.file.length(),
@@ -127,21 +129,25 @@ object HistoryRepository {
         return items
     }
 
-    fun delete(context: Context, id: Long): Boolean {
-        return if (id > 0) {
-            runCatching {
+    fun delete(context: Context, item: HistoryItem): Boolean {
+        var mediaDeleted = false
+        if (item.videoId > 0) {
+            mediaDeleted = runCatching {
                 context.contentResolver.delete(
-                    ContentUris.withAppendedId(MediaStore.Video.Media.EXTERNAL_CONTENT_URI, id),
+                    ContentUris.withAppendedId(MediaStore.Video.Media.EXTERNAL_CONTENT_URI, item.videoId),
                     null,
                     null,
                 )
             }.getOrDefault(0) > 0
-        } else {
-            runCatching {
-                val logDir = File(context.getExternalFilesDir(null), "Data/record")
-                logDir.listFiles()?.firstOrNull { logIdFor(it.absolutePath) == id }?.delete() == true
-            }.getOrDefault(false)
         }
+        var logDeleted = false
+        runCatching {
+            val logDir = File(context.getExternalFilesDir(null), "record")
+            logDir.listFiles()?.firstOrNull { logIdFor(it.absolutePath) == item.id }?.let {
+                logDeleted = it.delete()
+            }
+        }
+        return mediaDeleted || logDeleted
     }
 
     private fun formatEpoch(sec: Long): String? {

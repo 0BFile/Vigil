@@ -49,6 +49,12 @@ private object Keys {
     val ALERT_TRIGGERS = stringSetPreferencesKey("alert_triggers")
     val ALERT_ACTIONS = stringSetPreferencesKey("alert_actions")
     val ALARM_MODE = stringPreferencesKey("alarm_mode")
+    val LAST_ROUTE = stringPreferencesKey("last_route")
+    val LEAVE_BEHAVIOR = stringPreferencesKey("leave_behavior")
+    val OVERLAY_MODE = stringPreferencesKey("overlay_mode")
+    val STORE_VIDEO = booleanPreferencesKey("store_video")
+    val STORE_AUDIO = booleanPreferencesKey("store_audio")
+    val SIZE_SPLIT_ENABLED = booleanPreferencesKey("size_split_enabled")
 }
 
 data class AppSettings(
@@ -88,6 +94,12 @@ data class AppSettings(
     val alertTriggers: Set<String> = setOf("motion", "human"),
     val alertActions: Set<String> = setOf("notification", "flashlight"),
     val alarmMode: String = "global",
+    val lastRoute: String = "p",
+    val leaveBehavior: String = "overlay",
+    val overlayMode: String = "off",
+    val storeVideo: Boolean = true,
+    val storeAudio: Boolean = true,
+    val sizeSplitEnabled: Boolean = false,
 )
 
 class SettingsRepository(private val context: Context) {
@@ -130,6 +142,12 @@ class SettingsRepository(private val context: Context) {
             alertTriggers = p[Keys.ALERT_TRIGGERS] ?: setOf("motion", "human"),
             alertActions = p[Keys.ALERT_ACTIONS] ?: setOf("notification", "flashlight"),
             alarmMode = p[Keys.ALARM_MODE] ?: "global",
+            lastRoute = p[Keys.LAST_ROUTE] ?: "p",
+            leaveBehavior = p[Keys.LEAVE_BEHAVIOR] ?: "overlay",
+            overlayMode = p[Keys.OVERLAY_MODE] ?: "off",
+            storeVideo = p[Keys.STORE_VIDEO] ?: true,
+            storeAudio = p[Keys.STORE_AUDIO] ?: true,
+            sizeSplitEnabled = p[Keys.SIZE_SPLIT_ENABLED] ?: false,
         )
     }
 
@@ -274,5 +292,29 @@ class SettingsRepository(private val context: Context) {
 
     suspend fun setAlarmMode(v: String) {
         context.dataStore.edit { prefs -> prefs[Keys.ALARM_MODE] = v }
+    }
+
+    suspend fun setLastRoute(v: String) {
+        context.dataStore.edit { prefs -> prefs[Keys.LAST_ROUTE] = v }
+    }
+
+    suspend fun setLeaveBehavior(v: String) {
+        context.dataStore.edit { prefs -> prefs[Keys.LEAVE_BEHAVIOR] = v }
+    }
+
+    suspend fun setOverlayMode(v: String) {
+        context.dataStore.edit { prefs -> prefs[Keys.OVERLAY_MODE] = v }
+    }
+
+    suspend fun setStoreVideo(v: Boolean) {
+        context.dataStore.edit { prefs -> prefs[Keys.STORE_VIDEO] = v }
+    }
+
+    suspend fun setStoreAudio(v: Boolean) {
+        context.dataStore.edit { prefs -> prefs[Keys.STORE_AUDIO] = v }
+    }
+
+    suspend fun setSizeSplitEnabled(v: Boolean) {
+        context.dataStore.edit { prefs -> prefs[Keys.SIZE_SPLIT_ENABLED] = v }
     }
 }

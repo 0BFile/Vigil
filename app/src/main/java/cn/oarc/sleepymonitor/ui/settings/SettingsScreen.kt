@@ -87,6 +87,7 @@ import androidx.core.content.ContextCompat
 import cn.oarc.sleepymonitor.data.AppSettings
 import cn.oarc.sleepymonitor.data.SettingsRepository
 import cn.oarc.sleepymonitor.ui.overlay.OverlayLauncher
+import cn.oarc.sleepymonitor.utils.FileHelper
 import kotlin.math.roundToInt
 import kotlinx.coroutines.launch
 
@@ -106,17 +107,45 @@ private val PERMISSION_ITEMS = listOf(
     PermissionItem("粗略定位", "获取网络大致位置，用于坐标显示", Icons.Filled.LocationSearching, Manifest.permission.ACCESS_COARSE_LOCATION),
 )
 
-private val STORAGE_OPTIONS = listOf(
+private val VIDEO_STORAGE_OPTIONS = listOf(
     "Movies/SleepyMonitor（默认）" to "Movies/SleepyMonitor",
-    "Movies" to "Movies",
     "DCIM/SleepyMonitor" to "DCIM/SleepyMonitor",
     "Pictures/SleepyMonitor" to "Pictures/SleepyMonitor",
+    "App内部（files/record/video）" to FileHelper.APP_INTERNAL_VIDEO,
 )
 
 private val AUDIO_STORAGE_OPTIONS = listOf(
     "Recordings/SleepyMonitor（默认）" to "Recordings/SleepyMonitor",
     "Music/SleepyMonitor" to "Music/SleepyMonitor",
+    "App内部（files/record/audio）" to FileHelper.APP_INTERNAL_AUDIO,
 )
+
+@Composable
+private fun SamplingNotice(cameraOff: Boolean, audioOff: Boolean) {
+    if (!cameraOff && !audioOff) return
+    val msg = buildString {
+        if (cameraOff && audioOff) append("画面与音频采样被关闭")
+        else if (cameraOff) append("画面采样被关闭")
+        else append("音频采样被关闭")
+        append("，部分选项暂不可用")
+    }
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 16.dp, vertical = 4.dp)
+            .clip(RoundedCornerShape(10.dp))
+            .background(MaterialTheme.colorScheme.errorContainer.copy(alpha = 0.45f))
+            .padding(horizontal = 12.dp, vertical = 8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text(
+            msg,
+            color = MaterialTheme.colorScheme.onErrorContainer,
+            fontSize = 12.sp,
+            lineHeight = 15.sp,
+        )
+    }
+}
 
 @Composable
 fun SettingsScreen(onBack: () -> Unit, onEnterDebug: () -> Unit) {
@@ -337,7 +366,8 @@ private fun GeneralGroupPage(
     scope: kotlinx.coroutines.CoroutineScope,
     settings: AppSettings,
 ) {
-    var showLegalDialog by remember { mutableStateOf(false) }
+    var pendingLeave by remember { mutableStateOf<String?>(null) }
+    var pendingOverlay by remember { mutableStateOf<String?>(null) }
     Column(
         modifier = Modifier
             .fillMaxSize()
@@ -362,14 +392,20 @@ private fun GeneralGroupPage(
         }
         Spacer(Modifier.height(10.dp))
         GroupSection(header = null) {
-            SwitchSubRow(
-                title = "监测时启用全屏黑色遮罩",
-                checked = settings.blackOverlay,
-                onCheckedChange = { v ->
-                    if (v) {
-                        showLegalDialog = true
+            DropdownSubRow(
+                title = "全屏黑色遮罩",
+                options = listOf(
+                    Opt("off", "关"),
+                    Opt("tap_exit", "触摸屏幕时退出"),
+                    Opt("tap_lock_exit", "触摸屏幕时锁定并退出"),
+                    Opt("screen_off_exit", "锁定时退出"),
+                ),
+                selectedValue = settings.overlayMode,
+                onSelect = { v ->
+                    if (v == "off") {
+                        scope.launch { repo.setOverlayMode(v) }
                     } else {
-                        scope.launch { repo.setBlackOverlay(false) }
+                        pendingOverlay = v
                     }
                 },
             )
@@ -418,6 +454,18 @@ private fun GeneralGroupPage(
                 selectedValue = settings.lockBehavior,
                 onSelect = { v -> scope.launch { repo.setLockBehavior(v) } },
             )
+            DropdownSubRow(
+                title = "离开App时行为",
+                options = listOf(Opt("stop", "结束"), Opt("overlay", "继续录制并显示悬浮窗"), Opt("hidden", "隐式录制")),
+                selectedValue = settings.leaveBehavior,
+                onSelect = { v ->
+                    if (v == "hidden") {
+                        pendingLeave = "hidden"
+                    } else {
+                        scope.launch { repo.setLeaveBehavior(v) }
+                    }
+                },
+            )
         }
         Spacer(Modifier.height(10.dp))
         GroupSection(header = null) {
@@ -440,73 +488,49 @@ private fun GeneralGroupPage(
         }
         Spacer(Modifier.height(24.dp))
     }
-    if (showLegalDialog) {
-        var acknowledged by remember { mutableStateOf(false) }
+    if (pendingOverlay != null) {
         AlertDialog(
-            onDismissRequest = { showLegalDialog = false },
-            title = { Text("法律风险提示", fontWeight = FontWeight.Bold, fontSize = 22.sp) },
+            onDismissRequest = { pendingOverlay = null },
+            title = { Text("法律风险提示", fontWeight = FontWeight.Bold, fontSize = 20.sp) },
             text = {
-                Column {
-                    Text(
-                        text = "您正在开启“全屏黑色遮罩”功能。开启后，他人将无法看到摄像头画面。",
-                        color = MaterialTheme.colorScheme.onSurface,
-                        fontWeight = FontWeight.Bold,
-                        fontSize = 16.sp,
-                        lineHeight = 23.sp,
-                    )
-                    Spacer(Modifier.height(10.dp))
-                    Text(
-                        text = "在他人不知情的情况下进行录像可能违反当地法律，请确保您的使用场景已获得相关人员的知情同意。",
-                        color = MaterialTheme.colorScheme.onSurface,
-                        fontSize = 15.sp,
-                        lineHeight = 21.sp,
-                    )
-                    Spacer(Modifier.height(10.dp))
-                    Text(
-                        text = "请确认：",
-                        color = MaterialTheme.colorScheme.onSurface,
-                        fontWeight = FontWeight.Bold,
-                        fontSize = 15.sp,
-                        lineHeight = 21.sp,
-                    )
-                    listOf(
-                        "您具有监控场所的合法权力",
-                        "您的使用方式不侵犯他人隐私权",
-                        "使用前已向相关方明确告知监控行为（如适用）",
-                        "因不当使用产生的法律后果由您自行承担。",
-                    ).forEach { line ->
-                        Text(
-                            text = line,
-                            color = MaterialTheme.colorScheme.onSurface,
-                            fontSize = 15.sp,
-                            lineHeight = 22.sp,
-                        )
-                    }
-                    Spacer(Modifier.height(12.dp))
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        modifier = Modifier.clickable { acknowledged = !acknowledged },
-                    ) {
-                        Checkbox(checked = acknowledged, onCheckedChange = { acknowledged = it })
-                        Text(
-                            text = "我已知悉",
-                            color = MaterialTheme.colorScheme.onSurface,
-                            fontSize = 14.sp,
-                        )
-                    }
-                }
+                Text(
+                    text = "您正在开启「全屏黑色遮罩」。开启后摄像头画面将被完全遮蔽。在他人不知情的情况下进行录像可能违反当地法律，请确保您的使用场景已获得相关人员的知情同意。因不当使用产生的法律责任由您自行承担。确定启用吗？",
+                    fontSize = 15.sp,
+                    lineHeight = 21.sp,
+                )
             },
             confirmButton = {
-                TextButton(
-                    onClick = {
-                        showLegalDialog = false
-                        scope.launch { repo.setBlackOverlay(true) }
-                    },
-                    enabled = acknowledged,
-                ) { Text("启用") }
+                TextButton(onClick = {
+                    val v = pendingOverlay
+                    pendingOverlay = null
+                    if (v != null) scope.launch { repo.setOverlayMode(v) }
+                }) { Text("启用") }
             },
             dismissButton = {
-                TextButton(onClick = { showLegalDialog = false }) { Text("取消") }
+                TextButton(onClick = { pendingOverlay = null }) { Text("取消") }
+            },
+        )
+    }
+    if (pendingLeave != null) {
+        AlertDialog(
+            onDismissRequest = { pendingLeave = null },
+            title = { Text("警告", fontWeight = FontWeight.Bold, fontSize = 20.sp) },
+            text = {
+                Text(
+                    text = "「隐式录制」将在离开App后无任何可见提示地继续录像与收音。在他人不知情的情况下进行录音录像可能违反当地法律，请确保您的使用场景已获得相关人员的知情同意。因不当使用产生的法律责任由您自行承担。确定启用吗？",
+                    fontSize = 15.sp,
+                    lineHeight = 21.sp,
+                )
+            },
+            confirmButton = {
+                TextButton(onClick = {
+                    val v = pendingLeave
+                    pendingLeave = null
+                    if (v != null) scope.launch { repo.setLeaveBehavior(v) }
+                }) { Text("确定") }
+            },
+            dismissButton = {
+                TextButton(onClick = { pendingLeave = null }) { Text("取消") }
             },
         )
     }
@@ -536,20 +560,31 @@ private fun SamplingGroupPage(
             SwitchSubRow("画面采样开关", settings.cameraEnabled) { v ->
                 scope.launch { repo.setCameraEnabled(v) }
             }
-            DropdownSubRow("默认摄像头", listOf(Opt("back", "后置"), Opt("front", "前置")), if (settings.cameraEnabled) "back" else "front") { _ -> }
-            DropdownSubRow("分辨率", listOf(Opt("1080p", "1080p"), Opt("720p", "720p"), Opt("480p", "480p")), settings.resolution) { v ->
+            DropdownSubRow(
+                "默认摄像头",
+                listOf(Opt("back", "后置"), Opt("front", "前置")),
+                if (settings.cameraEnabled) "back" else "front",
+                enabled = settings.cameraEnabled,
+            ) { _ -> }
+            DropdownSubRow(
+                "分辨率",
+                listOf(Opt("1080p", "1080p"), Opt("720p", "720p"), Opt("480p", "480p")),
+                settings.resolution,
+                enabled = settings.cameraEnabled,
+            ) { v ->
                 scope.launch { repo.setResolution(v) }
             }
             Column(modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp)) {
+                val fpsAlpha = if (settings.cameraEnabled) 1f else 0.38f
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    Text("帧率范围", color = MaterialTheme.colorScheme.onSurface, fontSize = 15.sp)
+                    Text("帧率范围", color = MaterialTheme.colorScheme.onSurface.copy(alpha = fpsAlpha), fontSize = 15.sp)
                     Text(
                         "${fpsRange.start.roundToInt()} - ${fpsRange.endInclusive.roundToInt()} FPS",
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = fpsAlpha),
                         fontSize = 13.sp,
                     )
                 }
@@ -557,6 +592,7 @@ private fun SamplingGroupPage(
                     value = fpsRange,
                     onValueChange = { fpsRange = it },
                     valueRange = 5f..60f,
+                    enabled = settings.cameraEnabled,
                     onValueChangeFinished = {
                         scope.launch {
                             repo.setFpsRange(fpsRange.start.roundToInt(), fpsRange.endInclusive.roundToInt())
@@ -570,10 +606,15 @@ private fun SamplingGroupPage(
             SwitchSubRow("音频采样开关", settings.audioEnabled) { v ->
                 scope.launch { repo.setAudioEnabled(v) }
             }
-            DropdownSubRow("解析度", listOf(Opt("44100", "44.1KHz"), Opt("48000", "48KHz")), "${settings.audioSampleRate}") { v ->
+            DropdownSubRow(
+                "解析度",
+                listOf(Opt("44100", "44.1KHz"), Opt("48000", "48KHz")),
+                "${settings.audioSampleRate}",
+                enabled = settings.audioEnabled,
+            ) { v ->
                 scope.launch { repo.setAudioSampleRate(v.toIntOrNull() ?: 44100) }
             }
-            SubRow("麦克风测试")
+            SubRow("麦克风测试", enabled = settings.audioEnabled)
         }
         Spacer(Modifier.height(24.dp))
     }
@@ -587,18 +628,30 @@ private fun MonitorGroupPage(
 ) {
     var curl by remember { mutableStateOf("") }
     val context = LocalContext.current
+    val cameraOff = !settings.cameraEnabled
+    val audioOff = !settings.audioEnabled
     Column(
         modifier = Modifier
             .fillMaxSize()
             .verticalScroll(rememberScrollState()),
     ) {
-        GroupSection(header = "画面监测设置") {
-            SubRow("监测画面范围")
+        SamplingNotice(cameraOff, audioOff)
+        GroupSection(header = "画面监测设置", enabled = settings.cameraEnabled) {
+            SubRow("监测画面范围", enabled = settings.cameraEnabled)
             if (settings.advancedEnabled) {
-                DropdownSubRow("分辨率", listOf(Opt("full", "全"), Opt("1080p", "1080p"), Opt("720p", "720p")), "full") { _ -> }
-                InputRow("抽帧", "${settings.frameSkipNormal}", { v ->
-                    scope.launch { repo.setFrameSkipNormal(v.toIntOrNull() ?: 6) }
-                }, "每X个画面只取1个", numericOnly = true)
+                DropdownSubRow(
+                    "分辨率",
+                    listOf(Opt("full", "全"), Opt("1080p", "1080p"), Opt("720p", "720p")),
+                    "full",
+                    enabled = settings.cameraEnabled,
+                ) { _ -> }
+                InputRow(
+                    "抽帧", "${settings.frameSkipNormal}",
+                    { v -> scope.launch { repo.setFrameSkipNormal(v.toIntOrNull() ?: 6) } },
+                    "每X个画面只取1个",
+                    numericOnly = true,
+                    enabled = settings.cameraEnabled,
+                )
             }
             SubRow(
                 title = "识别触发测试",
@@ -608,9 +661,9 @@ private fun MonitorGroupPage(
             )
         }
         Spacer(Modifier.height(12.dp))
-        GroupSection(header = "音频监测设置") {
-            SubRow("分贝触发测试")
-            SubRow("识别触发测试")
+        GroupSection(header = "音频监测设置", enabled = settings.audioEnabled) {
+            SubRow("分贝触发测试", enabled = settings.audioEnabled)
+            SubRow("识别触发测试", enabled = settings.audioEnabled)
         }
         Spacer(Modifier.height(12.dp))
         GroupSection(header = "其他监测设置") {
@@ -637,9 +690,18 @@ private fun RecordGroupPage(
     var loopGb by remember { mutableStateOf("") }
     var saveResolution by remember { mutableStateOf("640*480") }
 
-    val videoLabel = STORAGE_OPTIONS
+    val cameraOff = !settings.cameraEnabled
+    val audioOff = !settings.audioEnabled
+    val recordDisabledValues = buildSet {
+        if (cameraOff) { add("all"); add("video_only") }
+        if (audioOff) { add("all"); add("audio_only") }
+    }
+    val avForcedSeparate = cameraOff || audioOff
+
+    val videoLabel = VIDEO_STORAGE_OPTIONS
         .firstOrNull { it.second == settings.videoStoragePath }?.first
-        ?: STORAGE_OPTIONS.first().first.replace("（默认）", "")
+        ?: if (settings.videoStoragePath.startsWith("content:")) "自定义"
+        else VIDEO_STORAGE_OPTIONS.first().first.replace("（默认）", "")
     val audioLabel = if (settings.audioStoragePath.startsWith("content:")) "自定义"
         else AUDIO_STORAGE_OPTIONS.firstOrNull { it.second == settings.audioStoragePath }?.first?.replace("（默认）", "")
             ?: "Recordings"
@@ -649,12 +711,64 @@ private fun RecordGroupPage(
             .fillMaxSize()
             .verticalScroll(rememberScrollState()),
     ) {
-        GroupSection(header = null) {
+        SamplingNotice(cameraOff, audioOff)
+        GroupSection(header = "视频") {
+            SwitchSubRow(
+                title = "存储视频",
+                checked = settings.storeVideo,
+            ) { v ->
+                scope.launch { repo.setStoreVideo(v) }
+            }
             DropdownSubRow(
-                "录制开关",
-                listOf(Opt("all", "全部"), Opt("video_only", "仅视频"), Opt("audio_only", "仅音频"), Opt("off", "关闭")),
-                settings.alertMode.takeIf { it != "global" } ?: "all",
-            ) { _ -> }
+                title = "保存分辨率设置",
+                options = listOf(
+                    Opt("same", "同采样画面"),
+                    Opt("640*480", "640*480"),
+                    Opt("1280*960", "1280*960"),
+                    Opt("1920*1440", "1920*1440"),
+                    Opt("2560*1920", "2560*1920"),
+                    Opt("3840*2880", "3840*2880"),
+                ),
+                selectedValue = saveResolution,
+            ) { v -> saveResolution = v }
+            if (settings.advancedEnabled) {
+                InputRow(
+                    title = "非触发时抽帧",
+                    value = "${settings.frameSkipNormal}",
+                    onValueChange = { v -> scope.launch { repo.setFrameSkipNormal(v.toIntOrNull() ?: 6) } },
+                    placeholder = "预设：6",
+                    numericOnly = true,
+                    enabled = settings.cameraEnabled,
+                )
+                InputRow(
+                    title = "触发时抽帧",
+                    value = "${settings.frameSkipTrigger}",
+                    onValueChange = { v -> scope.launch { repo.setFrameSkipTrigger(v.toIntOrNull() ?: 1) } },
+                    placeholder = "预设：1",
+                    numericOnly = true,
+                    enabled = settings.cameraEnabled,
+                )
+            }
+            DropdownSubRow(
+                title = "是否启用时间水印",
+                options = listOf(Opt("none", "不启用"), Opt("overlay", "叠加在画面"), Opt("outside_white", "白底黑字"), Opt("outside_black", "黑底白字")),
+                selectedValue = settings.watermark,
+            ) { v ->
+                scope.launch { repo.setWatermark(v) }
+            }
+        }
+        Spacer(Modifier.height(12.dp))
+        GroupSection(header = "音频") {
+            SwitchSubRow(
+                title = "存储音频",
+                checked = settings.storeAudio,
+            ) { v ->
+                scope.launch { repo.setStoreAudio(v) }
+            }
+        }
+        Spacer(Modifier.height(12.dp))
+        GroupSection(header = "文件管理") {
+            SubRow(title = "存储位置", summary = "视频 $videoLabel\n音频 $audioLabel", onClick = onOpenStorage)
             SwitchSubRow(
                 title = "隐藏相册",
                 checked = settings.hideGallery,
@@ -667,44 +781,86 @@ private fun RecordGroupPage(
                 scope.launch { repo.setFolderPerStart(v) }
             }
             if (settings.advancedEnabled) {
-                SubRow(title = "文件存储位置", summary = "视频 $videoLabel · 音频 $audioLabel", onClick = onOpenStorage)
-                SwitchSubRow("声音视频分开保存", settings.separateAV) { v ->
-                    scope.launch { repo.setSeparateAV(v) }
+                SwitchSubRow(
+                    title = "音频与视频分开保存",
+                    checked = avForcedSeparate || settings.separateAV,
+                    enabled = !avForcedSeparate,
+                    onCheckedChange = { v ->
+                        scope.launch { repo.setSeparateAV(v) }
+                    },
+                )
+                DropdownSubRow(
+                    title = "文件命名方式",
+                    options = listOf(
+                        Opt(FileHelper.PRESET_NAMING_PATTERN, "预设 YYYY/MM/DD_HH:mm-HH:mm.type"),
+                        Opt("custom", "自定义"),
+                    ),
+                    selectedValue = if (namingPattern == FileHelper.PRESET_NAMING_PATTERN || namingPattern.isBlank()) {
+                        FileHelper.PRESET_NAMING_PATTERN
+                    } else {
+                        "custom"
+                    },
+                ) { v ->
+                    namingPattern = if (v == "custom") "" else FileHelper.PRESET_NAMING_PATTERN
                 }
-            }
-            DropdownSubRow(
-                "保存分辨率",
-                listOf(Opt("640*480", "640*480"), Opt("1280*960", "1280*960"), Opt("1920*1440", "1920*1440"), Opt("2560*1920", "2560*1920"), Opt("3840*2880", "3840*2880")),
-                saveResolution,
-            ) { v -> saveResolution = v }
-            DropdownSubRow("时间水印", listOf(Opt("none", "不启用"), Opt("overlay", "叠加在画面"), Opt("outside_white", "白底黑字"), Opt("outside_black", "黑底白字")), settings.watermark) { v ->
-                scope.launch { repo.setWatermark(v) }
-            }
-            SwitchSubRow("记录事件log", settings.eventLogEnabled) { v ->
-                scope.launch { repo.setEventLogEnabled(v) }
-            }
-        }
-        Spacer(Modifier.height(12.dp))
-        GroupSection(header = "存储与分片") {
-            if (settings.advancedEnabled) {
-                InputSubBlock("命名格式", namingPattern, { namingPattern = it }, "yyyyMMdd_HHmm")
+                if (namingPattern != FileHelper.PRESET_NAMING_PATTERN && namingPattern.isNotBlank()) {
+                    InputSubBlock("自定义命名格式", namingPattern, { namingPattern = it }, "例如 yyyyMMdd_HHmm")
+                    Text(
+                        text = "占位符：YYYY YY MM M DD D HH H mm m SS S E p Length type",
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        fontSize = 12.sp,
+                        lineHeight = 15.sp,
+                        modifier = Modifier.padding(start = 16.dp, end = 16.dp, bottom = 2.dp),
+                    )
+                }
+                val previewName = FileHelper.previewRecordingName(
+                    if (namingPattern.isBlank()) FileHelper.PRESET_NAMING_PATTERN else namingPattern,
+                )
                 Text(
-                    text = "支持占位符：yyyy(年) MM(月) dd(日) HH(时) mm(分) ss(秒)，可自由组合，例如 yyyyMMdd_HHmm",
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    text = "预览：$previewName",
+                    color = MaterialTheme.colorScheme.primary,
                     fontSize = 12.sp,
                     lineHeight = 15.sp,
                     modifier = Modifier.padding(start = 16.dp, end = 16.dp, bottom = 4.dp),
                 )
+                SwitchSubRow(
+                    title = "记录事件log",
+                    checked = settings.eventLogEnabled,
+                    desc = "关闭后，历史记录将无法显示新的录制",
+                ) { v ->
+                    scope.launch { repo.setEventLogEnabled(v) }
+                }
             }
-            InputRow("每X分钟分片", "$segmentMinutes", { v ->
-                segmentMinutes = v.toIntOrNull() ?: 0
-                scope.launch { repo.setSegmentMinutes(segmentMinutes) }
-            }, "0表示不分片", numericOnly = true)
-            InputRow("最长录制时间(分钟)", "$maxMinutes", { v ->
-                maxMinutes = v.toIntOrNull() ?: 0
-                scope.launch { repo.setMaxRecordMinutes(maxMinutes) }
-            }, "整数，单位分钟", numericOnly = true)
+        }
+        Spacer(Modifier.height(12.dp))
+        GroupSection(header = "分片") {
+            InputRow(
+                title = "单片最大时长(分钟)",
+                value = "$segmentMinutes",
+                onValueChange = { v ->
+                    segmentMinutes = v.toIntOrNull() ?: 0
+                    scope.launch { repo.setSegmentMinutes(segmentMinutes) }
+                },
+                placeholder = "0表示不分片",
+                numericOnly = true,
+            )
+            SwitchSubRow(
+                title = "达到指定大小立即分片",
+                checked = settings.sizeSplitEnabled,
+            ) { v ->
+                scope.launch { repo.setSizeSplitEnabled(v) }
+            }
             InputRow("循环录制覆盖设置(GB)", loopGb, { loopGb = it }, "按占用空间大小", numericOnly = true)
+            InputRow(
+                title = "最长录制时间(分钟)",
+                value = "$maxMinutes",
+                onValueChange = { v ->
+                    maxMinutes = v.toIntOrNull() ?: 0
+                    scope.launch { repo.setMaxRecordMinutes(maxMinutes) }
+                },
+                placeholder = "整数，单位分钟",
+                numericOnly = true,
+            )
         }
         Spacer(Modifier.height(24.dp))
     }
@@ -776,7 +932,7 @@ private fun StorageLocationPage(
             GroupSection(header = null) {
                 StorageOptionsList(
                     currentPath = settings.videoStoragePath,
-                    options = STORAGE_OPTIONS,
+                    options = VIDEO_STORAGE_OPTIONS,
                     onSelect = { v -> scope.launch { repo.setVideoStoragePath(v) } },
                 )
                 NewDirectoryButton(onClick = { videoPicker.launch(null) })
@@ -883,6 +1039,7 @@ private fun AlertsGroupPage(
             .fillMaxSize()
             .verticalScroll(rememberScrollState()),
     ) {
+        SamplingNotice(!settings.cameraEnabled, !settings.audioEnabled)
         GroupSection(header = null) {
             ToggleGroupBlock(
                 title = "触发与执行模式",

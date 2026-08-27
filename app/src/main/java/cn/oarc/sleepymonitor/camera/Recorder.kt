@@ -14,6 +14,8 @@ data class RecordRequest(
     val fileName: String,
     val relativeDir: String,
     val withAudio: Boolean,
+    val useMediaStore: Boolean = true,
+    val outputFilePath: String? = null,
 )
 
 interface Recorder {

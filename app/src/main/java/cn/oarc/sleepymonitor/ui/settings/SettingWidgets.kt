@@ -1,6 +1,7 @@
 package cn.oarc.sleepymonitor.ui.settings
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -39,6 +40,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -70,24 +72,39 @@ val SETTINGS_GROUPS = listOf(
 fun GroupSection(
     header: String?,
     modifier: Modifier = Modifier,
+    enabled: Boolean = true,
     content: @Composable () -> Unit,
 ) {
-    Column(modifier = modifier.padding(horizontal = 16.dp)) {
-        if (!header.isNullOrBlank()) {
-            Text(
-                text = header,
-                color = MaterialTheme.colorScheme.primary,
-                fontSize = 13.sp,
-                modifier = Modifier.padding(start = 16.dp, bottom = 6.dp),
-            )
+    val contentAlpha = if (enabled) 1f else 0.38f
+    Box(modifier = modifier.padding(horizontal = 16.dp)) {
+        Column {
+            if (!header.isNullOrBlank()) {
+                Text(
+                    text = header,
+                    color = MaterialTheme.colorScheme.primary.copy(alpha = contentAlpha),
+                    fontSize = 13.sp,
+                    modifier = Modifier.padding(start = 16.dp, bottom = 6.dp),
+                )
+            }
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(16.dp))
+                    .background(MaterialTheme.colorScheme.surfaceContainerLow)
+                    .alpha(contentAlpha),
+            ) {
+                content()
+            }
         }
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .clip(RoundedCornerShape(16.dp))
-                .background(MaterialTheme.colorScheme.surfaceContainerLow),
-        ) {
-            content()
+        if (!enabled) {
+            Box(
+                modifier = Modifier
+                    .matchParentSize()
+                    .clickable(
+                        interactionSource = remember { MutableInteractionSource() },
+                        indication = null,
+                    ) {},
+            )
         }
     }
 }
@@ -99,26 +116,33 @@ fun SubRow(
     summary: String? = null,
     showChevron: Boolean = true,
     onClick: (() -> Unit)? = null,
+    enabled: Boolean = true,
 ) {
+    val contentAlpha = if (enabled) 1f else 0.38f
     Row(
         modifier = modifier
             .fillMaxWidth()
-            .clickable(enabled = onClick != null) { onClick?.invoke() }
+            .clickable(enabled = onClick != null && enabled) { onClick?.invoke() }
             .padding(horizontal = 16.dp, vertical = 13.dp),
         horizontalArrangement = Arrangement.SpaceBetween,
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Column {
-            Text(title, color = MaterialTheme.colorScheme.onSurface, fontSize = 16.sp)
+            Text(title, color = MaterialTheme.colorScheme.onSurface.copy(alpha = contentAlpha), fontSize = 16.sp)
             if (summary != null) {
-                Text(summary, color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 12.sp)
+                Text(
+                    summary,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = contentAlpha),
+                    fontSize = 12.sp,
+                    lineHeight = 14.sp,
+                )
             }
         }
         if (showChevron) {
             Icon(
                 Icons.Filled.ChevronRight,
                 contentDescription = null,
-                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = contentAlpha),
             )
         }
     }
@@ -129,29 +153,35 @@ fun DropdownSubRow(
     title: String,
     options: List<Opt>,
     selectedValue: String,
+    enabled: Boolean = true,
+    disabledValues: Set<String> = emptySet(),
     onSelect: (String) -> Unit,
 ) {
     var open by remember { mutableStateOf(false) }
     val currentLabel = options.firstOrNull { it.value == selectedValue }?.label ?: ""
+    val contentAlpha = if (enabled) 1f else 0.38f
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .clickable { open = true }
+            .clickable(enabled = enabled) { open = true }
             .padding(horizontal = 16.dp, vertical = 13.dp),
         horizontalArrangement = Arrangement.SpaceBetween,
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Text(title, color = MaterialTheme.colorScheme.onSurface, fontSize = 16.sp)
+        Text(title, color = MaterialTheme.colorScheme.onSurface.copy(alpha = contentAlpha), fontSize = 16.sp)
         Box {
-            Text(currentLabel, color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 14.sp)
-            DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
+            Text(currentLabel, color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = contentAlpha), fontSize = 14.sp)
+            DropdownMenu(expanded = open && enabled, onDismissRequest = { open = false }) {
                 options.forEach { o ->
+                    val optEnabled = o.value !in disabledValues
                     DropdownMenuItem(
+                        enabled = optEnabled,
                         text = {
+                            val baseColor = if (o.value == selectedValue) MaterialTheme.colorScheme.primary
+                            else MaterialTheme.colorScheme.onSurface
                             Text(
                                 o.label,
-                                color = if (o.value == selectedValue) MaterialTheme.colorScheme.primary
-                                else MaterialTheme.colorScheme.onSurface,
+                                color = baseColor.copy(alpha = if (optEnabled) 1f else 0.38f),
                             )
                         },
                         onClick = { onSelect(o.value); open = false },
@@ -167,6 +197,7 @@ fun SwitchSubRow(
     title: String,
     checked: Boolean,
     desc: String? = null,
+    enabled: Boolean = true,
     onCheckedChange: (Boolean) -> Unit,
 ) {
     Row(
@@ -176,13 +207,14 @@ fun SwitchSubRow(
         horizontalArrangement = Arrangement.SpaceBetween,
         verticalAlignment = Alignment.CenterVertically,
     ) {
+        val contentAlpha = if (enabled) 1f else 0.38f
         Column(modifier = Modifier.weight(1f)) {
-            Text(title, color = MaterialTheme.colorScheme.onSurface, fontSize = 16.sp)
+            Text(title, color = MaterialTheme.colorScheme.onSurface.copy(alpha = contentAlpha), fontSize = 16.sp)
             if (desc != null) {
-                Text(desc, color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 12.sp, lineHeight = 15.sp)
+                Text(desc, color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = contentAlpha), fontSize = 12.sp, lineHeight = 15.sp)
             }
         }
-        Switch(checked = checked, onCheckedChange = onCheckedChange)
+        Switch(checked = checked, onCheckedChange = onCheckedChange, enabled = enabled)
     }
 }
 
@@ -245,7 +277,9 @@ fun InputRow(
     onValueChange: (String) -> Unit,
     placeholder: String,
     numericOnly: Boolean = false,
+    enabled: Boolean = true,
 ) {
+    val contentAlpha = if (enabled) 1f else 0.38f
     Row(
         modifier = Modifier
             .fillMaxWidth()
@@ -255,7 +289,7 @@ fun InputRow(
     ) {
         Text(
             title,
-            color = MaterialTheme.colorScheme.onSurface,
+            color = MaterialTheme.colorScheme.onSurface.copy(alpha = contentAlpha),
             fontSize = 16.sp,
             modifier = Modifier.weight(1f),
             maxLines = 1,
@@ -264,18 +298,19 @@ fun InputRow(
             modifier = Modifier
                 .widthIn(min = 56.dp, max = 110.dp)
                 .clip(RoundedCornerShape(8.dp))
-                .background(MaterialTheme.colorScheme.surfaceContainerHigh)
+                .background(MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = contentAlpha))
                 .padding(horizontal = 10.dp, vertical = 7.dp),
             contentAlignment = Alignment.CenterEnd,
         ) {
             androidx.compose.foundation.text.BasicTextField(
                 value = value,
                 onValueChange = { v ->
-                    onValueChange(if (numericOnly) v.filter { ch -> ch.isDigit() } else v)
+                    if (enabled) onValueChange(if (numericOnly) v.filter { ch -> ch.isDigit() } else v)
                 },
                 singleLine = true,
+                readOnly = !enabled,
                 textStyle = androidx.compose.ui.text.TextStyle(
-                    color = MaterialTheme.colorScheme.onSurface,
+                    color = MaterialTheme.colorScheme.onSurface.copy(alpha = contentAlpha),
                     fontSize = 16.sp,
                 ),
                 cursorBrush = androidx.compose.ui.graphics.SolidColor(MaterialTheme.colorScheme.primary),
@@ -284,7 +319,7 @@ fun InputRow(
             if (value.isEmpty()) {
                 Text(
                     placeholder,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.55f),
+                    color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = if (enabled) 0.55f else 0.38f),
                     fontSize = 12.sp,
                     maxLines = 1,
                 )

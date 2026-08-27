@@ -13,7 +13,7 @@ object RecordEventLogger {
 
     fun start(context: Context) {
         runCatching {
-            val dir = File(context.getExternalFilesDir(null), "Data/record").apply { mkdirs() }
+            val dir = File(context.getExternalFilesDir(null), "record").apply { mkdirs() }
             val f = File(dir, "rec_" + SimpleDateFormat("yyyyMMdd_HHmmss", Locale.US).format(Date()) + ".txt")
             startMs = System.currentTimeMillis()
             f.appendText("START " + SimpleDateFormat("yyyy-MM-dd HH:mm:ss", Locale.getDefault()).format(Date(startMs)) + "\n")

@@ -81,6 +81,8 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.listSaver
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -110,6 +112,10 @@ import cn.oarc.sleepymonitor.camera.RecordState
 import cn.oarc.sleepymonitor.service.MonitorStateBus
 import cn.oarc.sleepymonitor.utils.FileHelper
 import cn.oarc.sleepymonitor.utils.RecordEventLogger
+import cn.oarc.sleepymonitor.utils.AudioOnlyRecorder
+import cn.oarc.sleepymonitor.ui.biometric.awaitBiometric
+import cn.oarc.sleepymonitor.ui.biometric.canUseBiometric
+import cn.oarc.sleepymonitor.ui.biometric.startBiometricPrompt
 import cn.oarc.sleepymonitor.ui.history.HistoryDetailScreen
 import cn.oarc.sleepymonitor.ui.history.HistoryScreen
 import cn.oarc.sleepymonitor.ui.settings.SettingsScreen
@@ -122,6 +128,7 @@ import java.util.Date
 import java.util.Locale
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
 private val REQUIRED_PERMISSIONS = arrayOf(
@@ -179,6 +186,39 @@ sealed interface AppScreen {
     data class Detail(val itemId: Long) : AppScreen
 }
 
+private fun navRouteOf(s: AppScreen): String = when (s) {
+    is AppScreen.Detail -> "d:" + s.itemId.toString()
+    AppScreen.History -> "h"
+    AppScreen.Settings -> "s"
+    else -> "p"
+}
+
+private fun navRouteParse(r: String): AppScreen = when {
+    r == "h" -> AppScreen.History
+    r == "s" -> AppScreen.Settings
+    r.startsWith("d:") -> runCatching {
+        AppScreen.Detail(r.substringAfter(':').toLong())
+    }.getOrDefault(AppScreen.Preview)
+    else -> AppScreen.Preview
+}
+
+internal var lastNavRoute: String = "p"
+
+object RecordingHooks {
+    var isActive: (() -> Boolean)? = null
+    var stopAll: (() -> Unit)? = null
+}
+
+val LocalScreenTorch = androidx.compose.runtime.compositionLocalOf { false }
+
+@androidx.compose.runtime.Composable
+private fun pvBg(): Color =
+    if (LocalScreenTorch.current) Color(0xFFFFFFFF) else Color.Black
+
+@androidx.compose.runtime.Composable
+private fun pvFg(alpha: Float = 1f): Color =
+    if (LocalScreenTorch.current) Color(0xFF141414).copy(alpha = alpha) else Color.White.copy(alpha = alpha)
+
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun MonitorScreen() {
@@ -218,6 +258,30 @@ fun MonitorScreen() {
     var cameraItems by remember { mutableStateOf<List<CameraItem>>(emptyList()) }
     var selectedCameraId by remember { mutableStateOf<String?>(null) }
 
+    val activeCamItem = cameraItems.firstOrNull { it.cameraId == selectedCameraId }
+    val isFrontCamera = activeCamItem?.lensFacing == CameraSelector.LENS_FACING_FRONT
+    val screenTorch = isFrontCamera && torchMode == TORCH_ON
+    DisposableEffect(screenTorch) {
+        val act = context as? Activity
+        val lp = act?.window?.attributes
+        if (act != null && lp != null) {
+            if (screenTorch) {
+                lp.screenBrightness = 0.9f
+                act.window.attributes = lp
+            } else {
+                lp.screenBrightness = android.view.WindowManager.LayoutParams.BRIGHTNESS_OVERRIDE_NONE
+                act.window.attributes = lp
+            }
+        }
+        onDispose {
+            if (screenTorch && act != null) {
+                val lp2 = act.window.attributes
+                lp2.screenBrightness = android.view.WindowManager.LayoutParams.BRIGHTNESS_OVERRIDE_NONE
+                act.window.attributes = lp2
+            }
+        }
+    }
+
     val started = recording || monitoring
 
     DisposableEffect(Unit) {
@@ -256,8 +320,166 @@ fun MonitorScreen() {
     val appSettings by remember {
         SettingsRepository(context.applicationContext)
     }.settings.collectAsState(initial = AppSettings())
+    val settingsRepo = remember { SettingsRepository(context.applicationContext) }
     cameraManager.preferredQuality = appSettings.resolution
-    val overlayEnabled = appSettings.blackOverlay
+    val overlayEnabled = appSettings.overlayMode != "off"
+    val latestSettings by androidx.compose.runtime.rememberUpdatedState(appSettings)
+
+    val lockBehavior = appSettings.lockBehavior
+
+    fun startRecordingNow() {
+        val s = latestSettings
+        val target = FileHelper.videoTarget(context, s.videoStoragePath)
+        recorder.start(
+            RecordRequest(
+                fileName = FileHelper.buildFileName(s.namingPattern),
+                relativeDir = target.relativeDir,
+                withAudio = s.audioEnabled && s.storeAudio && hasPermission(context, Manifest.permission.RECORD_AUDIO),
+                useMediaStore = target.useMediaStore,
+                outputFilePath = target.fileDir?.absolutePath,
+            )
+        )
+    }
+
+    var audioFallback by remember { mutableStateOf(false) }
+
+    fun segmentToAudioFallback(reason: String) {
+        if (recorder.state.value is RecordState.Recording) {
+            RecordEventLogger.event(context, "type=sys label=\"切至隐式收音($reason)\"")
+            recorder.stop()
+        }
+        if (!AudioOnlyRecorder.isActive && latestSettings.audioEnabled &&
+            hasPermission(context, Manifest.permission.RECORD_AUDIO)
+        ) {
+            if (AudioOnlyRecorder.start(context)) {
+                audioFallback = true
+                RecordEventLogger.event(context, "type=sys label=\"隐式收音开始\"")
+            }
+        }
+    }
+
+    fun endAudioFallbackAndResumeFull() {
+        if (AudioOnlyRecorder.isActive) {
+            AudioOnlyRecorder.stopAndPublish(context, latestSettings.audioStoragePath)
+            RecordEventLogger.event(context, "type=sys label=\"隐式收音结束\"")
+        }
+        audioFallback = false
+        if (latestSettings.cameraEnabled &&
+            hasPermission(context, Manifest.permission.CAMERA) &&
+            recorder.state.value !is RecordState.Recording
+        ) {
+            runCatching { startRecordingNow() }
+                .onFailure { Log.w("SM_LOCK", "resume full failed", it) }
+        }
+    }
+
+    DisposableEffect(Unit) {
+        RecordingHooks.isActive = {
+            recorder.state.value is RecordState.Recording ||
+                cn.oarc.sleepymonitor.service.MonitorStateBus.monitoring.value ||
+                AudioOnlyRecorder.isActive
+        }
+        RecordingHooks.stopAll = {
+            if (recorder.state.value is RecordState.Recording) recorder.stop()
+            cn.oarc.sleepymonitor.service.MonitorStateBus.stop()
+            AudioOnlyRecorder.stopAndPublish(context, latestSettings.audioStoragePath)
+            audioFallback = false
+            overlayOn = false
+        }
+        onDispose {
+            RecordingHooks.isActive = null
+            RecordingHooks.stopAll = null
+        }
+    }
+
+    val permLifecycleOwner = androidx.lifecycle.compose.LocalLifecycleOwner.current
+    DisposableEffect(permLifecycleOwner) {
+        val observer = androidx.lifecycle.LifecycleEventObserver { _, event ->
+            if (event == androidx.lifecycle.Lifecycle.Event.ON_RESUME) {
+                val camNow = hasPermission(context, Manifest.permission.CAMERA)
+                if (camNow != cameraGranted) cameraGranted = camNow
+                missingCount = missingPermissions(context).size
+                if (audioFallback) {
+                    endAudioFallbackAndResumeFull()
+                }
+            }
+        }
+        permLifecycleOwner.lifecycle.addObserver(observer)
+        onDispose { permLifecycleOwner.lifecycle.removeObserver(observer) }
+    }
+
+    DisposableEffect(lockBehavior, appSettings.overlayMode) {
+        var resumePending = false
+        val filter = android.content.IntentFilter().apply {
+            addAction(android.content.Intent.ACTION_SCREEN_OFF)
+            addAction(android.content.Intent.ACTION_USER_PRESENT)
+        }
+        val receiver = object : android.content.BroadcastReceiver() {
+            override fun onReceive(ctx: Context?, intent: android.content.Intent?) {
+                val action = intent?.action ?: return
+                val s = latestSettings
+                Log.d("SM_LOCK", "action=$action lock=${s.lockBehavior} overlay=${s.overlayMode} leave=${s.leaveBehavior}")
+                when (action) {
+                    android.content.Intent.ACTION_SCREEN_OFF -> {
+                        val recordingNow = recorder.state.value is RecordState.Recording
+                        val monitoringNow = cn.oarc.sleepymonitor.service.MonitorStateBus.monitoring.value
+                        if (s.overlayMode == "screen_off_exit" && overlayOn) {
+                            overlayOn = false
+                            (ctx as? Activity)?.finishAffinity()
+                        }
+                        when (s.lockBehavior) {
+                            "save_exit" -> {
+                                if (recordingNow) {
+                                    RecordEventLogger.event(context, "type=sys label=\"锁屏保存\"")
+                                    recorder.stop()
+                                }
+                                AudioOnlyRecorder.stopAndPublish(context, latestSettings.audioStoragePath)
+                                audioFallback = false
+                                if (monitoringNow) MonitorStateBus.stop()
+                                overlayOn = false
+                                (ctx as? Activity)?.finishAffinity()
+                            }
+                            "stop_only" -> {
+                                if (recordingNow) {
+                                    RecordEventLogger.event(context, "type=sys label=\"锁屏保存\"")
+                                    recorder.stop()
+                                }
+                                AudioOnlyRecorder.stopAndPublish(context, latestSettings.audioStoragePath)
+                                audioFallback = false
+                                if (monitoringNow) MonitorStateBus.stop()
+                                overlayOn = false
+                            }
+                            "keep" -> {
+                                resumePending = recordingNow || audioFallback
+                                segmentToAudioFallback("锁屏保持")
+                            }
+                            else -> {
+                                segmentToAudioFallback("锁屏后台")
+                                (ctx as? Activity)?.moveTaskToBack(true)
+                            }
+                        }
+                    }
+                    android.content.Intent.ACTION_USER_PRESENT -> {
+                        if (resumePending || audioFallback) {
+                            endAudioFallbackAndResumeFull()
+                        }
+                        resumePending = false
+                    }
+                }
+            }
+        }
+        runCatching {
+            androidx.core.content.ContextCompat.registerReceiver(
+                context,
+                receiver,
+                filter,
+                androidx.core.content.ContextCompat.RECEIVER_NOT_EXPORTED,
+            )
+        }.onFailure { Log.w("SM_LOCK", "register failed", it) }
+        onDispose {
+            runCatching { context.unregisterReceiver(receiver) }
+        }
+    }
 
     val disabledHardware = listOfNotNull(
         "摄像头".takeIf { !appSettings.cameraEnabled },
@@ -281,13 +503,7 @@ fun MonitorScreen() {
         if (recording) {
             recorder.stop()
         } else if (appSettings.cameraEnabled) {
-            recorder.start(
-                RecordRequest(
-                    fileName = FileHelper.buildFileName(appSettings.namingPattern),
-                    relativeDir = FileHelper.videoRelativeDir(appSettings.videoStoragePath),
-                    withAudio = appSettings.audioEnabled && hasPermission(context, Manifest.permission.RECORD_AUDIO),
-                )
-            )
+            startRecordingNow()
         }
         Unit
     }
@@ -299,6 +515,10 @@ fun MonitorScreen() {
         MonitorStateBus.stop()
         overlayOn = false
         if (recording) recorder.stop()
+        if (AudioOnlyRecorder.isActive) {
+            AudioOnlyRecorder.stopAndPublish(context, latestSettings.audioStoragePath)
+            audioFallback = false
+        }
     }
     val onToggleMonitor = {
         if (monitoring) MonitorStateBus.stop() else MonitorStateBus.start()
@@ -359,9 +579,68 @@ fun MonitorScreen() {
         Unit
     }
 
-    var screen by remember { mutableStateOf<AppScreen>(AppScreen.Preview) }
+    var screen by rememberSaveable(
+        stateSaver = listSaver<AppScreen, String>(
+            save = { screenValue ->
+                when (screenValue) {
+                    is AppScreen.Detail -> listOf("d", screenValue.itemId.toString())
+                    AppScreen.History -> listOf("h")
+                    AppScreen.Settings -> listOf("s")
+                    else -> listOf("p")
+                }
+            },
+            restore = { saved ->
+                when (saved[0]) {
+                    "h" -> AppScreen.History
+                    "s" -> AppScreen.Settings
+                    "d" -> AppScreen.Detail(saved[1].toLong())
+                    else -> AppScreen.Preview
+                }
+            },
+        ),
+    ) { mutableStateOf(navRouteParse(lastNavRoute)) }
+    var routeHydrated by remember { mutableStateOf(false) }
+    LaunchedEffect(appSettings) {
+        if (!routeHydrated) {
+            routeHydrated = true
+            val stored = appSettings.lastRoute
+            if (stored.isNotEmpty() && lastNavRoute == "p") {
+                lastNavRoute = stored
+                screen = navRouteParse(stored)
+            }
+        }
+    }
+    LaunchedEffect(screen) {
+        val r = navRouteOf(screen)
+        lastNavRoute = r
+        settingsRepo.setLastRoute(r)
+    }
     BackHandler(enabled = screen != AppScreen.Preview) {
-        screen = AppScreen.Preview
+        screen = when (val current = screen) {
+            is AppScreen.Detail -> AppScreen.History
+            else -> AppScreen.Preview
+        }
+    }
+
+    val uiScope = androidx.compose.runtime.rememberCoroutineScope()
+    val guardBiometric: (AppScreen, () -> Unit) -> Unit = { target, go ->
+        val needsGate = appSettings.biometric == "sh" &&
+            (target is AppScreen.Settings || target is AppScreen.History)
+        if (!needsGate || !canUseBiometric(context)) {
+            go()
+        } else {
+            uiScope.launch {
+                val reqId = startBiometricPrompt(
+                    context,
+                    title = "生物识别验证",
+                    subtitle = if (target is AppScreen.Settings) "验证以打开设置" else "验证以打开历史记录",
+                    negativeText = "取消",
+                )
+                if (awaitBiometric(reqId)) {
+                    screen = target
+                }
+            }
+        }
     }
 
     LaunchedEffect(screen) {
@@ -417,13 +696,13 @@ fun MonitorScreen() {
             },
             label = "root-nav",
         ) { sc ->
+        androidx.compose.runtime.CompositionLocalProvider(LocalScreenTorch provides screenTorch) {
         when (sc) {
             AppScreen.Preview -> if (isPortrait) {
         Box(modifier = Modifier.fillMaxSize()) {
         Column(
             modifier = Modifier
-                .fillMaxSize()
-                .background(Color.Black),
+                .fillMaxSize()                .background(pvBg()),
         ) {
             Spacer(Modifier.height(CUTOUT_BUFFER))
             BoxWithConstraints(modifier = Modifier.fillMaxWidth()) {
@@ -454,7 +733,7 @@ fun MonitorScreen() {
                             !started ->
                                 CircleIconButton(
                                     icon = Icons.Filled.Settings,
-                                    onClick = { screen = AppScreen.Settings },
+                                    onClick = { guardBiometric(AppScreen.Settings) { screen = AppScreen.Settings } },
                                 )
                             overlayEnabled ->
                                 CircleIconButton(
@@ -489,7 +768,10 @@ fun MonitorScreen() {
                                 foreground = Color.White,
                             )
                         } else {
-                            CircleIconButton(icon = Icons.Filled.History, onClick = { screen = AppScreen.History })
+                            CircleIconButton(
+                                icon = Icons.Filled.History,
+                                onClick = { guardBiometric(AppScreen.History) { screen = AppScreen.History } },
+                            )
                         }
                         if (!started) {
                             CircleIconButton(
@@ -520,15 +802,25 @@ fun MonitorScreen() {
              Spacer(Modifier.height(CUTOUT_BUFFER))
         }
         if (overlayActive) {
-            OverlayScrim(onExit = { overlayOn = false })
+            OverlayScrim(onTap = {
+    if (appSettings.overlayMode == "tap_lock_exit") {
+        runCatching {
+            val dpm = context.getSystemService(Context.DEVICE_POLICY_SERVICE) as android.app.admin.DevicePolicyManager
+            dpm.lockNow()
+        }
+        overlayOn = false
+        (context as? Activity)?.finishAffinity()
+    } else {
+        overlayOn = false
+    }
+})
         }
         }
     } else {
         Box(modifier = Modifier.fillMaxSize()) {
         Column(
             modifier = Modifier
-                .fillMaxSize()
-                .background(Color.Black),
+                .fillMaxSize()                .background(pvBg()),
         ) {
             Row(
                 modifier = Modifier
@@ -554,8 +846,8 @@ fun MonitorScreen() {
                     started = started,
                     onToggleOverlay = onToggleOverlay,
                     onRotateToPortrait = onRotateToPortrait,
-                    onOpenHistory = { screen = AppScreen.History },
-                    onOpenSettings = { screen = AppScreen.Settings },
+                    onOpenHistory = { guardBiometric(AppScreen.History) { screen = AppScreen.History } },
+                    onOpenSettings = { guardBiometric(AppScreen.Settings) { screen = AppScreen.Settings } },
                 )
                 RightPanel(
                     modifier = Modifier
@@ -578,7 +870,18 @@ fun MonitorScreen() {
             }
         }
         if (overlayActive) {
-            OverlayScrim(onExit = { overlayOn = false })
+            OverlayScrim(onTap = {
+    if (appSettings.overlayMode == "tap_lock_exit") {
+        runCatching {
+            val dpm = context.getSystemService(Context.DEVICE_POLICY_SERVICE) as android.app.admin.DevicePolicyManager
+            dpm.lockNow()
+        }
+        overlayOn = false
+        (context as? Activity)?.finishAffinity()
+    } else {
+        overlayOn = false
+    }
+})
         }
         }
         }
@@ -594,6 +897,7 @@ fun MonitorScreen() {
                 itemId = sc.itemId,
                 onBack = { screen = AppScreen.History },
             )
+        }
         }
         }
         if (showOverlayConfirm) {
@@ -670,7 +974,7 @@ private fun PreviewAndControls(
                 modifier = Modifier
                     .fillMaxWidth()
                     .height(44.dp)
-                    .background(Color.Black)
+                    .background(pvBg())
                     .padding(horizontal = 8.dp),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.SpaceBetween,
@@ -769,12 +1073,12 @@ private fun PreviewArea(
 }
 
 @Composable
-private fun OverlayScrim(onExit: () -> Unit) {
+private fun OverlayScrim(onTap: () -> Unit) {
     Box(
         modifier = Modifier
             .fillMaxSize()
             .background(Color.Black)
-            .clickable { onExit() },
+            .clickable { onTap() },
     )
 }
 
@@ -794,7 +1098,7 @@ private fun BottomControlsRow(
 ) {
     Row(
         modifier = modifier
-            .background(Color.Black)
+            .background(pvBg())
             .padding(horizontal = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.SpaceBetween,
@@ -961,7 +1265,7 @@ private fun RightPanel(
 ) {
     Column(
         modifier = modifier
-            .background(Color.Black.copy(alpha = 0.5f))
+            .background(if (LocalScreenTorch.current) Color(0xFFFFFFFF).copy(alpha = 0.85f) else Color.Black.copy(alpha = 0.5f))
             .padding(start = 8.dp, end = 8.dp, bottom = 8.dp, top = topPadding),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
@@ -1006,9 +1310,9 @@ private fun RightPanel(
                     Text(
                         text = if (recording) formatDuration(recordSeconds) else hint,
                         color = when {
-                            recording -> Color.White
+                            recording -> pvFg()
                             recordState is RecordState.Failed -> Color(0xFFEF5350)
-                            else -> Color.White.copy(alpha = 0.6f)
+                            else -> pvFg(0.6f)
                         },
                         fontSize = 16.sp,
                         lineHeight = 18.sp,
@@ -1027,15 +1331,30 @@ private fun RightPanel(
 
 @Composable
 private fun TopStatus() {
+    val context = androidx.compose.ui.platform.LocalContext.current
+    val versionName = remember {
+        runCatching {
+            context.packageManager.getPackageInfo(context.packageName, 0).versionName
+        }.getOrNull() ?: "--"
+    }
     val now = rememberNowMillis()
     val date = dateFormat.format(Date(now))
     val time = timeFormat.format(Date(now))
-    Row(
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
-    ) {
-        Text(date, color = Color.White, fontSize = 18.sp, lineHeight = 20.sp)
-        Text(time, color = Color.White, fontSize = 18.sp, lineHeight = 20.sp)
+    Column(horizontalAlignment = Alignment.CenterHorizontally) {
+        Text(
+            text = "预览版本$versionName",
+            color = pvFg(0.55f),
+            fontSize = 12.sp,
+            lineHeight = 14.sp,
+        )
+        Spacer(Modifier.height(3.dp))
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            Text(date, color = pvFg(), fontSize = 18.sp, lineHeight = 20.sp)
+            Text(time, color = pvFg(), fontSize = 18.sp, lineHeight = 20.sp)
+        }
     }
 }
 
@@ -1087,7 +1406,7 @@ private fun BottomStatus(
             val serviceOffText = "系统定位服务未开启"
             Text(
                 text = coordsText,
-                color = if (coordsText == serviceOffText) Color.LightGray else Color.White.copy(alpha = 0.6f),
+                color = if (coordsText == serviceOffText) pvFg(0.75f) else pvFg(0.6f),
                 fontSize = 13.sp,
                 lineHeight = 15.sp,
                 modifier = Modifier.clickable {
@@ -1101,10 +1420,10 @@ private fun BottomStatus(
                 },
             )
             Spacer(Modifier.width(10.dp))
-            Icon(networkIcon, contentDescription = null, tint = Color.White.copy(alpha = 0.7f), modifier = Modifier.size(18.dp))
-            Icon(Icons.Filled.Bluetooth, contentDescription = null, tint = Color.White.copy(alpha = 0.7f), modifier = Modifier.size(18.dp))
-            Icon(Icons.Filled.BatteryChargingFull, contentDescription = null, tint = Color.White.copy(alpha = 0.7f), modifier = Modifier.size(18.dp))
-            Text("${rememberBatteryLevel()}%", color = Color.White.copy(alpha = 0.7f), fontSize = 16.sp, lineHeight = 18.sp)
+            Icon(networkIcon, contentDescription = null, tint = pvFg(0.7f), modifier = Modifier.size(18.dp))
+            Icon(Icons.Filled.Bluetooth, contentDescription = null, tint = pvFg(0.7f), modifier = Modifier.size(18.dp))
+            Icon(Icons.Filled.BatteryChargingFull, contentDescription = null, tint = pvFg(0.7f), modifier = Modifier.size(18.dp))
+            Text("${rememberBatteryLevel()}%", color = pvFg(0.7f), fontSize = 16.sp, lineHeight = 18.sp)
         }
     }
 }

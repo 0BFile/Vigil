@@ -17,6 +17,10 @@ import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
 import cn.oarc.sleepymonitor.data.AppSettings
 import cn.oarc.sleepymonitor.data.SettingsRepository
+import cn.oarc.sleepymonitor.ui.biometric.AppLockOverlay
+import cn.oarc.sleepymonitor.ui.biometric.awaitBiometric
+import cn.oarc.sleepymonitor.ui.biometric.canUseBiometric
+import cn.oarc.sleepymonitor.ui.biometric.startBiometricPrompt
 import cn.oarc.sleepymonitor.ui.onboarding.OnboardingActivity
 import cn.oarc.sleepymonitor.ui.preview.MonitorScreen
 import cn.oarc.sleepymonitor.ui.theme.SleepyMonitorTheme
@@ -35,6 +39,9 @@ class MainActivity : ComponentActivity() {
                 val repo = remember { SettingsRepository(applicationContext) }
                 val settings by repo.settings.collectAsState(initial = null as AppSettings?)
                 var onboardingLaunched by rememberSaveable { mutableStateOf(false) }
+                var appUnlocked by rememberSaveable { mutableStateOf(false) }
+                var promptTick by remember { mutableStateOf(0) }
+
                 LaunchedEffect(settings?.onboardingDone) {
                     val done = settings?.onboardingDone ?: return@LaunchedEffect
                     if (!done && !onboardingLaunched) {
@@ -42,7 +49,73 @@ class MainActivity : ComponentActivity() {
                         startActivity(Intent(this@MainActivity, OnboardingActivity::class.java))
                     }
                 }
-                MonitorScreen()
+
+                val needAppLock = settings?.biometric == "app" &&
+                    canUseBiometric(this@MainActivity)
+
+                val lifecycleOwner = androidx.lifecycle.compose.LocalLifecycleOwner.current
+                androidx.compose.runtime.DisposableEffect(lifecycleOwner) {
+                    var backgrounded = false
+                    val observer = androidx.lifecycle.LifecycleEventObserver { _, event ->
+                        when (event) {
+                            androidx.lifecycle.Lifecycle.Event.ON_STOP -> {
+                                backgrounded = true
+                                val interactive = try {
+                                    val pm = getSystemService(android.content.Context.POWER_SERVICE) as android.os.PowerManager
+                                    pm.isInteractive
+                                } catch (_: Exception) { true }
+                                if (interactive && appUnlocked) {
+                                    when (settings?.leaveBehavior) {
+                                        "stop" ->
+                                            if (cn.oarc.sleepymonitor.ui.preview.RecordingHooks.isActive?.invoke() == true)
+                                                cn.oarc.sleepymonitor.ui.preview.RecordingHooks.stopAll?.invoke()
+                                        "overlay" -> {
+                                            val active = cn.oarc.sleepymonitor.ui.preview.RecordingHooks.isActive?.invoke() == true
+                                            if (active && cn.oarc.sleepymonitor.service.OverlayWindowHelper.isShowing().not()) {
+                                                cn.oarc.sleepymonitor.service.OverlayWindowHelper.show(this@MainActivity)
+                                            }
+                                        }
+                                        else -> Unit
+                                    }
+                                }
+                            }
+                            androidx.lifecycle.Lifecycle.Event.ON_START -> {
+                                cn.oarc.sleepymonitor.service.OverlayWindowHelper.hide(this@MainActivity)
+                                val shouldLock = settings?.biometric == "app" &&
+                                    canUseBiometric(this@MainActivity)
+                                if (backgrounded && shouldLock && appUnlocked) {
+                                    appUnlocked = false
+                                    promptTick++
+                                }
+                                backgrounded = false
+                            }
+                            else -> Unit
+                        }
+                    }
+                    lifecycleOwner.lifecycle.addObserver(observer)
+                    onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
+                }
+
+                if (needAppLock && !appUnlocked) {
+                    LaunchedEffect(Unit, promptTick) {
+                        val reqId = startBiometricPrompt(
+                            this@MainActivity,
+                            title = "生物识别验证",
+                            subtitle = "验证以进入 SleepyMonitor",
+                            negativeText = "取消",
+                        )
+                        if (awaitBiometric(reqId)) {
+                            appUnlocked = true
+                        }
+                    }
+                    AppLockOverlay(
+                        title = "已锁定",
+                        subtitle = "通过生物识别验证后可继续使用",
+                        onRetry = { promptTick++ },
+                    )
+                } else {
+                    MonitorScreen()
+                }
             }
         }
     }

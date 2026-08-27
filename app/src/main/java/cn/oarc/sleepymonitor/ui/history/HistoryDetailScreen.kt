@@ -1,8 +1,10 @@
 package cn.oarc.sleepymonitor.ui.history
 
 import android.content.ContentUris
+import android.content.Intent
 import android.content.res.Configuration
 import android.provider.MediaStore
+import android.widget.Toast
 import android.widget.VideoView
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -75,10 +77,10 @@ fun HistoryDetailScreen(
     var speedIndex by remember { mutableIntStateOf(0) }
     val speeds = listOf("1.0x", "1.5x", "2.0x", "0.5x")
 
-    val isVideoRecord = itemId > 0
-    val videoUri = remember(itemId) {
+    val isVideoRecord = (item?.videoId ?: -1L) > 0
+    val videoUri = remember(isVideoRecord, item?.videoId) {
         if (isVideoRecord) {
-            ContentUris.withAppendedId(MediaStore.Video.Media.EXTERNAL_CONTENT_URI, itemId)
+            ContentUris.withAppendedId(MediaStore.Video.Media.EXTERNAL_CONTENT_URI, item!!.videoId)
         } else {
             null
         }
@@ -105,6 +107,22 @@ fun HistoryDetailScreen(
         while (playing && prepared && videoView.duration > 0) {
             positionFraction = videoView.currentPosition.toFloat() / videoView.duration.toFloat()
             delay(300)
+        }
+    }
+
+    val onShareItem: () -> Unit = {
+        val uri = videoUri
+        if (uri == null) {
+            Toast.makeText(context, "无视频文件可分享", Toast.LENGTH_SHORT).show()
+        } else {
+            val send = Intent(Intent.ACTION_SEND).apply {
+                type = "video/*"
+                putExtra(Intent.EXTRA_STREAM, uri)
+                addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+            }
+            runCatching {
+                context.startActivity(Intent.createChooser(send, "分享记录"))
+            }
         }
     }
 
@@ -189,7 +207,7 @@ fun HistoryDetailScreen(
                 .background(MaterialTheme.colorScheme.background)
                 .statusBarsPadding(),
         ) {
-            TopMenu(onBack = onBack)
+            TopMenu(onBack = onBack, onShare = onShareItem)
             timeLocationRow(Modifier.fillMaxWidth())
             videoBox(
                 Modifier
@@ -234,7 +252,7 @@ fun HistoryDetailScreen(
                     .fillMaxHeight()
                     .padding(end = 4.dp),
             ) {
-                TopMenu(onBack = onBack)
+                TopMenu(onBack = onBack, onShare = onShareItem)
                 Slider(
                     value = positionFraction,
                     onValueChange = { f ->
@@ -257,7 +275,7 @@ fun HistoryDetailScreen(
 }
 
 @Composable
-private fun TopMenu(onBack: () -> Unit) {
+private fun TopMenu(onBack: () -> Unit, onShare: (() -> Unit)? = null) {
     Row(
         modifier = Modifier
             .fillMaxWidth()
@@ -275,8 +293,10 @@ private fun TopMenu(onBack: () -> Unit) {
         IconButton(onClick = { /* 删除占位 */ }) {
             Icon(Icons.Filled.Delete, contentDescription = null, tint = MaterialTheme.colorScheme.onSurface)
         }
-        IconButton(onClick = { /* 分享占位 */ }) {
-            Icon(Icons.Filled.Share, contentDescription = null, tint = MaterialTheme.colorScheme.onSurface)
+        if (onShare != null) {
+            IconButton(onClick = onShare) {
+                Icon(Icons.Filled.Share, contentDescription = null, tint = MaterialTheme.colorScheme.onSurface)
+            }
         }
     }
 }

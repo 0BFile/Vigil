@@ -108,15 +108,25 @@ class CameraManager(private val context: Context) {
             return
         }
         if (activeRecording != null) return
-        val options = mediaStoreOptions(request)
         val pending = try {
-            vc.output
-                .prepareRecording(context, options)
-                .apply {
-                    if (request.withAudio && hasAudioPermission()) {
-                        withAudioEnabled()
-                    }
+            val prepared = if (
+                request.useMediaStore || request.outputFilePath == null
+            ) {
+                vc.output.prepareRecording(context, mediaStoreOptions(request))
+            } else {
+                val dir = java.io.File(request.outputFilePath).apply { mkdirs() }
+                vc.output.prepareRecording(
+                    context,
+                    androidx.camera.video.FileOutputOptions.Builder(
+                        java.io.File(dir, "${request.fileName}.mp4"),
+                    ).build(),
+                )
+            }
+            prepared.apply {
+                if (request.withAudio && hasAudioPermission()) {
+                    withAudioEnabled()
                 }
+            }
         } catch (e: Exception) {
             _recordState.value = RecordState.Failed("无法开始录制: ${e.message}")
             return

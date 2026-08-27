@@ -86,6 +86,9 @@ import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.windowInsetsPadding
 
+import android.content.Intent
+import android.widget.Toast
+
 private enum class SortMode(val label: String) {
     TimeDesc("按时间：晚 → 早"),
     TimeAsc("按时间：早 → 晚"),
@@ -321,9 +324,9 @@ fun HistoryScreen(
             ) {
                 Button(onClick = {
                     scope.launch {
-                        val ids = selected.toList()
+                        val targets = items.filter { it.id in selected }
                         withContext(Dispatchers.IO) {
-                            ids.forEach { HistoryRepository.delete(context, it) }
+                            targets.forEach { HistoryRepository.delete(context, it) }
                         }
                         items = HistoryRepository.load(context)
                         selected = emptySet()
@@ -334,7 +337,31 @@ fun HistoryScreen(
                     Spacer(Modifier.width(4.dp))
                     Text("删除")
                 }
-                IconButton(onClick = { /* 分享占位 */ }) {
+                IconButton(onClick = {
+                    val uris = arrayListOf<android.net.Uri>()
+                    items.filter { it.id in selected && it.videoId > 0 }.forEach {
+                        uris.add(ContentUris.withAppendedId(MediaStore.Video.Media.EXTERNAL_CONTENT_URI, it.videoId))
+                    }
+                    if (uris.isEmpty()) {
+                        Toast.makeText(context, "所选项目不包含视频文件", Toast.LENGTH_SHORT).show()
+                    } else {
+                        val send = if (uris.size == 1) {
+                            Intent(Intent.ACTION_SEND).apply {
+                                type = "video/*"
+                                putExtra(Intent.EXTRA_STREAM, uris[0])
+                            }
+                        } else {
+                            Intent(Intent.ACTION_SEND_MULTIPLE).apply {
+                                type = "video/*"
+                                putParcelableArrayListExtra(Intent.EXTRA_STREAM, uris)
+                            }
+                        }
+                        send.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                        runCatching {
+                            context.startActivity(Intent.createChooser(send, "分享记录"))
+                        }
+                    }
+                }) {
                     Icon(Icons.Filled.Share, contentDescription = null, tint = MaterialTheme.colorScheme.onSurface)
                 }
             }
@@ -356,12 +383,12 @@ private fun HistoryCard(
     val cardContext = LocalContext.current
     val thumb by androidx.compose.runtime.produceState<android.graphics.Bitmap?>(
         initialValue = null,
-        key1 = item.id,
+        key1 = item.videoId,
     ) {
-        value = if (item.id > 0) {
+        value = if (item.videoId > 0) {
             runCatching {
                 cardContext.contentResolver.loadThumbnail(
-                    ContentUris.withAppendedId(MediaStore.Video.Media.EXTERNAL_CONTENT_URI, item.id),
+                    ContentUris.withAppendedId(MediaStore.Video.Media.EXTERNAL_CONTENT_URI, item.videoId),
                     android.util.Size(480, 270),
                     null,
                 )
@@ -397,7 +424,7 @@ private fun HistoryCard(
                 )
             } else {
                 Text(
-                    if (item.id > 0) "画面" else "记录",
+                    if (item.videoId > 0) "画面" else "记录",
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     fontSize = 13.sp,
                 )
