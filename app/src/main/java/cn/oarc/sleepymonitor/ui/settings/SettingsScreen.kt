@@ -73,6 +73,7 @@ import androidx.compose.material3.Checkbox
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Switch
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.RadioButton
@@ -365,7 +366,7 @@ private fun SettingsDetailPage(
                     "监测设置" -> MonitorGroupPage(repo, scope, settings)
                     "录制设置" -> RecordGroupPage(repo, scope, settings, onOpenStorage = { openSub = "storage" })
                     "触发与告警设置" -> AlertsGroupPage(repo, scope, settings, pluginsVisible = true, onOpenPlugins = { openSub = "plugins" })
-                    "系统权限设置" -> PermissionsGroupPage()
+                    "系统权限设置" -> PermissionsGroupPage(repo, scope, settings)
                     "关于" -> AboutGroupPage()
                     "实验性设置" -> ExperimentalGroupPage(repo, scope, settings, onEnterDebug)
                 }
@@ -1176,9 +1177,26 @@ private fun AlertsGroupPage(
                 onSelect = { v -> scope.launch { repo.setAlarmMode(v) } },
             )
         }
-        if (settings.alarmMode != "off") {
-            Spacer(Modifier.height(16.dp))
-            ColumnBlockHeader("当", "检测到")
+        Spacer(Modifier.height(6.dp))
+        if (settings.alarmMode == "off") {
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 16.dp)
+                    .clip(RoundedCornerShape(10.dp))
+                    .background(MaterialTheme.colorScheme.errorContainer.copy(alpha = 0.35f))
+                    .padding(horizontal = 12.dp, vertical = 8.dp),
+            ) {
+                Text(
+                    text = "触发与告警方式为关闭；如需仅监测不告警，请切换为全局模式并取消勾选所有告警",
+                    color = MaterialTheme.colorScheme.onErrorContainer,
+                    fontSize = 12.sp,
+                    lineHeight = 15.sp,
+                )
+            }
+        }
+        Spacer(Modifier.height(16.dp))
+        ColumnBlockHeader("当", "检测到")
             AlertBlock {
                 AlertCheckRow(
                     label = "画面变化",
@@ -1377,17 +1395,6 @@ private fun AlertsGroupPage(
                     }
                 }
             }
-        } else {
-            Spacer(Modifier.height(80.dp))
-            Text(
-                text = "触发与告警方式为关闭\n如果需要仅监测、不告警，请切换为全局模式并取消勾选所有告警",
-                color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.4f),
-                fontSize = 13.sp,
-                lineHeight = 20.sp,
-                textAlign = TextAlign.Center,
-                modifier = Modifier.fillMaxWidth(),
-            )
-        }
         Spacer(Modifier.height(24.dp))
     }
     if (editingNotif) {
@@ -1859,13 +1866,42 @@ private fun queryAudioDisplayName(ctx: Context, uri: android.net.Uri): String? =
     }.getOrNull()
 
 @Composable
-private fun PermissionsGroupPage() {
+private fun PermissionsGroupPage(
+    repo: SettingsRepository,
+    scope: kotlinx.coroutines.CoroutineScope,
+    settings: AppSettings,
+) {
     val context = LocalContext.current
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
         contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 12.dp, vertical = 8.dp),
         verticalArrangement = Arrangement.spacedBy(6.dp),
     ) {
+        item(key = "notify-missing") {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(14.dp))
+                    .background(MaterialTheme.colorScheme.surfaceContainerLow)
+                    .padding(horizontal = 16.dp, vertical = 10.dp),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Column(modifier = Modifier.weight(1f)) {
+                    Text("在预览界面提醒权限缺失", color = MaterialTheme.colorScheme.onSurface, fontSize = 16.sp)
+                    Text(
+                        "开启后，监看界面底部会提示缺失的权限",
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        fontSize = 12.sp,
+                        lineHeight = 15.sp,
+                    )
+                }
+                Switch(
+                    checked = settings.notifyMissingPerm,
+                    onCheckedChange = { v -> scope.launch { repo.setNotifyMissingPerm(v) } },
+                )
+            }
+        }
         items(PERMISSION_ITEMS) { item ->
             val granted = ContextCompat.checkSelfPermission(context, item.permission) == PackageManager.PERMISSION_GRANTED
             Row(
@@ -2178,21 +2214,23 @@ private fun PingTestDialog(
 private data class PingOutcome(val success: Int, val avgMs: String)
 
 private fun runPing(host: String): String {
-    val outcome = try {
+    return try {
         val process = java.lang.Runtime.getRuntime().exec(arrayOf("ping", "-c", "3", host))
         val text = process.inputStream.bufferedReader().readText()
         process.waitFor()
-        val success = text.lineSequence().count { it.contains("time=") || it.contains(" time ") }
-        val avg = Regex("(?:avg|rtt)\\s*=\\s*([0-9.]+/)[0-9.]+/[0-9.]+", RegexOption.IGNORE_CASE)
+        // 成功行：形如 "64 bytes from ... : icmp_seq=0 ttl=.. time=12.3 ms"
+        val success = text.lineSequence().count { it.contains("bytes from") && it.contains("time=") }
+        // 平均延迟：Android toolbox ping 输出 "rtt min/avg/max/mdev = a/b/c/d ms"
+        val avg = Regex("(?:rtt|round-trip)\\s+min/avg/max[^=]*=\\s*[0-9.]+/([0-9.]+)/", RegexOption.IGNORE_CASE)
             .find(text)?.groupValues?.getOrNull(1)
+            ?: Regex("avg\\s*=\\s*([0-9]+(?:\\.\\d+)?)", RegexOption.IGNORE_CASE)
+                .find(text)?.groupValues?.getOrNull(1)
         if (success >= 1) {
-            val avgMs = avg?.trimEnd('/') ?: "—"
-            "成功率($success/3) · 平均延迟 $avgMs ms"
+            "成功率 $success/3，平均延迟 ${avg ?: "—"} ms"
         } else {
-            "成功率(0/3) · 无法连通 $host"
+            "成功率 0/3，无法连通 $host"
         }
     } catch (e: Exception) {
         "ping失败：${e.message}"
     }
-    return outcome
 }

@@ -72,6 +72,7 @@ private object Keys {
     val STORE_VIDEO = booleanPreferencesKey("store_video")
     val STORE_AUDIO = booleanPreferencesKey("store_audio")
     val SIZE_SPLIT_ENABLED = booleanPreferencesKey("size_split_enabled")
+    val NOTIFY_MISSING_PERM = booleanPreferencesKey("notify_missing_perm")
 }
 
 data class AppSettings(
@@ -134,6 +135,7 @@ data class AppSettings(
     val storeVideo: Boolean = true,
     val storeAudio: Boolean = true,
     val sizeSplitEnabled: Boolean = false,
+    val notifyMissingPerm: Boolean = true,
 )
 
 class SettingsRepository(private val context: Context) {
@@ -201,6 +203,7 @@ class SettingsRepository(private val context: Context) {
             storeVideo = p[Keys.STORE_VIDEO] ?: true,
             storeAudio = p[Keys.STORE_AUDIO] ?: true,
             sizeSplitEnabled = p[Keys.SIZE_SPLIT_ENABLED] ?: false,
+            notifyMissingPerm = p[Keys.NOTIFY_MISSING_PERM] ?: true,
         )
     }
 
@@ -417,4 +420,5 @@ class SettingsRepository(private val context: Context) {
     suspend fun setStoreVideo(v: Boolean) { context.dataStore.edit { it[Keys.STORE_VIDEO] = v } }
     suspend fun setStoreAudio(v: Boolean) { context.dataStore.edit { it[Keys.STORE_AUDIO] = v } }
     suspend fun setSizeSplitEnabled(v: Boolean) { context.dataStore.edit { it[Keys.SIZE_SPLIT_ENABLED] = v } }
+    suspend fun setNotifyMissingPerm(v: Boolean) { context.dataStore.edit { it[Keys.NOTIFY_MISSING_PERM] = v } }
 }

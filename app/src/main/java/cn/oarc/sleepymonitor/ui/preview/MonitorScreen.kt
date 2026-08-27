@@ -889,6 +889,7 @@ fun MonitorScreen() {
                 missingCount = missingCount,
                 topPadding = 0.dp,
                     disabledHardware = disabledHardware,
+                    notifyMissing = appSettings.notifyMissingPerm,
                 recordState = recordState,
                     onToggleRecord = onToggleRecord,
                     onStartBoth = onStartBoth,
@@ -956,6 +957,7 @@ fun MonitorScreen() {
                     missingCount = missingCount,
                     topPadding = 0.dp,
                     disabledHardware = disabledHardware,
+                    notifyMissing = appSettings.notifyMissingPerm,
                     recordState = recordState,
                     onToggleRecord = onToggleRecord,
                     onStartBoth = onStartBoth,
@@ -1352,6 +1354,7 @@ private fun RightPanel(
     recordSeconds: Long,
     missingCount: Int,
     disabledHardware: String,
+    notifyMissing: Boolean,
     topPadding: Dp,
     recordState: RecordState,
     onRequestLocation: () -> Unit,
@@ -1421,6 +1424,7 @@ private fun RightPanel(
             missingCount = missingCount,
             started = recording || monitoring,
             disabledHardware = disabledHardware,
+            notifyMissing = notifyMissing,
             requestPermissions = onRequestLocation,
         )
     }
@@ -1460,15 +1464,16 @@ private fun BottomStatus(
     missingCount: Int,
     started: Boolean,
     disabledHardware: String,
+    notifyMissing: Boolean,
     requestPermissions: () -> Unit,
 ) {
     Column(horizontalAlignment = Alignment.CenterHorizontally) {
-        if (!started && (missingCount > 0 || disabledHardware.isNotEmpty())) {
+        if (!started && ((notifyMissing && missingCount > 0) || disabledHardware.isNotEmpty())) {
             Row(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(6.dp),
             ) {
-                if (missingCount > 0) {
+                if (notifyMissing && missingCount > 0) {
                     Text(
                         text = "缺少 $missingCount 项权限",
                         color = Color(0xFFFFB74D),
