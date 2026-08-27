@@ -409,12 +409,12 @@ class SettingsRepository(private val context: Context) {
 
     suspend fun setRingSelected(v: String) {
         context.dataStore.edit { prefs -> prefs[Keys.RING_SELECTED] = v }
-   
+    }
 
     suspend fun setLastRoute(v: String) { context.dataStore.edit { it[Keys.LAST_ROUTE] = v } }
     suspend fun setLeaveBehavior(v: String) { context.dataStore.edit { it[Keys.LEAVE_BEHAVIOR] = v } }
     suspend fun setOverlayMode(v: String) { context.dataStore.edit { it[Keys.OVERLAY_MODE] = v } }
     suspend fun setStoreVideo(v: Boolean) { context.dataStore.edit { it[Keys.STORE_VIDEO] = v } }
     suspend fun setStoreAudio(v: Boolean) { context.dataStore.edit { it[Keys.STORE_AUDIO] = v } }
-    suspend fun setSizeSplitEnabled(v: Boolean) { context.dataStore.edit { it[Keys.SIZE_SPLIT_ENABLED] = v } } }
+    suspend fun setSizeSplitEnabled(v: Boolean) { context.dataStore.edit { it[Keys.SIZE_SPLIT_ENABLED] = v } }
 }

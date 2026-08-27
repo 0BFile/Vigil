@@ -312,7 +312,7 @@ fun MonitorScreen() {
                 recordSeconds++
             }
         } else {
-            RecordEventLogger.end(context)
+            RecordEventLogger.end(if (recording) 1 else 0)
             recordSeconds = 0
         }
     }
@@ -345,7 +345,7 @@ fun MonitorScreen() {
 
     fun segmentToAudioFallback(reason: String) {
         if (recorder.state.value is RecordState.Recording) {
-            RecordEventLogger.event(context, "type=sys label=\"切至隐式收音($reason)\"")
+            RecordEventLogger.event("sys", "切至隐式收音($reason)")
             recorder.stop()
         }
         if (!AudioOnlyRecorder.isActive && latestSettings.audioEnabled &&
@@ -353,7 +353,7 @@ fun MonitorScreen() {
         ) {
             if (AudioOnlyRecorder.start(context)) {
                 audioFallback = true
-                RecordEventLogger.event(context, "type=sys label=\"隐式收音开始\"")
+                RecordEventLogger.event("sys", "隐式收音开始")
             }
         }
     }
@@ -361,7 +361,7 @@ fun MonitorScreen() {
     fun endAudioFallbackAndResumeFull() {
         if (AudioOnlyRecorder.isActive) {
             AudioOnlyRecorder.stopAndPublish(context, latestSettings.audioStoragePath)
-            RecordEventLogger.event(context, "type=sys label=\"隐式收音结束\"")
+            RecordEventLogger.event("sys", "隐式收音结束")
         }
         audioFallback = false
         if (latestSettings.cameraEnabled &&
@@ -430,7 +430,7 @@ fun MonitorScreen() {
                         when (s.lockBehavior) {
                             "save_exit" -> {
                                 if (recordingNow) {
-                                    RecordEventLogger.event(context, "type=sys label=\"锁屏保存\"")
+                                    RecordEventLogger.event("sys", "锁屏保存")
                                     recorder.stop()
                                 }
                                 AudioOnlyRecorder.stopAndPublish(context, latestSettings.audioStoragePath)
@@ -441,7 +441,7 @@ fun MonitorScreen() {
                             }
                             "stop_only" -> {
                                 if (recordingNow) {
-                                    RecordEventLogger.event(context, "type=sys label=\"锁屏保存\"")
+                                    RecordEventLogger.event("sys", "锁屏保存")
                                     recorder.stop()
                                 }
                                 AudioOnlyRecorder.stopAndPublish(context, latestSettings.audioStoragePath)
