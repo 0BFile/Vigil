@@ -49,6 +49,23 @@ private object Keys {
     val ALERT_TRIGGERS = stringSetPreferencesKey("alert_triggers")
     val ALERT_ACTIONS = stringSetPreferencesKey("alert_actions")
     val ALARM_MODE = stringPreferencesKey("alarm_mode")
+    val LEGACY_EVENT_COMPAT = booleanPreferencesKey("legacy_event_compat")
+    val RECORD_MODE = stringPreferencesKey("record_mode")
+    val EVENT_ONLY_LOG = booleanPreferencesKey("event_only_log")
+    val MOTION_SENS = intPreferencesKey("motion_sens")
+    val MOTION_DUR = intPreferencesKey("motion_dur_ms")
+    val HUMAN_SENS = intPreferencesKey("human_sens")
+    val HUMAN_DUR = intPreferencesKey("human_dur_ms")
+    val AUDIO_SENS = intPreferencesKey("audio_sens_db")
+    val AUDIO_DUR = intPreferencesKey("audio_dur_ms")
+    val ACCEL_SENS = intPreferencesKey("accel_sens")
+    val ACCEL_DUR = intPreferencesKey("accel_dur_ms")
+    val FLASH_TIMES = intPreferencesKey("flash_times")
+    val DIAG_LOG_ENABLED = booleanPreferencesKey("diag_log_enabled")
+    val NOTIFICATION_CONTENT = stringPreferencesKey("notification_content")
+    val SOUND_FILES = stringSetPreferencesKey("sound_files")
+    val SOUND_SELECTED = stringPreferencesKey("sound_selected")
+    val RING_SELECTED = stringPreferencesKey("ring_selected")
     val LAST_ROUTE = stringPreferencesKey("last_route")
     val LEAVE_BEHAVIOR = stringPreferencesKey("leave_behavior")
     val OVERLAY_MODE = stringPreferencesKey("overlay_mode")
@@ -80,7 +97,7 @@ data class AppSettings(
     val segmentMinutes: Int = 0,
     val maxRecordMinutes: Int = 0,
     val watermark: String = "none",
-    val eventLogEnabled: Boolean = false,
+    val eventLogEnabled: Boolean = true,
     val frameSkipNormal: Int = 6,
     val frameSkipTrigger: Int = 1,
     val rtmpEnabled: Boolean = false,
@@ -91,9 +108,26 @@ data class AppSettings(
     val separateAV: Boolean = false,
     val audioStoragePath: String = "",
     val onboardingDone: Boolean = false,
-    val alertTriggers: Set<String> = setOf("motion", "human"),
+    val alertTriggers: Set<String> = setOf("motion", "human", "audio"),
     val alertActions: Set<String> = setOf("notification", "flashlight"),
     val alarmMode: String = "global",
+    val legacyEventCompat: Boolean = false,
+    val recordMode: String = "all",
+    val eventOnlyLog: Boolean = false,
+    val motionSens: Int = 15,
+    val motionDurMs: Int = 800,
+    val humanSens: Int = 4,
+    val humanDurMs: Int = 0,
+    val audioSens: Int = 75,
+    val audioDurMs: Int = 1000,
+    val accelSens: Int = 3,
+    val accelDurMs: Int = 1000,
+    val flashTimes: Int = 3,
+    val diagLogEnabled: Boolean = true,
+    val notificationContent: String = "",
+    val soundFiles: Set<String> = emptySet(),
+    val soundSelected: String = "",
+    val ringSelected: String = "",
     val lastRoute: String = "p",
     val leaveBehavior: String = "overlay",
     val overlayMode: String = "off",
@@ -128,7 +162,7 @@ class SettingsRepository(private val context: Context) {
             segmentMinutes = p[Keys.SEGMENT_MINUTES] ?: 0,
             maxRecordMinutes = p[Keys.MAX_RECORD_MINUTES] ?: 0,
             watermark = p[Keys.WATERMARK] ?: "none",
-            eventLogEnabled = p[Keys.EVENT_LOG_ENABLED] ?: false,
+            eventLogEnabled = p[Keys.EVENT_LOG_ENABLED] ?: true,
             frameSkipNormal = p[Keys.FRAME_SKIP_NORMAL] ?: 6,
             frameSkipTrigger = p[Keys.FRAME_SKIP_TRIGGER] ?: 1,
             rtmpEnabled = p[Keys.RTMP_ENABLED] ?: false,
@@ -139,9 +173,28 @@ class SettingsRepository(private val context: Context) {
             separateAV = p[Keys.SEPARATE_AV] ?: false,
             audioStoragePath = p[Keys.AUDIO_STORAGE_PATH] ?: "",
             onboardingDone = p[Keys.ONBOARDING_DONE] ?: false,
-            alertTriggers = p[Keys.ALERT_TRIGGERS] ?: setOf("motion", "human"),
-            alertActions = p[Keys.ALERT_ACTIONS] ?: setOf("notification", "flashlight"),
+            alertTriggers = p[Keys.ALERT_TRIGGERS] ?: setOf("motion", "human", "audio"),
+            alertActions = (p[Keys.ALERT_ACTIONS] ?: setOf("notification", "flashlight"))
+                .map { if (it == "sound") "sound_record" else it }
+                .toSet(),
             alarmMode = p[Keys.ALARM_MODE] ?: "global",
+            legacyEventCompat = p[Keys.LEGACY_EVENT_COMPAT] ?: false,
+            recordMode = p[Keys.RECORD_MODE] ?: "all",
+            eventOnlyLog = p[Keys.EVENT_ONLY_LOG] ?: false,
+            motionSens = p[Keys.MOTION_SENS] ?: 15,
+            motionDurMs = p[Keys.MOTION_DUR] ?: 800,
+            humanSens = p[Keys.HUMAN_SENS] ?: 4,
+            humanDurMs = p[Keys.HUMAN_DUR] ?: 0,
+            audioSens = p[Keys.AUDIO_SENS] ?: 75,
+            audioDurMs = p[Keys.AUDIO_DUR] ?: 1000,
+            accelSens = p[Keys.ACCEL_SENS] ?: 3,
+            accelDurMs = p[Keys.ACCEL_DUR] ?: 1000,
+            flashTimes = p[Keys.FLASH_TIMES] ?: 3,
+            diagLogEnabled = p[Keys.DIAG_LOG_ENABLED] ?: true,
+            notificationContent = p[Keys.NOTIFICATION_CONTENT] ?: "",
+            soundFiles = p[Keys.SOUND_FILES] ?: emptySet(),
+            soundSelected = p[Keys.SOUND_SELECTED] ?: "",
+            ringSelected = p[Keys.RING_SELECTED] ?: "",
             lastRoute = p[Keys.LAST_ROUTE] ?: "p",
             leaveBehavior = p[Keys.LEAVE_BEHAVIOR] ?: "overlay",
             overlayMode = p[Keys.OVERLAY_MODE] ?: "off",
@@ -294,27 +347,74 @@ class SettingsRepository(private val context: Context) {
         context.dataStore.edit { prefs -> prefs[Keys.ALARM_MODE] = v }
     }
 
-    suspend fun setLastRoute(v: String) {
-        context.dataStore.edit { prefs -> prefs[Keys.LAST_ROUTE] = v }
+    suspend fun setLegacyEventCompat(v: Boolean) {
+        context.dataStore.edit { prefs -> prefs[Keys.LEGACY_EVENT_COMPAT] = v }
     }
 
-    suspend fun setLeaveBehavior(v: String) {
-        context.dataStore.edit { prefs -> prefs[Keys.LEAVE_BEHAVIOR] = v }
+    suspend fun setRecordMode(v: String) {
+        context.dataStore.edit { prefs -> prefs[Keys.RECORD_MODE] = v }
     }
 
-    suspend fun setOverlayMode(v: String) {
-        context.dataStore.edit { prefs -> prefs[Keys.OVERLAY_MODE] = v }
+    suspend fun setEventOnlyLog(v: Boolean) {
+        context.dataStore.edit { prefs -> prefs[Keys.EVENT_ONLY_LOG] = v }
     }
 
-    suspend fun setStoreVideo(v: Boolean) {
-        context.dataStore.edit { prefs -> prefs[Keys.STORE_VIDEO] = v }
+    suspend fun setMotionThreshold(sens: Int, durMs: Int) {
+        context.dataStore.edit { prefs ->
+            prefs[Keys.MOTION_SENS] = sens
+            prefs[Keys.MOTION_DUR] = durMs
+        }
     }
 
-    suspend fun setStoreAudio(v: Boolean) {
-        context.dataStore.edit { prefs -> prefs[Keys.STORE_AUDIO] = v }
+    suspend fun setHumanThreshold(sens: Int, durMs: Int) {
+        context.dataStore.edit { prefs ->
+            prefs[Keys.HUMAN_SENS] = sens
+            prefs[Keys.HUMAN_DUR] = durMs
+        }
     }
 
-    suspend fun setSizeSplitEnabled(v: Boolean) {
-        context.dataStore.edit { prefs -> prefs[Keys.SIZE_SPLIT_ENABLED] = v }
+    suspend fun setAudioThreshold(sens: Int, durMs: Int) {
+        context.dataStore.edit { prefs ->
+            prefs[Keys.AUDIO_SENS] = sens
+            prefs[Keys.AUDIO_DUR] = durMs
+        }
     }
+
+    suspend fun setAccelThreshold(sens: Int, durMs: Int) {
+        context.dataStore.edit { prefs ->
+            prefs[Keys.ACCEL_SENS] = sens
+            prefs[Keys.ACCEL_DUR] = durMs
+        }
+    }
+
+    suspend fun setFlashTimes(v: Int) {
+        context.dataStore.edit { prefs -> prefs[Keys.FLASH_TIMES] = v }
+    }
+
+    suspend fun setDiagLogEnabled(v: Boolean) {
+        context.dataStore.edit { prefs -> prefs[Keys.DIAG_LOG_ENABLED] = v }
+    }
+
+    suspend fun setNotificationContent(v: String) {
+        context.dataStore.edit { prefs -> prefs[Keys.NOTIFICATION_CONTENT] = v }
+    }
+
+    suspend fun setSoundFiles(v: Set<String>) {
+        context.dataStore.edit { prefs -> prefs[Keys.SOUND_FILES] = v }
+    }
+
+    suspend fun setSoundSelected(v: String) {
+        context.dataStore.edit { prefs -> prefs[Keys.SOUND_SELECTED] = v }
+    }
+
+    suspend fun setRingSelected(v: String) {
+        context.dataStore.edit { prefs -> prefs[Keys.RING_SELECTED] = v }
+   
+
+    suspend fun setLastRoute(v: String) { context.dataStore.edit { it[Keys.LAST_ROUTE] = v } }
+    suspend fun setLeaveBehavior(v: String) { context.dataStore.edit { it[Keys.LEAVE_BEHAVIOR] = v } }
+    suspend fun setOverlayMode(v: String) { context.dataStore.edit { it[Keys.OVERLAY_MODE] = v } }
+    suspend fun setStoreVideo(v: Boolean) { context.dataStore.edit { it[Keys.STORE_VIDEO] = v } }
+    suspend fun setStoreAudio(v: Boolean) { context.dataStore.edit { it[Keys.STORE_AUDIO] = v } }
+    suspend fun setSizeSplitEnabled(v: Boolean) { context.dataStore.edit { it[Keys.SIZE_SPLIT_ENABLED] = v } } }
 }

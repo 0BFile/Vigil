@@ -14,6 +14,8 @@ object FileHelper {
     const val APP_INTERNAL_VIDEO = "app://record/video"
     const val APP_INTERNAL_AUDIO = "app://record/audio"
     const val PRESET_NAMING_PATTERN = "YYYY/MM/DD_HH:mm-HH:mm.type"
+
+    private const val IMPORT_AUDIO_SUBDIR = "import/audio"
     private const val FALLBACK_PATTERN = "yyyyMMdd_HHmmss"
 
     data class RecordingTarget(
@@ -33,6 +35,12 @@ object FileHelper {
             relativeDir = if (setting.isBlank() || setting.startsWith("content:")) DEFAULT_VIDEO_DIR else setting,
         )
     }
+
+    fun importAudioDir(context: Context): File =
+        File(context.filesDir, IMPORT_AUDIO_SUBDIR).apply { mkdirs() }
+
+    fun importAudioFile(context: Context, name: String): File =
+        File(importAudioDir(context), name)
 
     fun audioRelativeDir(setting: String): String =
         if (setting.isBlank() || setting.startsWith("content:") || setting == APP_INTERNAL_AUDIO) {
