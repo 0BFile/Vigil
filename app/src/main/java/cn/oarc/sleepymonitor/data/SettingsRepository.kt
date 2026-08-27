@@ -71,8 +71,9 @@ private object Keys {
     val OVERLAY_MODE = stringPreferencesKey("overlay_mode")
     val STORE_VIDEO = booleanPreferencesKey("store_video")
     val STORE_AUDIO = booleanPreferencesKey("store_audio")
-    val SIZE_SPLIT_ENABLED = booleanPreferencesKey("size_split_enabled")
-    val NOTIFY_MISSING_PERM = booleanPreferencesKey("notify_missing_perm")
+val SIZE_SPLIT_ENABLED = booleanPreferencesKey("size_split_enabled")
+val NOTIFY_MISSING_PERM = booleanPreferencesKey("notify_missing_perm")
+val SPLIT_SIZE_MB = intPreferencesKey("split_size_mb")
 }
 
 data class AppSettings(
@@ -135,6 +136,7 @@ data class AppSettings(
     val storeVideo: Boolean = true,
     val storeAudio: Boolean = true,
     val sizeSplitEnabled: Boolean = false,
+    val splitSizeMb: Int = 2048,
     val notifyMissingPerm: Boolean = true,
 )
 
@@ -203,6 +205,7 @@ class SettingsRepository(private val context: Context) {
             storeVideo = p[Keys.STORE_VIDEO] ?: true,
             storeAudio = p[Keys.STORE_AUDIO] ?: true,
             sizeSplitEnabled = p[Keys.SIZE_SPLIT_ENABLED] ?: false,
+            splitSizeMb = p[Keys.SPLIT_SIZE_MB] ?: 2048,
             notifyMissingPerm = p[Keys.NOTIFY_MISSING_PERM] ?: true,
         )
     }
@@ -421,4 +424,5 @@ class SettingsRepository(private val context: Context) {
     suspend fun setStoreAudio(v: Boolean) { context.dataStore.edit { it[Keys.STORE_AUDIO] = v } }
     suspend fun setSizeSplitEnabled(v: Boolean) { context.dataStore.edit { it[Keys.SIZE_SPLIT_ENABLED] = v } }
     suspend fun setNotifyMissingPerm(v: Boolean) { context.dataStore.edit { it[Keys.NOTIFY_MISSING_PERM] = v } }
+    suspend fun setSplitSizeMb(v: Int) { context.dataStore.edit { it[Keys.SPLIT_SIZE_MB] = v } }
 }

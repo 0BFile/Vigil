@@ -82,6 +82,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -753,6 +754,7 @@ private fun RecordGroupPage(
     var segmentMinutes by remember { mutableIntStateOf(settings.segmentMinutes) }
     var maxMinutes by remember { mutableIntStateOf(settings.maxRecordMinutes) }
     var loopGb by remember { mutableStateOf("") }
+    var splitSizeMb by remember { mutableIntStateOf(settings.splitSizeMb) }
     var saveResolution by remember { mutableStateOf("640*480") }
 
     val cameraOff = !settings.cameraEnabled
@@ -899,31 +901,47 @@ private fun RecordGroupPage(
         }
         Spacer(Modifier.height(12.dp))
         GroupSection(header = "分片") {
-            InputRow(
+            LabeledInputRow(
                 title = "单片最大时长(分钟)",
+                desc = "0 表示不分片",
                 value = "$segmentMinutes",
                 onValueChange = { v ->
-                    segmentMinutes = v.toIntOrNull() ?: 0
+                    val n = v.toIntOrNull() ?: 0
+                    segmentMinutes = n.coerceIn(0, 9999)
                     scope.launch { repo.setSegmentMinutes(segmentMinutes) }
                 },
-                placeholder = "0表示不分片",
                 numericOnly = true,
             )
-            SwitchSubRow(
-                title = "达到指定大小立即分片",
-                checked = settings.sizeSplitEnabled,
-            ) { v ->
-                scope.launch { repo.setSizeSplitEnabled(v) }
-            }
-            InputRow("循环录制覆盖设置(GB)", loopGb, { loopGb = it }, "按占用空间大小", numericOnly = true)
-            InputRow(
+            LabeledInputRow(
+                title = "达到指定大小立即分片(MB)",
+                desc = "介于 50–3800，默认 2048",
+                value = "$splitSizeMb",
+                onValueChange = { v ->
+                    val n = v.toIntOrNull() ?: 2048
+                    splitSizeMb = n.coerceIn(50, 3800)
+                    scope.launch { repo.setSplitSizeMb(splitSizeMb) }
+                },
+                numericOnly = true,
+            )
+            LabeledInputRow(
+                title = "循环录制覆盖设置(GB)",
+                desc = "0 表示不分片",
+                value = loopGb,
+                onValueChange = { v ->
+                    val n = v.toIntOrNull() ?: 0
+                    loopGb = n.coerceIn(0, 9999).toString()
+                },
+                numericOnly = true,
+            )
+            LabeledInputRow(
                 title = "最长录制时间(分钟)",
+                desc = "0 表示不停止",
                 value = "$maxMinutes",
                 onValueChange = { v ->
-                    maxMinutes = v.toIntOrNull() ?: 0
+                    val n = v.toIntOrNull() ?: 0
+                    maxMinutes = n.coerceIn(0, 9999)
                     scope.launch { repo.setMaxRecordMinutes(maxMinutes) }
                 },
-                placeholder = "整数，单位分钟",
                 numericOnly = true,
             )
         }
@@ -1107,6 +1125,12 @@ private fun AlertsGroupPage(
     var flashEditing by remember { mutableStateOf(false) }
     var recOpen by remember { mutableStateOf(false) }
     var ringOpen by remember { mutableStateOf(false) }
+    LaunchedEffect(Unit) {
+        android.util.Log.d(
+            "SM-ALERT",
+            "AlertsGroupPage render mode=${settings.alarmMode} triggers=${settings.alertTriggers} actions=${settings.alertActions}",
+        )
+    }
 
     val sysPresets = remember(context) {
         runCatching {
