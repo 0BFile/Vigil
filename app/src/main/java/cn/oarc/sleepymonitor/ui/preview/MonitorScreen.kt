@@ -110,6 +110,11 @@ import cn.oarc.sleepymonitor.camera.ManagerRecorder
 import cn.oarc.sleepymonitor.camera.RecordRequest
 import cn.oarc.sleepymonitor.camera.RecordState
 import cn.oarc.sleepymonitor.service.MonitorStateBus
+import cn.oarc.sleepymonitor.camera.FrameAnalyzer
+import cn.oarc.sleepymonitor.rule.AlertEngine
+import cn.oarc.sleepymonitor.sensor.AudioMonitor
+import cn.oarc.sleepymonitor.sensor.AccelMonitor
+import cn.oarc.sleepymonitor.utils.EventSink
 import cn.oarc.sleepymonitor.utils.FileHelper
 import cn.oarc.sleepymonitor.utils.RecordEventLogger
 import cn.oarc.sleepymonitor.utils.AudioOnlyRecorder
@@ -537,6 +542,64 @@ fun MonitorScreen() {
     LaunchedEffect(monitoring) {
         if (!monitoring) {
             overlayOn = false
+        }
+    }
+
+    val audioMonitor = remember { AudioMonitor() }
+    val accelMonitor = remember { AccelMonitor() }
+    val latestDetection by androidx.compose.runtime.rememberUpdatedState(appSettings)
+    var audioMonitorRef by remember { mutableStateOf<AudioMonitor?>(null) }
+    var accelMonitorRef by remember { mutableStateOf<AccelMonitor?>(null) }
+    LaunchedEffect(monitoring) {
+        val s = latestDetection
+        val engine = AlertEngine(
+            context,
+            enabledTriggers = s.alertTriggers,
+            enabledActions = s.alertActions,
+            notificationContent = s.notificationContent,
+            recordSoundToken = s.soundSelected,
+            ringSoundToken = s.ringSelected,
+            flashTimes = s.flashTimes,
+            cameraManager = cameraManager,
+        )
+        fun fire(type: String, label: String, durMs: Long, extras: Map<String, Any?> = emptyMap()) {
+            if (type !in s.alertTriggers) return
+            val fired = engine.onTrigger(type, label)
+            if (fired) EventSink.report(type, label, durMs, extras)
+        }
+        if (monitoring) {
+            if (s.cameraEnabled && hasPermission(context, Manifest.permission.CAMERA)) {
+                cameraManager.setFrameListener(
+                    FrameAnalyzer(
+                        motionThresholdPct = s.motionSens.toFloat(),
+                        humanMinPoints = s.humanSens.coerceAtLeast(1),
+                        onMotion = { diff ->
+                            if (!recording) fire("motion", "画面变化", 0, mapOf("diff" to diff))
+                        },
+                        onHuman = {
+                            if (!recording) fire("human", "人形检测", 0)
+                        },
+                    ),
+                )
+            }
+            if (s.audioEnabled && hasPermission(context, Manifest.permission.RECORD_AUDIO)) {
+                audioMonitorRef = AudioMonitor(
+                    thresholdDb = s.audioSens.toDouble(),
+                    cooldownMs = s.audioDurMs.coerceAtLeast(1).toLong(),
+                    onExceed = { level -> fire("audio", "音量超阈", s.audioDurMs.toLong(), mapOf("peak" to level)) },
+                ).also { it.start(context) }
+            }
+            accelMonitorRef = AccelMonitor(
+                threshold = s.accelSens.toFloat(),
+                cooldownMs = s.accelDurMs.coerceAtLeast(1).toLong(),
+                onExceed = { level -> fire("accel", "设备移动", s.accelDurMs.toLong(), mapOf("level" to level)) },
+            ).also { it.start(context) }
+        } else {
+            cameraManager.setFrameListener(null)
+            audioMonitorRef?.stop()
+            accelMonitorRef?.stop()
+            audioMonitorRef = null
+            accelMonitorRef = null
         }
     }
 

@@ -17,6 +17,7 @@ import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
 import cn.oarc.sleepymonitor.data.AppSettings
 import cn.oarc.sleepymonitor.data.SettingsRepository
+import cn.oarc.sleepymonitor.utils.EventSink
 import cn.oarc.sleepymonitor.ui.biometric.AppLockOverlay
 import cn.oarc.sleepymonitor.ui.biometric.awaitBiometric
 import cn.oarc.sleepymonitor.ui.biometric.canUseBiometric
@@ -29,6 +30,7 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
+        EventSink.init(applicationContext)
         WindowCompat.setDecorFitsSystemWindows(window, false)
         val controller = WindowInsetsControllerCompat(window, window.decorView)
         controller.hide(WindowInsetsCompat.Type.statusBars())

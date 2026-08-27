@@ -121,13 +121,13 @@ private val VIDEO_STORAGE_OPTIONS = listOf(
     "Movies/SleepyMonitor（默认）" to "Movies/SleepyMonitor",
     "DCIM/SleepyMonitor" to "DCIM/SleepyMonitor",
     "Pictures/SleepyMonitor" to "Pictures/SleepyMonitor",
-    "App内部（files/record/video）" to FileHelper.APP_INTERNAL_VIDEO,
+    "App内部" to FileHelper.APP_INTERNAL_VIDEO,
 )
 
 private val AUDIO_STORAGE_OPTIONS = listOf(
     "Recordings/SleepyMonitor（默认）" to "Recordings/SleepyMonitor",
     "Music/SleepyMonitor" to "Music/SleepyMonitor",
-    "App内部（files/record/audio）" to FileHelper.APP_INTERNAL_AUDIO,
+    "App内部" to FileHelper.APP_INTERNAL_AUDIO,
 )
 
 @Composable
@@ -358,7 +358,7 @@ private fun SettingsDetailPage(
                     "采样设置" -> SamplingGroupPage(repo, scope, settings)
                     "监测设置" -> MonitorGroupPage(repo, scope, settings)
                     "录制设置" -> RecordGroupPage(repo, scope, settings, onOpenStorage = { openSub = "storage" })
-                    "告警与触发设置" -> AlertsGroupPage(repo, scope, settings, pluginsVisible = false, onOpenPlugins = {})
+                    "告警与触发设置" -> AlertsGroupPage(repo, scope, settings, pluginsVisible = true, onOpenPlugins = {})
                     "系统权限设置" -> PermissionsGroupPage()
                     "关于" -> AboutGroupPage()
                     "实验性设置" -> ExperimentalGroupPage(repo, scope, settings, onEnterDebug)
@@ -1052,6 +1052,12 @@ private fun AlertsGroupPage(
     var flashEditing by remember { mutableStateOf(false) }
     var recOpen by remember { mutableStateOf(false) }
     var ringOpen by remember { mutableStateOf(false) }
+    var showPlugins by remember { mutableStateOf(false) }
+
+    if (showPlugins) {
+        PluginManagerPage(repo, settings) { showPlugins = false }
+        return
+    }
 
     val sysPresets = remember(context) {
         runCatching {
@@ -1110,7 +1116,7 @@ private fun AlertsGroupPage(
     ) {
         if (pluginsVisible) {
             GroupSection(header = null) {
-                SubRow(title = "插件管理", summary = "检测组件与扩展", onClick = onOpenPlugins)
+                SubRow(title = "APKS按需下载模块管理", summary = "检测组件与扩展的按需安装", onClick = { showPlugins = true })
             }
             Spacer(Modifier.height(12.dp))
         }
@@ -1251,38 +1257,37 @@ private fun AlertsGroupPage(
                         },
                         onEdit = { recOpen = true },
                     )
-                    RowActionPopup(recOpen, { recOpen = false }) {
-                        MenuItemRow(
-                            selected = settings.soundSelected.isBlank(),
-                            title = "内置闹铃（默认）",
-                            onClick = {
-                                scope.launch { repo.setSoundSelected("") }
+                    if (recOpen) {
+                        SelectPopupDialog(
+                            title = "播放录音 · 选择音频",
+                            items = buildList {
+                                add(UpdatableItem("", "内置闹铃（默认）"))
+                                settings.soundFiles.sorted().forEach { name ->
+                                    add(
+                                        UpdatableItem(
+                                            token = name,
+                                            title = name,
+                                            onDelete = {
+                                                scope.launch {
+                                                    kotlin.runCatching {
+                                                        cn.oarc.sleepymonitor.utils.FileHelper.importAudioFile(context, name).delete()
+                                                    }
+                                                    repo.setSoundFiles(settings.soundFiles - name)
+                                                    if (settings.soundSelected == name) repo.setSoundSelected("")
+                                                }
+                                                recOpen = false
+                                            },
+                                        ),
+                                    )
+                                }
+                            },
+                            selectedToken = settings.soundSelected,
+                            onConfirm = { sel ->
+                                scope.launch { repo.setSoundSelected(sel) }
                                 recOpen = false
                             },
-                        )
-                        for (name in settings.soundFiles.sorted()) {
-                            MenuItemRow(
-                                selected = settings.soundSelected == name,
-                                title = name,
-                                onDelete = {
-                                    scope.launch {
-                                        kotlin.runCatching {
-                                            cn.oarc.sleepymonitor.utils.FileHelper.importAudioFile(context, name).delete()
-                                        }
-                                        repo.setSoundFiles(settings.soundFiles - name)
-                                        if (settings.soundSelected == name) repo.setSoundSelected("")
-                                    }
-                                },
-                                onClick = {
-                                    scope.launch { repo.setSoundSelected(name) }
-                                    recOpen = false
-                                },
-                            )
-                        }
-                        MenuItemRow(
-                            selected = false,
-                            title = "导入音频文件…",
-                            onClick = {
+                            onDismiss = { recOpen = false },
+                            onImport = {
                                 recOpen = false
                                 pickSound.launch(arrayOf("audio/*"))
                             },
@@ -1304,25 +1309,22 @@ private fun AlertsGroupPage(
                         },
                         onEdit = { ringOpen = true },
                     )
-                    RowActionPopup(ringOpen, { ringOpen = false }) {
-                        MenuItemRow(
-                            selected = settings.ringSelected.isBlank(),
-                            title = "默认闹铃（系统）",
-                            onClick = {
-                                scope.launch { repo.setRingSelected("") }
+                    if (ringOpen) {
+                        SelectPopupDialog(
+                            title = "播放铃声 · 选择铃声",
+                            items = buildList {
+                                add(UpdatableItem("", "默认闹铃（系统）"))
+                                sysPresets.forEach { (title, token) ->
+                                    add(UpdatableItem(token, title))
+                                }
+                            },
+                            selectedToken = settings.ringSelected,
+                            onConfirm = { sel ->
+                                scope.launch { repo.setRingSelected(sel) }
                                 ringOpen = false
                             },
+                            onDismiss = { ringOpen = false },
                         )
-                        sysPresets.forEach { (title, token) ->
-                            MenuItemRow(
-                                selected = settings.ringSelected == token,
-                                title = title,
-                                onClick = {
-                                    scope.launch { repo.setRingSelected(token) }
-                                    ringOpen = false
-                                },
-                            )
-                        }
                     }
                 }
             }
@@ -1432,9 +1434,21 @@ private fun AlertsGroupPage(
                         "accel" -> "m/s² 变化幅度"
                         else -> "% 画面变化像素占比"
                     }
-                    InputRow("灵敏度", sensText, { sensText = it.filter(Char::isDigit) }, sensDesc, numericOnly = true)
+                    LabeledInputRow(
+                        title = "灵敏度",
+                        desc = sensDesc,
+                        value = sensText,
+                        onValueChange = { sensText = it.filter(Char::isDigit) },
+                        numericOnly = true,
+                    )
                     Spacer(Modifier.height(14.dp))
-                    InputRow("持续时间", durText, { durText = it.filter(Char::isDigit) }, "毫秒；0=瞬时事件", numericOnly = true)
+                    LabeledInputRow(
+                        title = "持续时间",
+                        desc = "毫秒；0 = 瞬时事件",
+                        value = durText,
+                        onValueChange = { durText = it.filter(Char::isDigit) },
+                        numericOnly = true,
+                    )
                 }
             },
             confirmButton = {
@@ -1494,8 +1508,7 @@ private fun AlertCheckRow(
     }
 }
 @Composable
-private fun ColumnBlockHeader(text: String) {
-    Text(
+private fun ColumnBlockHeader(text: String) {    Text(
         text = text,
         color = MaterialTheme.colorScheme.onSurface,
         fontSize = 26.sp,
@@ -1517,6 +1530,123 @@ private fun AlertBlock(content: @Composable () -> Unit) {
         content()
     }
 }
+
+@Composable
+private fun LabeledInputRow(
+    title: String,
+    desc: String,
+    value: String,
+    onValueChange: (String) -> Unit,
+    numericOnly: Boolean = false,
+) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(vertical = 6.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Column(modifier = Modifier.weight(1f)) {
+            Text(title, color = MaterialTheme.colorScheme.onSurface, fontSize = 15.sp)
+            Text(
+                desc,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                fontSize = 12.sp,
+                lineHeight = 15.sp,
+            )
+        }
+        Spacer(Modifier.width(12.dp))
+        Box(
+            modifier = Modifier
+                .widthIn(min = 56.dp, max = 110.dp)
+                .clip(RoundedCornerShape(8.dp))
+                .background(MaterialTheme.colorScheme.surfaceContainerHigh)
+                .padding(horizontal = 10.dp, vertical = 7.dp),
+            contentAlignment = Alignment.CenterEnd,
+        ) {
+            androidx.compose.foundation.text.BasicTextField(
+                value = value,
+                onValueChange = { v ->
+                    onValueChange(if (numericOnly) v.filter(Char::isDigit) else v)
+                },
+                singleLine = true,
+                textStyle = LocalTextStyle.current.copy(
+                    color = MaterialTheme.colorScheme.onSurface,
+                    fontSize = 16.sp,
+                    textAlign = TextAlign.End,
+                ),
+                cursorBrush = androidx.compose.ui.graphics.SolidColor(MaterialTheme.colorScheme.primary),
+                modifier = Modifier.fillMaxWidth(),
+            )
+        }
+    }
+}
+
+@Composable
+private fun SelectPopupDialog(
+    title: String,
+    items: List<UpdatableItem>,
+    selectedToken: String,
+    onConfirm: (String) -> Unit,
+    onDismiss: () -> Unit,
+    onImport: (() -> Unit)? = null,
+) {
+    var pending by remember { mutableStateOf(selectedToken) }
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(title, fontWeight = FontWeight.Bold) },
+        text = {
+            Column {
+                LazyColumn(
+                    modifier = Modifier
+                        .heightIn(max = 320.dp)
+                        .fillMaxWidth(),
+                ) {
+                    items(items) { it ->
+                        val isSel = it.token == pending
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clickable { pending = it.token }
+                                .padding(vertical = 10.dp, horizontal = 4.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Text(
+                                if (isSel) "●" else "○",
+                                color = if (isSel) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+                                fontSize = 12.sp,
+                            )
+                            Spacer(Modifier.width(8.dp))
+                            Text(it.title, color = MaterialTheme.colorScheme.onSurface, fontSize = 15.sp, modifier = Modifier.weight(1f))
+                            if (it.onDelete != null) {
+                                IconButton(onClick = it.onDelete, modifier = Modifier.size(28.dp)) {
+                                    Icon(Icons.Filled.Delete, contentDescription = "删除", tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(16.dp))
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        confirmButton = {
+            TextButton(onClick = { onConfirm(pending) }) { Text("确定") }
+        },
+        dismissButton = {
+            Row {
+                if (onImport != null) {
+                    TextButton(onClick = onImport) { Text("+ 导入", color = MaterialTheme.colorScheme.primary) }
+                }
+                Spacer(Modifier.width(8.dp))
+                TextButton(onClick = onDismiss) { Text("取消") }
+            }
+        },
+    )
+}
+
+private data class UpdatableItem(
+    val token: String,
+    val title: String,
+    val onDelete: (() -> Unit)? = null,
+)
 
 @Composable
 private fun RowActionPopup(
