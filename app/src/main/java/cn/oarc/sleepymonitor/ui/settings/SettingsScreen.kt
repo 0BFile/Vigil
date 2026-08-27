@@ -14,6 +14,7 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.material3.LocalTextStyle
 import androidx.compose.material.icons.filled.MoreHoriz
 import androidx.compose.material.icons.filled.Delete
+import androidx.compose.material.icons.filled.FileUpload
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -25,6 +26,7 @@ import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -77,6 +79,7 @@ import androidx.compose.material3.RangeSlider
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -97,6 +100,8 @@ import androidx.core.content.ContextCompat
 import cn.oarc.sleepymonitor.data.AppSettings
 import cn.oarc.sleepymonitor.data.SettingsRepository
 import cn.oarc.sleepymonitor.ui.overlay.OverlayLauncher
+import cn.oarc.sleepymonitor.sensor.AudioMonitor
+import cn.oarc.sleepymonitor.sensor.AccelMonitor
 import cn.oarc.sleepymonitor.utils.FileHelper
 import kotlin.math.roundToInt
 import kotlinx.coroutines.launch
@@ -358,14 +363,36 @@ private fun SettingsDetailPage(
                     "采样设置" -> SamplingGroupPage(repo, scope, settings)
                     "监测设置" -> MonitorGroupPage(repo, scope, settings)
                     "录制设置" -> RecordGroupPage(repo, scope, settings, onOpenStorage = { openSub = "storage" })
-                    "告警与触发设置" -> AlertsGroupPage(repo, scope, settings, pluginsVisible = true, onOpenPlugins = {})
+                    "触发与告警设置" -> AlertsGroupPage(repo, scope, settings, pluginsVisible = true, onOpenPlugins = { openSub = "plugins" })
                     "系统权限设置" -> PermissionsGroupPage()
                     "关于" -> AboutGroupPage()
                     "实验性设置" -> ExperimentalGroupPage(repo, scope, settings, onEnterDebug)
                 }
             }
         } else {
-            StorageLocationPage(repo, settings) { openSub = null }
+            val subTitle = if (sub == "plugins") "APKS按需下载模块管理" else "文件存储位置"
+            Column(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .background(MaterialTheme.colorScheme.background),
+            ) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(52.dp)
+                        .padding(horizontal = 4.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    IconButton(onClick = { openSub = null }) {
+                        Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = null, tint = MaterialTheme.colorScheme.onSurface)
+                    }
+                    Text(subTitle, color = MaterialTheme.colorScheme.onSurface, fontSize = 20.sp, modifier = Modifier.weight(1f))
+                }
+                when (sub) {
+                    "plugins" -> PluginManagerPage(repo, settings) { openSub = null }
+                    else -> StorageLocationPage(repo, settings) { openSub = null }
+                }
+            }
         }
     }
 }
@@ -638,6 +665,7 @@ private fun MonitorGroupPage(
 ) {
     var curl by remember { mutableStateOf("") }
     val context = LocalContext.current
+    var testDialog by remember { mutableStateOf<String?>(null) }
     val cameraOff = !settings.cameraEnabled
     val audioOff = !settings.audioEnabled
     Column(
@@ -663,17 +691,15 @@ private fun MonitorGroupPage(
                     enabled = settings.cameraEnabled,
                 )
             }
-            SubRow(
-                title = "识别触发测试",
-                summary = "模拟触发：拉起浮窗弹卡",
-                showChevron = false,
-                onClick = { OverlayLauncher.launch(context) },
-            )
         }
         Spacer(Modifier.height(12.dp))
         GroupSection(header = "音频监测设置", enabled = settings.audioEnabled) {
-            SubRow("分贝触发测试", enabled = settings.audioEnabled)
-            SubRow("识别触发测试", enabled = settings.audioEnabled)
+            SubRow(
+                title = "分贝实时监测",
+                summary = "点击查看当前分贝值",
+                enabled = settings.audioEnabled,
+                onClick = { testDialog = "audio" },
+            )
         }
         Spacer(Modifier.height(12.dp))
         GroupSection(header = "其他监测设置") {
@@ -681,9 +707,20 @@ private fun MonitorGroupPage(
                 InputRow("curl保活间隔(s)", curl, { curl = it }, "允许1位小数")
                 SubRow("ping测试")
             }
-            SubRow("陀螺仪与加速度计测试")
+            SubRow(
+                title = "陀螺仪与加速度计实时监测",
+                summary = "点击查看当前加速度值",
+                onClick = { testDialog = "accel" },
+            )
         }
         Spacer(Modifier.height(24.dp))
+    }
+
+    if (testDialog != null) {
+        RealTimeTestDialog(
+            type = testDialog!!,
+            onClose = { testDialog = null },
+        )
     }
 }
 
@@ -1052,12 +1089,6 @@ private fun AlertsGroupPage(
     var flashEditing by remember { mutableStateOf(false) }
     var recOpen by remember { mutableStateOf(false) }
     var ringOpen by remember { mutableStateOf(false) }
-    var showPlugins by remember { mutableStateOf(false) }
-
-    if (showPlugins) {
-        PluginManagerPage(repo, settings) { showPlugins = false }
-        return
-    }
 
     val sysPresets = remember(context) {
         runCatching {
@@ -1116,13 +1147,13 @@ private fun AlertsGroupPage(
     ) {
         if (pluginsVisible) {
             GroupSection(header = null) {
-                SubRow(title = "APKS按需下载模块管理", summary = "检测组件与扩展的按需安装", onClick = { showPlugins = true })
+                SubRow(title = "APKS按需下载模块管理", summary = "检测组件与扩展的按需安装", onClick = onOpenPlugins)
             }
             Spacer(Modifier.height(12.dp))
         }
         GroupSection(header = null) {
             ToggleGroupBlock(
-                title = "触发与执行模式",
+                title = "触发与告警模式",
                 options = listOf(Opt("off", "关闭"), Opt("global", "全局"), Opt("map", "映射")),
                 selectedValue = settings.alarmMode,
                 onSelect = { v -> scope.launch { repo.setAlarmMode(v) } },
@@ -1130,7 +1161,7 @@ private fun AlertsGroupPage(
         }
         if (settings.alarmMode == "global") {
             Spacer(Modifier.height(16.dp))
-            ColumnBlockHeader("当")
+            ColumnBlockHeader("当", "检测到")
             AlertBlock {
                 AlertCheckRow(
                     label = "画面变化",
@@ -1214,7 +1245,7 @@ private fun AlertsGroupPage(
                 )
             }
             Spacer(Modifier.height(16.dp))
-            ColumnBlockHeader("就")
+            ColumnBlockHeader("就", "执行")
             AlertBlock {
                 AlertCheckRow(
                     label = "系统通知",
@@ -1243,25 +1274,25 @@ private fun AlertsGroupPage(
                 var recOpen by remember { mutableStateOf(false) }
                 Box {
                     AlertCheckRow(
-                        label = "播放录音",
+                        label = "播放音频",
                         checked = "sound_record" in settings.alertActions,
                         summary = when {
                             "sound_record" !in settings.alertActions -> null
                             settings.soundSelected.isBlank() -> null
                             else -> "文件：${settings.soundSelected}"
                         },
-                        onToggle = { on ->
-                            val next = settings.alertActions.toMutableSet()
-                            if (on) next += "sound_record" else next -= "sound_record"
-                            scope.launch { repo.setAlertActions(next) }
-                        },
+                            onToggle = { on ->
+                                val next = settings.alertActions.toMutableSet()
+                                if (on) next += "sound_record" else next -= "sound_record"
+                                scope.launch { repo.setAlertActions(next) }
+                                if (on) recOpen = true
+                            },
                         onEdit = { recOpen = true },
                     )
                     if (recOpen) {
                         SelectPopupDialog(
-                            title = "播放录音 · 选择音频",
+                            title = "选择音频",
                             items = buildList {
-                                add(UpdatableItem("", "内置闹铃（默认）"))
                                 settings.soundFiles.sorted().forEach { name ->
                                     add(
                                         UpdatableItem(
@@ -1306,12 +1337,13 @@ private fun AlertsGroupPage(
                             val next = settings.alertActions.toMutableSet()
                             if (on) next += "sound_ring" else next -= "sound_ring"
                             scope.launch { repo.setAlertActions(next) }
+                            if (on) ringOpen = true
                         },
                         onEdit = { ringOpen = true },
                     )
                     if (ringOpen) {
                         SelectPopupDialog(
-                            title = "播放铃声 · 选择铃声",
+                            title = "选择铃声",
                             items = buildList {
                                 add(UpdatableItem("", "默认闹铃（系统）"))
                                 sysPresets.forEach { (title, token) ->
@@ -1328,6 +1360,16 @@ private fun AlertsGroupPage(
                     }
                 }
             }
+        } else {
+            Spacer(Modifier.height(80.dp))
+            Text(
+                text = "触发与告警方式为关闭\n如果需要仅监测、不告警，请切换为全局模式并取消勾选所有告警",
+                color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.4f),
+                fontSize = 13.sp,
+                lineHeight = 20.sp,
+                textAlign = TextAlign.Center,
+                modifier = Modifier.fillMaxWidth(),
+            )
         }
         Spacer(Modifier.height(24.dp))
     }
@@ -1369,24 +1411,15 @@ private fun AlertsGroupPage(
         var timesText by remember { mutableStateOf(settings.flashTimes.toString()) }
         AlertDialog(
             onDismissRequest = { flashEditing = false },
-            title = { Text("闪光灯闪烁 · 阈值") },
+            title = { Text("闪光灯设定") },
             text = {
                 Column {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Text("闪烁次数", color = MaterialTheme.colorScheme.onSurface, fontSize = 15.sp, modifier = Modifier.weight(1f))
-                        OutlinedTextField(
-                            value = timesText,
-                            onValueChange = { timesText = it.filter(Char::isDigit) },
-                            textStyle = LocalTextStyle.current.copy(textAlign = TextAlign.End),
-                            singleLine = true,
-                            modifier = Modifier.width(140.dp),
-                        )
-                    }
-                    Text(
-                        "0 = 无限循环（监测结束后自动停止）",
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        fontSize = 12.sp,
-                        modifier = Modifier.padding(top = 2.dp),
+                    LabeledInputRow(
+                        title = "闪烁次数",
+                        desc = "0 = 无限循环（监测结束后自动停止）",
+                        value = timesText,
+                        onValueChange = { timesText = it.filter(Char::isDigit) },
+                        numericOnly = true,
                     )
                 }
             },
@@ -1508,14 +1541,29 @@ private fun AlertCheckRow(
     }
 }
 @Composable
-private fun ColumnBlockHeader(text: String) {    Text(
-        text = text,
-        color = MaterialTheme.colorScheme.onSurface,
-        fontSize = 26.sp,
-        lineHeight = 30.sp,
-        fontWeight = FontWeight.Bold,
+private fun ColumnBlockHeader(text: String, small: String? = null) {
+    Row(
+        verticalAlignment = Alignment.Bottom,
         modifier = Modifier.padding(horizontal = 20.dp, vertical = 2.dp),
-    )
+    ) {
+        Text(
+            text = text,
+            color = MaterialTheme.colorScheme.onSurface,
+            fontSize = 26.sp,
+            lineHeight = 28.sp,
+            fontWeight = FontWeight.Bold,
+        )
+        if (small != null) {
+            Spacer(Modifier.width(6.dp))
+            Text(
+                text = small,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                fontSize = 12.sp,
+                lineHeight = 16.sp,
+                modifier = Modifier.padding(bottom = 2.dp),
+            )
+        }
+    }
 }
 
 @Composable
@@ -1557,9 +1605,10 @@ private fun LabeledInputRow(
         Spacer(Modifier.width(12.dp))
         Box(
             modifier = Modifier
-                .widthIn(min = 56.dp, max = 110.dp)
+                .widthIn(min = 60.dp, max = 130.dp)
                 .clip(RoundedCornerShape(8.dp))
                 .background(MaterialTheme.colorScheme.surfaceContainerHigh)
+                .border(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.35f), RoundedCornerShape(8.dp))
                 .padding(horizontal = 10.dp, vertical = 7.dp),
             contentAlignment = Alignment.CenterEnd,
         ) {
@@ -1596,30 +1645,42 @@ private fun SelectPopupDialog(
         title = { Text(title, fontWeight = FontWeight.Bold) },
         text = {
             Column {
-                LazyColumn(
-                    modifier = Modifier
-                        .heightIn(max = 320.dp)
-                        .fillMaxWidth(),
-                ) {
-                    items(items) { it ->
-                        val isSel = it.token == pending
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .clickable { pending = it.token }
-                                .padding(vertical = 10.dp, horizontal = 4.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                        ) {
-                            Text(
-                                if (isSel) "●" else "○",
-                                color = if (isSel) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
-                                fontSize = 12.sp,
-                            )
-                            Spacer(Modifier.width(8.dp))
-                            Text(it.title, color = MaterialTheme.colorScheme.onSurface, fontSize = 15.sp, modifier = Modifier.weight(1f))
-                            if (it.onDelete != null) {
-                                IconButton(onClick = it.onDelete, modifier = Modifier.size(28.dp)) {
-                                    Icon(Icons.Filled.Delete, contentDescription = "删除", tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(16.dp))
+                if (items.isEmpty()) {
+                    Text(
+                        "没有音频文件",
+                        color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.6f),
+                        fontSize = 14.sp,
+                        textAlign = TextAlign.Center,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(vertical = 28.dp),
+                    )
+                } else {
+                    LazyColumn(
+                        modifier = Modifier
+                            .heightIn(max = 320.dp)
+                            .fillMaxWidth(),
+                    ) {
+                        items(items) { it ->
+                            val isSel = it.token == pending
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .clickable { pending = it.token }
+                                    .padding(vertical = 10.dp, horizontal = 4.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                Text(
+                                    if (isSel) "●" else "○",
+                                    color = if (isSel) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+                                    fontSize = 18.sp,
+                                )
+                                Spacer(Modifier.width(10.dp))
+                                Text(it.title, color = MaterialTheme.colorScheme.onSurface, fontSize = 15.sp, modifier = Modifier.weight(1f))
+                                if (it.onDelete != null) {
+                                    IconButton(onClick = it.onDelete, modifier = Modifier.size(28.dp)) {
+                                        Icon(Icons.Filled.Delete, contentDescription = "删除", tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(16.dp))
+                                    }
                                 }
                             }
                         }
@@ -1631,11 +1692,24 @@ private fun SelectPopupDialog(
             TextButton(onClick = { onConfirm(pending) }) { Text("确定") }
         },
         dismissButton = {
-            Row {
+            Row(verticalAlignment = Alignment.CenterVertically) {
                 if (onImport != null) {
-                    TextButton(onClick = onImport) { Text("+ 导入", color = MaterialTheme.colorScheme.primary) }
+                    Box(
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(50))
+                            .background(MaterialTheme.colorScheme.primary)
+                            .clickable(onClick = onImport)
+                            .padding(horizontal = 14.dp, vertical = 6.dp),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Icon(Icons.Filled.FileUpload, contentDescription = null, tint = MaterialTheme.colorScheme.onPrimary, modifier = Modifier.size(16.dp))
+                            Spacer(Modifier.width(4.dp))
+                            Text("导入", color = MaterialTheme.colorScheme.onPrimary, fontSize = 14.sp)
+                        }
+                    }
                 }
-                Spacer(Modifier.width(8.dp))
+                Spacer(Modifier.width(10.dp))
                 TextButton(onClick = onDismiss) { Text("取消") }
             }
         },
@@ -1936,4 +2010,64 @@ private fun ExperimentalGroupPage(
             },
         )
     }
+}
+
+@Composable
+private fun RealTimeTestDialog(
+    type: String,
+    onClose: () -> Unit,
+) {
+    val ctx = LocalContext.current
+    var value by remember { mutableStateOf(0.0) }
+    var running by remember { mutableStateOf(false) }
+    val monitorRef = remember { mutableStateOf<Any?>(null) }
+    DisposableEffect(type) {
+        if (type == "audio") {
+            val m = AudioMonitor(
+                thresholdDb = 0.0,
+                cooldownMs = 100L,
+                onLevel = { value = it },
+            )
+            running = m.start(ctx)
+            monitorRef.value = m
+        } else {
+            val m = AccelMonitor(
+                threshold = 0f,
+                cooldownMs = 100L,
+                onLevel = { value = it.toDouble() },
+            )
+            running = m.start(ctx)
+            monitorRef.value = m
+        }
+        onDispose {
+            when (val m = monitorRef.value) {
+                is AudioMonitor -> m.stop()
+                is AccelMonitor -> m.stop()
+                else -> {}
+            }
+        }
+    }
+    AlertDialog(
+        onDismissRequest = onClose,
+        title = { Text(if (type == "audio") "分贝实时监测" else "加速度实时监测") },
+        text = {
+            Column(modifier = Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
+                Text(
+                    text = if (type == "audio") "%.1f dB".format(value) else "%.2f m/s2".format(value),
+                    color = MaterialTheme.colorScheme.onSurface,
+                    fontSize = 40.sp,
+                    fontWeight = FontWeight.Bold,
+                )
+                Spacer(Modifier.height(8.dp))
+                Text(
+                    text = if (running) "实时采集中…" else "无法启动采样（缺少权限）",
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    fontSize = 13.sp,
+                )
+            }
+        },
+        confirmButton = {
+            TextButton(onClick = onClose) { Text("关闭") }
+        },
+    )
 }
