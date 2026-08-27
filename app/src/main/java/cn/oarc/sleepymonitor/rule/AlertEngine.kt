@@ -7,37 +7,48 @@ import android.content.Context
 import android.content.pm.PackageManager
 import android.media.MediaPlayer
 import android.media.RingtoneManager
+import android.net.Uri
 import android.util.Log
 import androidx.core.app.NotificationCompat
 import androidx.core.app.NotificationManagerCompat
 import androidx.core.content.ContextCompat
 import cn.oarc.sleepymonitor.camera.CameraManager
+import cn.oarc.sleepymonitor.utils.DiagLog
+import cn.oarc.sleepymonitor.utils.FileHelper
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import java.io.File
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
 
 sealed interface AlertAction {
     data class AppNotification(val label: String, val time: String) : AlertAction
-    data class Flashlight(val durationMs: Long = 3000L) : AlertAction
-    data class PlayAlarmSound(val durationMs: Long = 3000L) : AlertAction
+    data class Flashlight(val times: Int) : AlertAction
+    data object PlayRecordSound : AlertAction
+    data object PlayRingSound : AlertAction
 }
 
 class AlertEngine(
     private val context: Context,
     private val enabledTriggers: Set<String>,
     private val enabledActions: Set<String>,
+    private val notificationContent: String,
+    private val recordSoundToken: String,
+    private val ringSoundToken: String,
+    private val flashTimes: Int,
     cameraManager: CameraManager,
 ) {
 
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
     private var flashJob: kotlinx.coroutines.Job? = null
-    private var soundPlayer: MediaPlayer? = null
+    private var recordPlayer: MediaPlayer? = null
+    private var ringPlayer: MediaPlayer? = null
 
     private val torch: (Boolean) -> Unit = { on ->
         runCatching { cameraManager.setTorch(on) }
@@ -45,12 +56,15 @@ class AlertEngine(
 
     fun onTrigger(type: String, label: String): Boolean {
         Log.i(TAG, "onTrigger type=$type triggers=$enabledTriggers actions=$enabledActions")
+        DiagLog.log(context, TAG, "onTrigger type=$type triggers=$enabledTriggers actions=$enabledActions")
         if (type !in enabledTriggers) {
             Log.w(TAG, "suppressed: $type not in enabledTriggers")
+            DiagLog.log(context, TAG, "suppressed: $type not in enabledTriggers")
             return false
         }
         if (enabledActions.isEmpty()) {
             Log.w(TAG, "suppressed: no enabled actions")
+            DiagLog.log(context, TAG, "suppressed: no enabled actions")
             return false
         }
         val time = SimpleDateFormat("HH:mm:ss", Locale.getDefault()).format(Date())
@@ -61,18 +75,33 @@ class AlertEngine(
             fired += action
         }
         if ("flashlight" in enabledActions) {
-            val action = AlertAction.Flashlight()
+            val action = AlertAction.Flashlight(flashTimes)
             fireFlashlight(action)
             fired += action
         }
-        if ("sound" in enabledActions) {
-            val action = AlertAction.PlayAlarmSound()
-            fireSound(action)
-            fired += action
+        if ("sound_record" in enabledActions) {
+            firePlay(CHANNEL_REC, resolveRecordUri())
+            fired += AlertAction.PlayRecordSound
+        }
+        if ("sound_ring" in enabledActions) {
+            firePlay(CHANNEL_RING, resolveRingUri())
+            fired += AlertAction.PlayRingSound
         }
         Log.i(TAG, "fired=${fired.map { it::class.simpleName }}")
+        DiagLog.log(context, TAG, "fired=${fired.map { it::class.simpleName }}")
         return fired.isNotEmpty()
     }
+
+    fun cancelFlash() {
+        flashJob?.cancel()
+        flashJob = null
+        torch(false)
+    }
+
+    private fun renderContent(label: String, time: String): String =
+        notificationContent.ifBlank { "{label} 触发 @ {time}" }
+            .replace("{label}", label)
+            .replace("{time}", time)
 
     private fun fireNotification(action: AlertAction.AppNotification) {
         val granted = ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) ==
@@ -80,6 +109,7 @@ class AlertEngine(
             android.os.Build.VERSION.SDK_INT < android.os.Build.VERSION_CODES.TIRAMISU
         if (!granted) {
             Log.w(TAG, "notification skipped: POST_NOTIFICATIONS denied")
+            DiagLog.log(context, TAG, "notification skipped: POST_NOTIFICATIONS denied")
             return
         }
         runCatching {
@@ -90,7 +120,7 @@ class AlertEngine(
             val notification = NotificationCompat.Builder(context, CHANNEL_ID)
                 .setSmallIcon(context.applicationInfo.icon)
                 .setContentTitle("SleepyMonitor 告警")
-                .setContentText("${action.label} 触发 @ ${action.time}")
+                .setContentText(renderContent(action.label, action.time))
                 .setAutoCancel(true)
                 .build()
             NotificationManagerCompat.from(context).notify(NOTIFICATION_ID, notification)
@@ -100,34 +130,60 @@ class AlertEngine(
     private fun fireFlashlight(action: AlertAction.Flashlight) {
         flashJob?.cancel()
         flashJob = scope.launch {
-            val cycles = (action.durationMs / 500L).coerceAtLeast(1L)
-            repeat(cycles.toInt()) {
-                torch(true)
-                delay(400)
+            if (action.times <= 0) {
+                while (isActive) {
+                    torch(true)
+                    delay(400)
+                    torch(false)
+                    delay(100)
+                }
                 torch(false)
-                delay(100)
+            } else {
+                repeat(action.times) {
+                    torch(true)
+                    delay(400)
+                    torch(false)
+                    delay(100)
+                }
+                torch(false)
             }
-            torch(false)
         }
     }
 
-    private fun fireSound(action: AlertAction.PlayAlarmSound) {
-        soundPlayer?.runCatching { stop(); release() }
-        soundPlayer = null
+    private fun resolveRecordUri(): Uri? = when {
+        recordSoundToken.startsWith("file:") -> {
+            val f = File(FileHelper.importAudioDir(context), recordSoundToken.removePrefix("file:"))
+            if (f.exists()) Uri.fromFile(f) else null
+        }
+        else -> null
+    }
+
+    private fun resolveRingUri(): Uri? =
+        if (ringSoundToken.startsWith("sys:")) Uri.parse(ringSoundToken.removePrefix("sys:")) else null
+
+    private fun firePlay(channel: String, uri: Uri?) {
+        val source = uri
+            ?: RingtoneManager.getDefaultUri(RingtoneManager.TYPE_ALARM)
+            ?: RingtoneManager.getDefaultUri(RingtoneManager.TYPE_NOTIFICATION)
+            ?: return
+        val existing = if (channel == CHANNEL_REC) recordPlayer else ringPlayer
+        existing?.runCatching { stop(); release() }
+        if (channel == CHANNEL_REC) recordPlayer = null else ringPlayer = null
         scope.launch {
-            val uri = withContext(Dispatchers.IO) {
-                RingtoneManager.getDefaultUri(RingtoneManager.TYPE_ALARM)
-                    ?: RingtoneManager.getDefaultUri(RingtoneManager.TYPE_NOTIFICATION)
-            } ?: return@launch
             runCatching {
                 val player = withContext(Dispatchers.IO) {
-                    MediaPlayer.create(context, uri)
+                    MediaPlayer.create(context, source)
                 } ?: return@launch
-                soundPlayer = player
+                if (channel == CHANNEL_REC) recordPlayer = player else ringPlayer = player
+                player.setOnCompletionListener { p ->
+                    p.runCatching { release() }
+                    if (channel == CHANNEL_REC && recordPlayer === p) recordPlayer = null
+                    if (channel == CHANNEL_RING && ringPlayer === p) ringPlayer = null
+                }
                 player.start()
-                delay(action.durationMs)
-                player.runCatching { stop(); release() }
-                if (soundPlayer === player) soundPlayer = null
+                DiagLog.log(context, TAG, "play[$channel] $source")
+            }.onFailure { err ->
+                DiagLog.log(context, TAG, "play[$channel] failed", err)
             }
         }
     }
@@ -136,5 +192,7 @@ class AlertEngine(
         private const val TAG = "SM-ALERT"
         private const val CHANNEL_ID = "alert_channel"
         private const val NOTIFICATION_ID = 4001
+        private const val CHANNEL_REC = "rec"
+        private const val CHANNEL_RING = "ring"
     }
 }

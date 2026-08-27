@@ -19,7 +19,6 @@ object ClockFmt {
 
     fun clockToMs(text: String): Long? {
         val trimmed = text.trim()
-        if (trimmed == "-1") return -1L
         val parts = trimmed.split(":")
         if (parts.size !in 2..3) return null
         val hours = if (parts.size == 3) parts[0].toLongOrNull() ?: return null else 0L
@@ -35,6 +34,5 @@ object ClockFmt {
         return hours * 3_600_000L + minutes * 60_000L + seconds * 1_000L + millis
     }
 
-    fun durationOrZero(durMs: Long, startMs: Long): Long =
-        if (durMs < 0) startMs else startMs + durMs
+    fun endMs(tMs: Long, durMs: Long): Long = tMs + durMs
 }

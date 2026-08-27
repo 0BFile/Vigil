@@ -13,12 +13,16 @@ object RecordEventLogger {
     private var appContext: Context? = null
     private var cameraMeta: Map<String, String> = emptyMap()
     private var lazyPending = false
+    private var sessionId: String? = null
+
+    fun currentSessionId(): String? = sessionId
 
     fun start(context: Context, cameraMeta: Map<String, String> = emptyMap(), lazy: Boolean = false) {
         runCatching {
             appContext = context.applicationContext
             this.cameraMeta = cameraMeta
             startMs = System.currentTimeMillis()
+            sessionId = SimpleDateFormat("yyyyMMdd_HHmmss", Locale.US).format(Date(startMs))
             if (lazy) {
                 lazyPending = true
             } else {
@@ -44,16 +48,17 @@ object RecordEventLogger {
         lazyPending = false
     }
 
-    fun event(type: String, label: String, durMs: Long = -1L, extras: Map<String, Any?> = emptyMap()) {
+    fun event(type: String, label: String, durMs: Long = 0L, extras: Map<String, Any?> = emptyMap()) {
         if (lazyPending) materialize()
         val f = file ?: return
         runCatching {
             val offset = System.currentTimeMillis() - startMs
+            val dur = durMs.coerceAtLeast(0L)
             val line = buildString {
                 append("EV t=").append(ClockFmt.msToClock(offset))
                 append(" type=").append(type)
                 append(" label=").append(sanitizeLabel(label))
-                append(" dur=").append(if (durMs < 0) "-1" else ClockFmt.msToClock(durMs))
+                append(" dur=").append(ClockFmt.msToClock(dur))
                 extras.forEach { (k, v) ->
                     if (v != null) append(' ').append(k).append('=').append(v)
                 }
@@ -64,8 +69,9 @@ object RecordEventLogger {
     }
 
     fun end(videoCount: Int = 0, videoBytes: Long = 0L, audioCount: Int = 0, audioBytes: Long = 0L) {
-        val f = file ?: return
+        val f = file ?: run { sessionId = null; return }
         file = null
+        sessionId = null
         lazyPending = false
         runCatching {
             val now = System.currentTimeMillis()

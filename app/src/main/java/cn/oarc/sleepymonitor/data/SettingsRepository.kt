@@ -58,6 +58,14 @@ private object Keys {
     val HUMAN_DUR = intPreferencesKey("human_dur_ms")
     val AUDIO_SENS = intPreferencesKey("audio_sens_db")
     val AUDIO_DUR = intPreferencesKey("audio_dur_ms")
+    val ACCEL_SENS = intPreferencesKey("accel_sens")
+    val ACCEL_DUR = intPreferencesKey("accel_dur_ms")
+    val FLASH_TIMES = intPreferencesKey("flash_times")
+    val DIAG_LOG_ENABLED = booleanPreferencesKey("diag_log_enabled")
+    val NOTIFICATION_CONTENT = stringPreferencesKey("notification_content")
+    val SOUND_FILES = stringSetPreferencesKey("sound_files")
+    val SOUND_SELECTED = stringPreferencesKey("sound_selected")
+    val RING_SELECTED = stringPreferencesKey("ring_selected")
 }
 
 data class AppSettings(
@@ -103,9 +111,17 @@ data class AppSettings(
     val motionSens: Int = 15,
     val motionDurMs: Int = 800,
     val humanSens: Int = 4,
-    val humanDurMs: Int = -1,
+    val humanDurMs: Int = 0,
     val audioSens: Int = 75,
     val audioDurMs: Int = 1000,
+    val accelSens: Int = 3,
+    val accelDurMs: Int = 1000,
+    val flashTimes: Int = 3,
+    val diagLogEnabled: Boolean = true,
+    val notificationContent: String = "",
+    val soundFiles: Set<String> = emptySet(),
+    val soundSelected: String = "",
+    val ringSelected: String = "",
 )
 
 class SettingsRepository(private val context: Context) {
@@ -146,7 +162,9 @@ class SettingsRepository(private val context: Context) {
             audioStoragePath = p[Keys.AUDIO_STORAGE_PATH] ?: "",
             onboardingDone = p[Keys.ONBOARDING_DONE] ?: false,
             alertTriggers = p[Keys.ALERT_TRIGGERS] ?: setOf("motion", "human", "audio"),
-            alertActions = p[Keys.ALERT_ACTIONS] ?: setOf("notification", "flashlight"),
+            alertActions = (p[Keys.ALERT_ACTIONS] ?: setOf("notification", "flashlight"))
+                .map { if (it == "sound") "sound_record" else it }
+                .toSet(),
             alarmMode = p[Keys.ALARM_MODE] ?: "global",
             legacyEventCompat = p[Keys.LEGACY_EVENT_COMPAT] ?: false,
             recordMode = p[Keys.RECORD_MODE] ?: "all",
@@ -154,9 +172,17 @@ class SettingsRepository(private val context: Context) {
             motionSens = p[Keys.MOTION_SENS] ?: 15,
             motionDurMs = p[Keys.MOTION_DUR] ?: 800,
             humanSens = p[Keys.HUMAN_SENS] ?: 4,
-            humanDurMs = p[Keys.HUMAN_DUR] ?: -1,
+            humanDurMs = p[Keys.HUMAN_DUR] ?: 0,
             audioSens = p[Keys.AUDIO_SENS] ?: 75,
             audioDurMs = p[Keys.AUDIO_DUR] ?: 1000,
+            accelSens = p[Keys.ACCEL_SENS] ?: 3,
+            accelDurMs = p[Keys.ACCEL_DUR] ?: 1000,
+            flashTimes = p[Keys.FLASH_TIMES] ?: 3,
+            diagLogEnabled = p[Keys.DIAG_LOG_ENABLED] ?: true,
+            notificationContent = p[Keys.NOTIFICATION_CONTENT] ?: "",
+            soundFiles = p[Keys.SOUND_FILES] ?: emptySet(),
+            soundSelected = p[Keys.SOUND_SELECTED] ?: "",
+            ringSelected = p[Keys.RING_SELECTED] ?: "",
         )
     }
 
@@ -334,5 +360,36 @@ class SettingsRepository(private val context: Context) {
             prefs[Keys.AUDIO_SENS] = sens
             prefs[Keys.AUDIO_DUR] = durMs
         }
+    }
+
+    suspend fun setAccelThreshold(sens: Int, durMs: Int) {
+        context.dataStore.edit { prefs ->
+            prefs[Keys.ACCEL_SENS] = sens
+            prefs[Keys.ACCEL_DUR] = durMs
+        }
+    }
+
+    suspend fun setFlashTimes(v: Int) {
+        context.dataStore.edit { prefs -> prefs[Keys.FLASH_TIMES] = v }
+    }
+
+    suspend fun setDiagLogEnabled(v: Boolean) {
+        context.dataStore.edit { prefs -> prefs[Keys.DIAG_LOG_ENABLED] = v }
+    }
+
+    suspend fun setNotificationContent(v: String) {
+        context.dataStore.edit { prefs -> prefs[Keys.NOTIFICATION_CONTENT] = v }
+    }
+
+    suspend fun setSoundFiles(v: Set<String>) {
+        context.dataStore.edit { prefs -> prefs[Keys.SOUND_FILES] = v }
+    }
+
+    suspend fun setSoundSelected(v: String) {
+        context.dataStore.edit { prefs -> prefs[Keys.SOUND_SELECTED] = v }
+    }
+
+    suspend fun setRingSelected(v: String) {
+        context.dataStore.edit { prefs -> prefs[Keys.RING_SELECTED] = v }
     }
 }

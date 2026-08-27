@@ -1,5 +1,7 @@
 package cn.oarc.sleepymonitor.utils
 
+import android.content.Context
+import java.io.File
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
@@ -8,7 +10,14 @@ object FileHelper {
 
     const val DEFAULT_VIDEO_DIR = "Movies/SleepyMonitor"
     const val DEFAULT_AUDIO_DIR = "Recordings/SleepyMonitor"
+    private const val IMPORT_AUDIO_SUBDIR = "import/audio"
     private const val FALLBACK_PATTERN = "yyyyMMdd_HHmmss"
+
+    fun importAudioDir(context: Context): File =
+        File(context.filesDir, IMPORT_AUDIO_SUBDIR).apply { mkdirs() }
+
+    fun importAudioFile(context: Context, name: String): File =
+        File(importAudioDir(context), name)
 
     fun videoRelativeDir(setting: String): String =
         if (setting.isBlank() || setting.startsWith("content:")) DEFAULT_VIDEO_DIR else setting

@@ -401,7 +401,8 @@ private fun EventsSection(
                     Text(e.label, color = MaterialTheme.colorScheme.onSurface, fontSize = 15.sp)
                     Text(
                         text = e.endSec?.let { end ->
-                            "${fmtRange(e.startSec)} - ${fmtRange(end)}"
+                            if (end == e.startSec) fmtRange(e.startSec)
+                            else "${fmtRange(e.startSec)} - ${fmtRange(end)}"
                         } ?: "--",
                         color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.8f),
                         fontSize = 15.sp,

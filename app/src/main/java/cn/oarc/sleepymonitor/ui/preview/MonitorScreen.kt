@@ -10,6 +10,7 @@ import android.location.LocationManager
 import android.os.BatteryManager
 import android.util.Log
 import android.widget.Toast
+import java.io.File
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -81,6 +82,7 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -108,7 +110,11 @@ import cn.oarc.sleepymonitor.camera.FrameAnalyzer
 import cn.oarc.sleepymonitor.camera.ManagerRecorder
 import cn.oarc.sleepymonitor.camera.RecordRequest
 import cn.oarc.sleepymonitor.camera.RecordState
+import cn.oarc.sleepymonitor.sensor.AccelMonitor
 import cn.oarc.sleepymonitor.sensor.AudioMonitor
+import cn.oarc.sleepymonitor.utils.EventSink
+import cn.oarc.sleepymonitor.utils.DiagLog
+import cn.oarc.sleepymonitor.utils.GeoSnapshot
 import cn.oarc.sleepymonitor.service.MonitorStateBus
 import cn.oarc.sleepymonitor.rule.AlertEngine
 import cn.oarc.sleepymonitor.utils.FileHelper
@@ -152,29 +158,8 @@ private const val TORCH_AUTO = 2
 
 private const val LOC_TAG = "SM-LOC"
 
-private var locLogFile: java.io.File? = null
-private val locLogLock = Any()
-
-private fun locLog(context: Context, message: String, error: Throwable? = null) {
-    synchronized(locLogLock) {
-        runCatching {
-            val f = locLogFile ?: java.io.File(
-                context.externalCacheDir,
-                SimpleDateFormat("yyyyMMdd-HHmmss", Locale.getDefault()).format(Date()) + ".log",
-            ).also { locLogFile = it }
-            val ts = SimpleDateFormat("HH:mm:ss.SSS", Locale.getDefault()).format(Date())
-            val line = buildString {
-                append(ts).append("  ").append(message)
-                if (error != null) {
-                    append('\n').append(Log.getStackTraceString(error))
-                }
-                append('\n')
-            }
-            f.appendText(line)
-            Log.e(LOC_TAG, message, error)
-        }
-    }
-}
+private fun locLog(context: Context, message: String, error: Throwable? = null) =
+    DiagLog.log(context, LOC_TAG, message, error)
 
 private val CONTROL: Dp = 39.dp
 private val CUTOUT_BUFFER: Dp = 39.dp
@@ -230,6 +215,8 @@ fun MonitorScreen() {
 
     val started = recording || monitoring
 
+    remember { EventSink.init(context.applicationContext); true }
+
     DisposableEffect(Unit) {
         onDispose { cameraManager.release() }
     }
@@ -255,29 +242,58 @@ fun MonitorScreen() {
     }.settings.collectAsState(initial = AppSettings())
     cameraManager.preferredQuality = appSettings.resolution
     val overlayEnabled = appSettings.blackOverlay
+    DiagLog.enabled = appSettings.diagLogEnabled
 
-    val alertEngine = remember(appSettings.alertTriggers, appSettings.alertActions) {
+    val alertEngine = remember(
+        appSettings.alertTriggers,
+        appSettings.alertActions,
+        appSettings.notificationContent,
+        appSettings.soundSelected,
+        appSettings.ringSelected,
+        appSettings.flashTimes,
+    ) {
         AlertEngine(
             context = context.applicationContext,
             enabledTriggers = appSettings.alertTriggers,
             enabledActions = appSettings.alertActions,
+            notificationContent = appSettings.notificationContent,
+            recordSoundToken = if (appSettings.soundSelected.isBlank()) ""
+            else "file:" + appSettings.soundSelected,
+            ringSoundToken = appSettings.ringSelected,
+            flashTimes = appSettings.flashTimes,
             cameraManager = cameraManager,
         )
     }
+    val currentEngine by rememberUpdatedState(alertEngine)
+    var prevRecording by remember { mutableStateOf(false) }
+    var prevMonitoring by remember { mutableStateOf(false) }
 
-    LaunchedEffect(recording, appSettings.recordMode, appSettings.eventLogEnabled, appSettings.eventOnlyLog) {
-        if (recording) {
-            if (appSettings.eventLogEnabled) {
-                val cameraMeta = selectedCameraId?.let { mapOf("id" to it) } ?: emptyMap()
-                RecordEventLogger.start(context, cameraMeta, lazy = appSettings.eventOnlyLog)
+    LaunchedEffect(recording) {
+        if (recording != prevRecording) {
+            val s = appSettings
+            if (recording) {
+                if (s.eventLogEnabled) {
+                    val cameraMeta = buildMap {
+                        selectedCameraId?.let { put("id", it) }
+                        GeoSnapshot.lastKnown(context)?.let { put("loc", it) }
+                    }
+                    RecordEventLogger.start(context, cameraMeta, lazy = s.eventOnlyLog)
+                }
+                EventSink.report("record_start", "录制开始")
+                currentEngine.onTrigger("record_start", "录制开始")
+            } else {
+                EventSink.report("record_stop", "录制结束")
+                currentEngine.onTrigger("record_stop", "录制结束")
+                RecordEventLogger.end(videoCount = if (s.recordMode != "off") 1 else 0)
+                recordSeconds = 0
             }
+            prevRecording = recording
+        }
+        if (recording) {
             while (true) {
                 delay(1000)
                 recordSeconds++
             }
-        } else {
-            RecordEventLogger.end(videoCount = if (appSettings.recordMode != "off") 1 else 0)
-            recordSeconds = 0
         }
     }
 
@@ -356,21 +372,21 @@ fun MonitorScreen() {
             cooldownMs = appSettings.motionDurMs.coerceAtLeast(500).toLong(),
             humanMinPoints = appSettings.humanSens.coerceIn(1, 33),
             onMotion = { pct ->
-                RecordEventLogger.event(
+                EventSink.report(
                     "motion",
                     "画面变化",
                     durMs = appSettings.motionDurMs.toLong(),
                     extras = mapOf("diff" to "%.1f".format(pct)),
                 )
-                alertEngine.onTrigger("motion", "画面变化")
+                currentEngine.onTrigger("motion", "画面变化")
             },
             onHuman = {
-                RecordEventLogger.event(
+                EventSink.report(
                     "human",
                     "人形检测",
-                    durMs = if (appSettings.humanDurMs > 0) appSettings.humanDurMs.toLong() else -1L,
+                    durMs = appSettings.humanDurMs.toLong().coerceAtLeast(0L),
                 )
-                alertEngine.onTrigger("human", "人形检测")
+                currentEngine.onTrigger("human", "人形检测")
             },
         )
     }
@@ -379,28 +395,60 @@ fun MonitorScreen() {
             thresholdDb = appSettings.audioSens.toDouble().coerceIn(30.0, 110.0),
             cooldownMs = 2000L,
             onExceed = { db ->
-                RecordEventLogger.event(
+                EventSink.report(
                     "audio",
                     "音量超阈",
                     durMs = appSettings.audioDurMs.toLong(),
                     extras = mapOf("peak" to "%.1f".format(db)),
                 )
-                alertEngine.onTrigger("audio", "音量超阈")
+                currentEngine.onTrigger("audio", "音量超阈")
+            },
+        )
+    }
+    val accelMonitor = remember(alertEngine, appSettings.accelSens, appSettings.accelDurMs) {
+        AccelMonitor(
+            threshold = appSettings.accelSens.toFloat().coerceIn(0.5f, 15f),
+            cooldownMs = 2000L,
+            onExceed = { peak ->
+                EventSink.report(
+                    "accel",
+                    "设备移动",
+                    durMs = appSettings.accelDurMs.toLong(),
+                    extras = mapOf("peak" to "%.2f".format(peak)),
+                )
+                currentEngine.onTrigger("accel", "设备移动")
             },
         )
     }
     DisposableEffect(Unit) {
         onDispose {
             audioMonitor.stop()
+            accelMonitor.stop()
             frameAnalyzer.release()
         }
     }
-    LaunchedEffect(monitoring, frameAnalyzer, audioMonitor) {
-        cameraManager.setFrameListener(if (monitoring) frameAnalyzer else null)
-        if (monitoring) {
+    LaunchedEffect(started, frameAnalyzer, audioMonitor, accelMonitor) {
+        if (started) {
+            cameraManager.setFrameListener(frameAnalyzer)
             audioMonitor.start(context)
+            accelMonitor.start(context)
         } else {
+            cameraManager.setFrameListener(null)
             audioMonitor.stop()
+            accelMonitor.stop()
+            currentEngine.cancelFlash()
+        }
+    }
+    LaunchedEffect(monitoring) {
+        if (monitoring != prevMonitoring) {
+            prevMonitoring = monitoring
+            if (monitoring) {
+                EventSink.report("monitor_start", "监测开始")
+                currentEngine.onTrigger("monitor_start", "监测开始")
+            } else {
+                EventSink.report("monitor_end", "监测结束")
+                currentEngine.onTrigger("monitor_end", "监测结束")
+            }
         }
     }
 
@@ -1392,11 +1440,10 @@ private fun rememberCoordinates(requestPermissions: () -> Unit): String {
             android.location.LocationManager.GPS_PROVIDER,
             android.location.LocationManager.NETWORK_PROVIDER,
         ).filter { runCatching { lm.isProviderEnabled(it) }.getOrDefault(false) }
-        Log.e(LOC_TAG, "loc begin enabled=$enabled")
+        locLog(context, "loc begin enabled=$enabled")
         locLog(context, "loc begin granted=$granted enabled=$enabled")
 
         if (enabled.isEmpty()) {
-            Log.e(LOC_TAG, "loc: NO provider enabled")
             locLog(context, "loc: NO provider enabled")
             text = "系统定位服务未开启"
             return@LaunchedEffect
@@ -1408,7 +1455,7 @@ private fun rememberCoordinates(requestPermissions: () -> Unit): String {
         lastKnown?.let { (p, l) ->
             fmt(l)?.let { s ->
                 text = s
-                Log.e(LOC_TAG, "loc lastKnown[$p]=$s")
+                locLog(context, "loc lastKnown[$p]=$s")
                 locLog(context, "loc lastKnown[$p]=$s")
             }
         }
@@ -1417,7 +1464,7 @@ private fun rememberCoordinates(requestPermissions: () -> Unit): String {
         val consumer = java.util.function.Consumer<android.location.Location> { l ->
             fmt(l)?.let { s ->
                 text = s
-                Log.e(LOC_TAG, "loc fix=$s")
+                locLog(context, "loc fix=$s")
                 locLog(context, "loc fix=$s")
             }
         }
@@ -1425,16 +1472,16 @@ private fun rememberCoordinates(requestPermissions: () -> Unit): String {
             runCatching {
                 if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.R) {
                     lm.getCurrentLocation(p, null, executor, consumer)
-                    Log.e(LOC_TAG, "loc getCurrentLocation requested on $p (R+)")
+                    locLog(context, "loc getCurrentLocation requested on $p (R+)")
                     locLog(context, "loc getCurrentLocation requested on $p (R+)")
                 } else {
                     @Suppress("DEPRECATION")
                     lm.requestSingleUpdate(p, { l -> consumer.accept(l) }, null)
-                    Log.e(LOC_TAG, "loc requestSingleUpdate requested on $p (<R)")
+                    locLog(context, "loc requestSingleUpdate requested on $p (<R)")
                     locLog(context, "loc requestSingleUpdate requested on $p (<R)")
                 }
             }.onFailure { err ->
-                Log.e(LOC_TAG, "loc request failed on $p", err)
+                locLog(context, "loc request failed on $p", err)
                 locLog(context, "loc request failed on $p", err)
             }
         }
