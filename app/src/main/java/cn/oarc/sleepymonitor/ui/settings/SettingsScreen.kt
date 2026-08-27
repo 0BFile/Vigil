@@ -1,8 +1,19 @@
 package cn.oarc.sleepymonitor.ui.settings
 
 import android.Manifest
+import android.content.Context
 import android.content.Intent
+import android.media.RingtoneManager
 import android.content.pm.PackageManager
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.material3.LocalTextStyle
+import androidx.compose.material.icons.filled.MoreHoriz
+import androidx.compose.material.icons.filled.Delete
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -64,7 +75,6 @@ import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.RadioButton
 import androidx.compose.material3.RangeSlider
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
@@ -348,7 +358,7 @@ private fun SettingsDetailPage(
                     "采样设置" -> SamplingGroupPage(repo, scope, settings)
                     "监测设置" -> MonitorGroupPage(repo, scope, settings)
                     "录制设置" -> RecordGroupPage(repo, scope, settings, onOpenStorage = { openSub = "storage" })
-                    "告警与触发设置" -> AlertsGroupPage(repo, scope, settings)
+                    "告警与触发设置" -> AlertsGroupPage(repo, scope, settings, pluginsVisible = false, onOpenPlugins = {})
                     "系统权限设置" -> PermissionsGroupPage()
                     "关于" -> AboutGroupPage()
                     "实验性设置" -> ExperimentalGroupPage(repo, scope, settings, onEnterDebug)
@@ -1033,13 +1043,77 @@ private fun AlertsGroupPage(
     repo: SettingsRepository,
     scope: kotlinx.coroutines.CoroutineScope,
     settings: AppSettings,
+    pluginsVisible: Boolean,
+    onOpenPlugins: () -> Unit,
 ) {
+    val context = LocalContext.current
+    var thresholdEditing by remember { mutableStateOf<String?>(null) }
+    var editingNotif by remember { mutableStateOf(false) }
+    var flashEditing by remember { mutableStateOf(false) }
+    var recOpen by remember { mutableStateOf(false) }
+    var ringOpen by remember { mutableStateOf(false) }
+
+    val sysPresets = remember(context) {
+        runCatching {
+            val items = mutableListOf<Pair<String, String>>()
+            listOf(
+                "闹铃" to RingtoneManager.TYPE_ALARM,
+                "提示音" to RingtoneManager.TYPE_NOTIFICATION,
+            ).forEach { (groupLabel, type) ->
+                val rm = RingtoneManager(context)
+                rm.setType(type)
+                rm.cursor.let { cursor ->
+                    val titleIdx = cursor.getColumnIndexOrThrow(android.provider.MediaStore.Audio.Media.TITLE)
+                    val idIdx = cursor.getColumnIndexOrThrow(android.provider.MediaStore.Audio.Media._ID)
+                    while (cursor.moveToNext()) {
+                        val title = cursor.getString(titleIdx) ?: continue
+                        val id = cursor.getLong(idIdx)
+                        val uri = android.content.ContentUris.withAppendedId(
+                            android.provider.MediaStore.Audio.Media.INTERNAL_CONTENT_URI,
+                            id,
+                        )
+                        items += "$groupLabel·$title" to "sys:$uri"
+                    }
+                }
+            }
+            items
+        }.getOrDefault(emptyList())
+    }
+    val pickSound = androidx.activity.compose.rememberLauncherForActivityResult(
+        androidx.activity.result.contract.ActivityResultContracts.OpenDocument(),
+    ) { uri ->
+        if (uri == null) return@rememberLauncherForActivityResult
+        scope.launch {
+            val saved = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                runCatching {
+                    val dir = cn.oarc.sleepymonitor.utils.FileHelper.importAudioDir(context)
+                    val displayName = queryAudioDisplayName(context, uri)
+                        ?: "audio_" + SimpleDateFormat("HHmmss_SSS", Locale.US).format(Date())
+                    val safeName = displayName.replace(Regex("[\\\\/:*?\"<>|]"), "_")
+                    val dest = java.io.File(dir, safeName)
+                    context.contentResolver.openInputStream(uri)?.use { input ->
+                        dest.outputStream().use { output -> input.copyTo(output) }
+                    } ?: return@runCatching null
+                    dest.name
+                }.getOrNull()
+            }
+            if (saved != null && saved !in settings.soundFiles) {
+                repo.setSoundFiles(settings.soundFiles + saved)
+            }
+        }
+    }
+
     Column(
         modifier = Modifier
             .fillMaxSize()
             .verticalScroll(rememberScrollState()),
     ) {
-        SamplingNotice(!settings.cameraEnabled, !settings.audioEnabled)
+        if (pluginsVisible) {
+            GroupSection(header = null) {
+                SubRow(title = "插件管理", summary = "检测组件与扩展", onClick = onOpenPlugins)
+            }
+            Spacer(Modifier.height(12.dp))
+        }
         GroupSection(header = null) {
             ToggleGroupBlock(
                 title = "触发与执行模式",
@@ -1048,9 +1122,520 @@ private fun AlertsGroupPage(
                 onSelect = { v -> scope.launch { repo.setAlarmMode(v) } },
             )
         }
+        if (settings.alarmMode == "global") {
+            Spacer(Modifier.height(16.dp))
+            ColumnBlockHeader("当")
+            AlertBlock {
+                AlertCheckRow(
+                    label = "画面变化",
+                    checked = "motion" in settings.alertTriggers,
+                    summary = "灵敏度 ${settings.motionSens}% · 持续 ${settings.motionDurMs}ms",
+                    onToggle = { on ->
+                        val next = settings.alertTriggers.toMutableSet()
+                        if (on) next += "motion" else next -= "motion"
+                        scope.launch { repo.setAlertTriggers(next) }
+                    },
+                    onEdit = { thresholdEditing = "motion" },
+                )
+                AlertCheckRow(
+                    label = "人形检测",
+                    checked = "human" in settings.alertTriggers,
+                    summary = "关键点 ${settings.humanSens} · 持续 ${settings.humanDurMs}ms",
+                    onToggle = { on ->
+                        val next = settings.alertTriggers.toMutableSet()
+                        if (on) next += "human" else next -= "human"
+                        scope.launch { repo.setAlertTriggers(next) }
+                    },
+                    onEdit = { thresholdEditing = "human" },
+                )
+                AlertCheckRow(
+                    label = "音量超阈",
+                    checked = "audio" in settings.alertTriggers,
+                    summary = "灵敏度 ${settings.audioSens}dB · 持续 ${settings.audioDurMs}ms",
+                    onToggle = { on ->
+                        val next = settings.alertTriggers.toMutableSet()
+                        if (on) next += "audio" else next -= "audio"
+                        scope.launch { repo.setAlertTriggers(next) }
+                    },
+                    onEdit = { thresholdEditing = "audio" },
+                )
+                AlertCheckRow(
+                    label = "设备移动",
+                    checked = "accel" in settings.alertTriggers,
+                    summary = "灵敏度 ${settings.accelSens}m/s² · 持续 ${settings.accelDurMs}ms",
+                    onToggle = { on ->
+                        val next = settings.alertTriggers.toMutableSet()
+                        if (on) next += "accel" else next -= "accel"
+                        scope.launch { repo.setAlertTriggers(next) }
+                    },
+                    onEdit = { thresholdEditing = "accel" },
+                )
+                AlertCheckRow(
+                    label = "监测开始",
+                    checked = "monitor_start" in settings.alertTriggers,
+                    onToggle = { on ->
+                        val next = settings.alertTriggers.toMutableSet()
+                        if (on) next += "monitor_start" else next -= "monitor_start"
+                        scope.launch { repo.setAlertTriggers(next) }
+                    },
+                )
+                AlertCheckRow(
+                    label = "监测结束",
+                    checked = "monitor_end" in settings.alertTriggers,
+                    onToggle = { on ->
+                        val next = settings.alertTriggers.toMutableSet()
+                        if (on) next += "monitor_end" else next -= "monitor_end"
+                        scope.launch { repo.setAlertTriggers(next) }
+                    },
+                )
+                AlertCheckRow(
+                    label = "录制开始",
+                    checked = "record_start" in settings.alertTriggers,
+                    onToggle = { on ->
+                        val next = settings.alertTriggers.toMutableSet()
+                        if (on) next += "record_start" else next -= "record_start"
+                        scope.launch { repo.setAlertTriggers(next) }
+                    },
+                )
+                AlertCheckRow(
+                    label = "录制结束",
+                    checked = "record_stop" in settings.alertTriggers,
+                    onToggle = { on ->
+                        val next = settings.alertTriggers.toMutableSet()
+                        if (on) next += "record_stop" else next -= "record_stop"
+                        scope.launch { repo.setAlertTriggers(next) }
+                    },
+                )
+            }
+            Spacer(Modifier.height(16.dp))
+            ColumnBlockHeader("就")
+            AlertBlock {
+                AlertCheckRow(
+                    label = "系统通知",
+                    checked = "notification" in settings.alertActions,
+                    summary = if (settings.notificationContent.isBlank())
+                        "内容：默认（{label} 触发 @ {time}）"
+                    else "内容：自定义（${settings.notificationContent.take(10)}…）",
+                    onToggle = { on ->
+                        val next = settings.alertActions.toMutableSet()
+                        if (on) next += "notification" else next -= "notification"
+                        scope.launch { repo.setAlertActions(next) }
+                    },
+                    onEdit = { editingNotif = true },
+                )
+                AlertCheckRow(
+                    label = "闪光灯闪烁",
+                    checked = "flashlight" in settings.alertActions,
+                    summary = if (settings.flashTimes == 0) "闪烁次数：无限循环" else "闪烁次数：${settings.flashTimes} 次",
+                    onToggle = { on ->
+                        val next = settings.alertActions.toMutableSet()
+                        if (on) next += "flashlight" else next -= "flashlight"
+                        scope.launch { repo.setAlertActions(next) }
+                    },
+                    onEdit = { flashEditing = true },
+                )
+                var recOpen by remember { mutableStateOf(false) }
+                Box {
+                    AlertCheckRow(
+                        label = "播放录音",
+                        checked = "sound_record" in settings.alertActions,
+                        summary = when {
+                            "sound_record" !in settings.alertActions -> null
+                            settings.soundSelected.isBlank() -> null
+                            else -> "文件：${settings.soundSelected}"
+                        },
+                        onToggle = { on ->
+                            val next = settings.alertActions.toMutableSet()
+                            if (on) next += "sound_record" else next -= "sound_record"
+                            scope.launch { repo.setAlertActions(next) }
+                        },
+                        onEdit = { recOpen = true },
+                    )
+                    RowActionPopup(recOpen, { recOpen = false }) {
+                        MenuItemRow(
+                            selected = settings.soundSelected.isBlank(),
+                            title = "内置闹铃（默认）",
+                            onClick = {
+                                scope.launch { repo.setSoundSelected("") }
+                                recOpen = false
+                            },
+                        )
+                        for (name in settings.soundFiles.sorted()) {
+                            MenuItemRow(
+                                selected = settings.soundSelected == name,
+                                title = name,
+                                onDelete = {
+                                    scope.launch {
+                                        kotlin.runCatching {
+                                            cn.oarc.sleepymonitor.utils.FileHelper.importAudioFile(context, name).delete()
+                                        }
+                                        repo.setSoundFiles(settings.soundFiles - name)
+                                        if (settings.soundSelected == name) repo.setSoundSelected("")
+                                    }
+                                },
+                                onClick = {
+                                    scope.launch { repo.setSoundSelected(name) }
+                                    recOpen = false
+                                },
+                            )
+                        }
+                        MenuItemRow(
+                            selected = false,
+                            title = "导入音频文件…",
+                            onClick = {
+                                recOpen = false
+                                pickSound.launch(arrayOf("audio/*"))
+                            },
+                        )
+                    }
+                }
+                var ringOpen by remember { mutableStateOf(false) }
+                Box {
+                    AlertCheckRow(
+                        label = "播放铃声",
+                        checked = "sound_ring" in settings.alertActions,
+                        summary = if ("sound_ring" in settings.alertActions && settings.ringSelected.startsWith("sys:"))
+                            "系统音频（已选）"
+                        else null,
+                        onToggle = { on ->
+                            val next = settings.alertActions.toMutableSet()
+                            if (on) next += "sound_ring" else next -= "sound_ring"
+                            scope.launch { repo.setAlertActions(next) }
+                        },
+                        onEdit = { ringOpen = true },
+                    )
+                    RowActionPopup(ringOpen, { ringOpen = false }) {
+                        MenuItemRow(
+                            selected = settings.ringSelected.isBlank(),
+                            title = "默认闹铃（系统）",
+                            onClick = {
+                                scope.launch { repo.setRingSelected("") }
+                                ringOpen = false
+                            },
+                        )
+                        sysPresets.forEach { (title, token) ->
+                            MenuItemRow(
+                                selected = settings.ringSelected == token,
+                                title = title,
+                                onClick = {
+                                    scope.launch { repo.setRingSelected(token) }
+                                    ringOpen = false
+                                },
+                            )
+                        }
+                    }
+                }
+            }
+        }
+        Spacer(Modifier.height(24.dp))
+    }
+    if (editingNotif) {
+        var text by remember { mutableStateOf(settings.notificationContent) }
+        AlertDialog(
+            onDismissRequest = { editingNotif = false },
+            title = { Text("自定义通知", fontWeight = FontWeight.Bold) },
+            text = {
+                Column {
+                    Text(
+                        "支持占位符：{label} 触发项名称、{time} 触发时间",
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        fontSize = 13.sp,
+                        lineHeight = 18.sp,
+                    )
+                    Spacer(Modifier.height(10.dp))
+                    OutlinedTextField(
+                        value = text,
+                        onValueChange = { text = it },
+                        placeholder = { Text("默认：{label} 触发 @ {time}") },
+                        minLines = 2,
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = {
+                    scope.launch { repo.setNotificationContent(text.trim()) }
+                    editingNotif = false
+                }) { Text("确定") }
+            },
+            dismissButton = {
+                TextButton(onClick = { editingNotif = false }) { Text("取消") }
+            },
+        )
+    }
+    if (flashEditing) {
+        var timesText by remember { mutableStateOf(settings.flashTimes.toString()) }
+        AlertDialog(
+            onDismissRequest = { flashEditing = false },
+            title = { Text("闪光灯闪烁 · 阈值") },
+            text = {
+                Column {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text("闪烁次数", color = MaterialTheme.colorScheme.onSurface, fontSize = 15.sp, modifier = Modifier.weight(1f))
+                        OutlinedTextField(
+                            value = timesText,
+                            onValueChange = { timesText = it.filter(Char::isDigit) },
+                            textStyle = LocalTextStyle.current.copy(textAlign = TextAlign.End),
+                            singleLine = true,
+                            modifier = Modifier.width(140.dp),
+                        )
+                    }
+                    Text(
+                        "0 = 无限循环（监测结束后自动停止）",
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        fontSize = 12.sp,
+                        modifier = Modifier.padding(top = 2.dp),
+                    )
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = {
+                    val t = timesText.toIntOrNull() ?: return@TextButton
+                    scope.launch { repo.setFlashTimes(t) }
+                    flashEditing = false
+                }) { Text("确定") }
+            },
+            dismissButton = {
+                TextButton(onClick = { flashEditing = false }) { Text("取消") }
+            },
+        )
+    }
+    thresholdEditing?.let { type ->
+        val curSens = when (type) {
+            "motion" -> settings.motionSens
+            "human" -> settings.humanSens
+            "accel" -> settings.accelSens
+            else -> settings.audioSens
+        }
+        val curDur = when (type) {
+            "motion" -> settings.motionDurMs
+            "human" -> settings.humanDurMs
+            "accel" -> settings.accelDurMs
+            else -> settings.audioDurMs
+        }
+        val label = when (type) {
+            "motion" -> "画面变化"
+            "human" -> "人形检测"
+            "accel" -> "设备移动"
+            else -> "音量超阈"
+        }
+        var sensText by remember(type) { mutableStateOf(curSens.toString()) }
+        var durText by remember(type) { mutableStateOf(curDur.toString()) }
+        AlertDialog(
+            onDismissRequest = { thresholdEditing = null },
+            title = { Text("$label · 阈值") },
+            text = {
+                Column {
+                    val sensDesc = when (type) {
+                        "audio" -> "dB，越大越难触发"
+                        "human" -> "所需可见关键点数"
+                        "accel" -> "m/s² 变化幅度"
+                        else -> "% 画面变化像素占比"
+                    }
+                    InputRow("灵敏度", sensText, { sensText = it.filter(Char::isDigit) }, sensDesc, numericOnly = true)
+                    Spacer(Modifier.height(14.dp))
+                    InputRow("持续时间", durText, { durText = it.filter(Char::isDigit) }, "毫秒；0=瞬时事件", numericOnly = true)
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = {
+                    val s = sensText.toIntOrNull() ?: return@TextButton
+                    val d = durText.toIntOrNull() ?: 0
+                    scope.launch {
+                        when (type) {
+                            "motion" -> repo.setMotionThreshold(s, d)
+                            "human" -> repo.setHumanThreshold(s, d)
+                            "accel" -> repo.setAccelThreshold(s, d)
+                            else -> repo.setAudioThreshold(s, d)
+                        }
+                    }
+                    thresholdEditing = null
+                }) { Text("确定") }
+            },
+            dismissButton = {
+                TextButton(onClick = { thresholdEditing = null }) { Text("取消") }
+            },
+        )
+    }
+}
+
+@Composable
+private fun AlertCheckRow(
+    label: String,
+    checked: Boolean,
+    summary: String? = null,
+    onToggle: (Boolean) -> Unit,
+    onEdit: (() -> Unit)? = null,
+) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clickable { onToggle(!checked) }
+            .padding(horizontal = 12.dp, vertical = 14.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Checkbox(checked = checked, onCheckedChange = { onToggle(it) })
+        Spacer(Modifier.width(4.dp))
+        Column(modifier = Modifier.weight(1f)) {
+            Text(label, color = MaterialTheme.colorScheme.onSurface, fontSize = 15.sp)
+            if (summary != null) {
+                Text(summary, color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 12.sp, lineHeight = 14.sp)
+            }
+        }
+        if (onEdit != null) {
+            IconButton(onClick = onEdit) {
+                Icon(
+                    Icons.Filled.MoreHoriz,
+                    contentDescription = "编辑阈值",
+                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+        }
+    }
+}
+@Composable
+private fun ColumnBlockHeader(text: String) {
+    Text(
+        text = text,
+        color = MaterialTheme.colorScheme.onSurface,
+        fontSize = 26.sp,
+        lineHeight = 30.sp,
+        fontWeight = FontWeight.Bold,
+        modifier = Modifier.padding(horizontal = 20.dp, vertical = 2.dp),
+    )
+}
+
+@Composable
+private fun AlertBlock(content: @Composable () -> Unit) {
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 12.dp)
+            .clip(RoundedCornerShape(16.dp))
+            .background(MaterialTheme.colorScheme.surfaceContainerLow),
+    ) {
+        content()
+    }
+}
+
+@Composable
+private fun RowActionPopup(
+    expanded: Boolean,
+    onDismiss: () -> Unit,
+    content: @Composable androidx.compose.foundation.layout.ColumnScope.() -> Unit,
+) {
+    if (!expanded) return
+    androidx.compose.ui.window.Popup(
+        alignment = Alignment.BottomEnd,
+        properties = androidx.compose.ui.window.PopupProperties(focusable = true),
+        onDismissRequest = onDismiss,
+    ) {
+        androidx.compose.material3.Surface(
+            shape = RoundedCornerShape(14.dp),
+            tonalElevation = 3.dp,
+            shadowElevation = 6.dp,
+            color = MaterialTheme.colorScheme.surfaceContainerHigh,
+        ) {
+            Column(
+                modifier = Modifier
+                    .widthIn(min = 230.dp, max = 300.dp)
+                    .heightIn(max = 340.dp)
+                    .verticalScroll(rememberScrollState())
+                    .padding(vertical = 6.dp),
+                content = content,
+            )
+        }
+    }
+}
+
+@Composable
+private fun MenuItemRow(
+    selected: Boolean,
+    title: String,
+    sub: String? = null,
+    onDelete: (() -> Unit)? = null,
+    onClick: () -> Unit,
+) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clickable { onClick() }
+            .padding(horizontal = 14.dp, vertical = 10.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text(
+            if (selected) "●" else "○",
+            color = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+            fontSize = 12.sp,
+        )
+        Spacer(Modifier.width(8.dp))
+        Column(Modifier.weight(1f)) {
+            Text(title, color = MaterialTheme.colorScheme.onSurface, fontSize = 15.sp, maxLines = 1)
+            if (sub != null) {
+                Text(sub, color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 12.sp)
+            }
+        }
+        if (onDelete != null) {
+            IconButton(onClick = onDelete, modifier = Modifier.size(28.dp)) {
+                Icon(Icons.Filled.Delete, contentDescription = "删除", tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(16.dp))
+            }
+        }
+    }
+}
+
+@Composable
+private fun PluginManagerPage(
+    repo: SettingsRepository,
+    settings: AppSettings,
+    onBack: () -> Unit,
+) {
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
+            .verticalScroll(rememberScrollState()),
+    ) {
+        GroupSection(header = "核心检测组件（随 APK 内置）") {
+            listOf(
+                "画面变化" to "motion",
+                "人形检测" to "human",
+                "音量超阈" to "audio",
+                "设备移动" to "accel",
+            ).forEach { (label, _) ->
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 16.dp, vertical = 12.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Text(label, color = MaterialTheme.colorScheme.onSurface, fontSize = 15.sp, modifier = Modifier.weight(1f))
+                    Box(
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(50))
+                            .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.12f))
+                            .padding(horizontal = 10.dp, vertical = 3.dp),
+                    ) {
+                        Text("内置", color = MaterialTheme.colorScheme.primary, fontSize = 12.sp)
+                    }
+                }
+            }
+        }
+        Spacer(Modifier.height(12.dp))
+        GroupSection(header = "检测扩展（按需下发）") {
+            Text(
+                text = "暂无可下载的检测扩展",
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                fontSize = 14.sp,
+                modifier = Modifier.padding(16.dp),
+            )
+        }
         Spacer(Modifier.height(24.dp))
     }
 }
+private fun queryAudioDisplayName(ctx: Context, uri: android.net.Uri): String? =
+    runCatching {
+        ctx.contentResolver.query(uri, arrayOf(android.provider.OpenableColumns.DISPLAY_NAME), null, null, null)
+            ?.use { c -> if (c.moveToFirst()) c.getString(0) else null }
+    }.getOrNull()
 
 @Composable
 private fun PermissionsGroupPage() {
