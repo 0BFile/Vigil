@@ -79,10 +79,12 @@ object FileHelper {
         val endMinute = endCal.get(Calendar.MINUTE)
 
         var out = pattern
+            .replace("yyyy", year.toString())
             .replace("YYYY", year.toString())
             .replace("YY", p2(year % 100))
-            .replace("MM", p2(month))
+            .replace("dd", p2(day))
             .replace("DD", p2(day))
+            .replace("MM", p2(month))
             .replace("HH", p2(hour))
             .replace("mm", p2(minute))
             .replace("SS", p2(sec))

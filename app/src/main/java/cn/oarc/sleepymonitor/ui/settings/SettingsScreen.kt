@@ -753,7 +753,7 @@ private fun RecordGroupPage(
     var namingPattern by remember { mutableStateOf(settings.namingPattern) }
     var segmentMinutes by remember { mutableIntStateOf(settings.segmentMinutes) }
     var maxMinutes by remember { mutableIntStateOf(settings.maxRecordMinutes) }
-    var loopGb by remember { mutableStateOf("") }
+    var loopGb by remember { mutableStateOf("0") }
     var splitSizeMb by remember { mutableIntStateOf(settings.splitSizeMb) }
     var saveResolution by remember { mutableStateOf("640*480") }
 
