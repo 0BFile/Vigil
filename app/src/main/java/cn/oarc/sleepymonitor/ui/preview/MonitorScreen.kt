@@ -486,6 +486,40 @@ fun MonitorScreen() {
         }
     }
 
+    val powerPrompt = appSettings.powerPrompt
+    DisposableEffect(powerPrompt) {
+        val receiver = object : android.content.BroadcastReceiver() {
+            override fun onReceive(ctx: Context?, intent: android.content.Intent?) {
+                if (intent?.action != android.content.Intent.ACTION_POWER_CONNECTED) return
+                val s = latestSettings
+                val startedNow = recorder.state.value is RecordState.Recording ||
+                    cn.oarc.sleepymonitor.service.MonitorStateBus.monitoring.value
+                when (s.powerPrompt) {
+                    "app_start" -> Toast.makeText(
+                        ctx, "检测到接入电源，如无需监测请及时结束",
+                        Toast.LENGTH_SHORT,
+                    ).show()
+                    "start" -> if (startedNow) Toast.makeText(
+                        ctx, "监测进行中且已接入电源，可放心长时间运行",
+                        Toast.LENGTH_SHORT,
+                    ).show()
+                    else -> Unit
+                }
+            }
+        }
+        runCatching {
+            androidx.core.content.ContextCompat.registerReceiver(
+                context,
+                receiver,
+                android.content.IntentFilter(android.content.Intent.ACTION_POWER_CONNECTED),
+                androidx.core.content.ContextCompat.RECEIVER_NOT_EXPORTED,
+            )
+        }.onFailure { Log.w("SM_POWER", "register failed", it) }
+        onDispose {
+            runCatching { context.unregisterReceiver(receiver) }
+        }
+    }
+
     val disabledHardware = listOfNotNull(
         "摄像头".takeIf { !appSettings.cameraEnabled },
         "麦克风".takeIf { !appSettings.audioEnabled },

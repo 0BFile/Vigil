@@ -695,8 +695,7 @@ private fun MonitorGroupPage(
         Spacer(Modifier.height(12.dp))
         GroupSection(header = "音频监测设置", enabled = settings.audioEnabled) {
             SubRow(
-                title = "分贝实时监测",
-                summary = "点击查看当前分贝值",
+                title = "分贝监测测试",
                 enabled = settings.audioEnabled,
                 onClick = { testDialog = "audio" },
             )
@@ -708,9 +707,12 @@ private fun MonitorGroupPage(
                 SubRow("ping测试")
             }
             SubRow(
-                title = "陀螺仪与加速度计实时监测",
-                summary = "点击查看当前加速度值",
+                title = "加速度计测试",
                 onClick = { testDialog = "accel" },
+            )
+            SubRow(
+                title = "陀螺仪测试",
+                onClick = { testDialog = "gyro" },
             )
         }
         Spacer(Modifier.height(24.dp))
@@ -1159,7 +1161,7 @@ private fun AlertsGroupPage(
                 onSelect = { v -> scope.launch { repo.setAlarmMode(v) } },
             )
         }
-        if (settings.alarmMode == "global") {
+        if (settings.alarmMode != "off") {
             Spacer(Modifier.height(16.dp))
             ColumnBlockHeader("当", "检测到")
             AlertBlock {
@@ -2020,7 +2022,25 @@ private fun RealTimeTestDialog(
     val ctx = LocalContext.current
     var value by remember { mutableStateOf(0.0) }
     var running by remember { mutableStateOf(false) }
-    val monitorRef = remember { mutableStateOf<Any?>(null) }
+    var accelMag by remember { mutableStateOf(0.0) }
+    var gyroMag by remember { mutableStateOf(0.0) }
+    val manager = remember { ctx.getSystemService(android.content.Context.SENSOR_SERVICE) as? android.hardware.SensorManager }
+    val listener = remember {
+        object : android.hardware.SensorEventListener {
+            override fun onSensorChanged(event: android.hardware.SensorEvent) {
+                val mag = kotlin.math.sqrt(
+                    event.values[0] * event.values[0] + event.values[1] * event.values[1] + event.values[2] * event.values[2],
+                )
+                if (event.sensor.type == android.hardware.Sensor.TYPE_ACCELEROMETER) {
+                    accelMag = mag.toDouble()
+                } else {
+                    gyroMag = mag.toDouble()
+                }
+            }
+            override fun onAccuracyChanged(sensor: android.hardware.Sensor?, accuracy: Int) = Unit
+        }
+    }
+    val listenerRef = remember { mutableStateOf<Any?>(null) }
     DisposableEffect(type) {
         if (type == "audio") {
             val m = AudioMonitor(
@@ -2029,38 +2049,54 @@ private fun RealTimeTestDialog(
                 onLevel = { value = it },
             )
             running = m.start(ctx)
-            monitorRef.value = m
+            listenerRef.value = m
         } else {
-            val m = AccelMonitor(
-                threshold = 0f,
-                cooldownMs = 100L,
-                onLevel = { value = it.toDouble() },
-            )
-            running = m.start(ctx)
-            monitorRef.value = m
+            val accel = manager?.getDefaultSensor(android.hardware.Sensor.TYPE_ACCELEROMETER)
+            val gyro = manager?.getDefaultSensor(android.hardware.Sensor.TYPE_GYROSCOPE)
+            val accelOk = accel != null && manager?.registerListener(listener, accel, android.hardware.SensorManager.SENSOR_DELAY_GAME) == true
+            val gyroOk = gyro != null && manager?.registerListener(listener, gyro, android.hardware.SensorManager.SENSOR_DELAY_GAME) == true
+            running = accelOk || gyroOk
         }
         onDispose {
-            when (val m = monitorRef.value) {
-                is AudioMonitor -> m.stop()
-                is AccelMonitor -> m.stop()
-                else -> {}
+            if (type == "audio") {
+                when (val m = listenerRef.value) {
+                    is AudioMonitor -> m.stop()
+                    else -> {}
+                }
+            } else {
+                manager?.unregisterListener(listener)
             }
+            listenerRef.value = null
         }
     }
     AlertDialog(
         onDismissRequest = onClose,
-        title = { Text(if (type == "audio") "分贝实时监测" else "加速度实时监测") },
+        title = { Text(if (type == "audio") "分贝监测测试" else "陀螺仪与加速度计实时监测") },
         text = {
-            Column(modifier = Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
+            Column(modifier = Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                if (type == "audio") {
+                    Text(
+                        text = "%.2f dB".format(value),
+                        color = MaterialTheme.colorScheme.onSurface,
+                        fontSize = 40.sp,
+                        fontWeight = FontWeight.Bold,
+                    )
+                } else {
+                    Text(
+                        text = "加速度 %.3f m/s²".format(accelMag),
+                        color = MaterialTheme.colorScheme.onSurface,
+                        fontSize = 26.sp,
+                        fontWeight = FontWeight.Bold,
+                    )
+                    Text(
+                        text = "角速度 %.3f rad/s".format(gyroMag),
+                        color = MaterialTheme.colorScheme.onSurface,
+                        fontSize = 26.sp,
+                        fontWeight = FontWeight.Bold,
+                    )
+                }
                 Text(
-                    text = if (type == "audio") "%.1f dB".format(value) else "%.2f m/s2".format(value),
-                    color = MaterialTheme.colorScheme.onSurface,
-                    fontSize = 40.sp,
-                    fontWeight = FontWeight.Bold,
-                )
-                Spacer(Modifier.height(8.dp))
-                Text(
-                    text = if (running) "实时采集中…" else "无法启动采样（缺少权限）",
+                    text = if (running) "实时采集中…（静置加速计≈9.8）" else "无法启动采样（缺少传感器/权限）",
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     fontSize = 13.sp,
                 )
