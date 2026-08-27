@@ -4,6 +4,7 @@ import android.Manifest
 import android.content.Context
 import android.content.Intent
 import android.media.RingtoneManager
+import android.widget.Toast
 import android.content.pm.PackageManager
 import java.text.SimpleDateFormat
 import java.util.Date
@@ -605,7 +606,13 @@ private fun SamplingGroupPage(
             ) { _ -> }
             DropdownSubRow(
                 "分辨率",
-                listOf(Opt("1080p", "1080p"), Opt("720p", "720p"), Opt("480p", "480p")),
+                    listOf(
+                        Opt("640*480", "640×480"),
+                        Opt("1280*960", "1280×960"),
+                        Opt("1920*1440", "1920×1440"),
+                        Opt("2560*1920", "2560×1920"),
+                        Opt("3840*2880", "3840×2880"),
+                    ),
                 settings.resolution,
                 enabled = settings.cameraEnabled,
             ) { v ->
@@ -704,10 +711,14 @@ private fun MonitorGroupPage(
         GroupSection(header = "其他监测设置") {
             if (settings.advancedEnabled) {
                 InputRow("curl保活间隔(s)", curl, { curl = it }, "允许1位小数")
-                SubRow("ping测试")
+                SubRow(
+                    title = "ping测试",
+                    onClick = { testDialog = "ping" },
+                )
             }
             SubRow(
                 title = "加速度计测试",
+                summary = "静置手机时约为9.8",
                 onClick = { testDialog = "accel" },
             )
             SubRow(
@@ -719,10 +730,14 @@ private fun MonitorGroupPage(
     }
 
     if (testDialog != null) {
-        RealTimeTestDialog(
-            type = testDialog!!,
-            onClose = { testDialog = null },
-        )
+        if (testDialog == "ping") {
+            PingTestDialog(onClose = { testDialog = null })
+        } else {
+            RealTimeTestDialog(
+                type = testDialog!!,
+                onClose = { testDialog = null },
+            )
+        }
     }
 }
 
@@ -2050,12 +2065,12 @@ private fun RealTimeTestDialog(
             )
             running = m.start(ctx)
             listenerRef.value = m
+        } else if (type == "gyro") {
+            val gyro = manager?.getDefaultSensor(android.hardware.Sensor.TYPE_GYROSCOPE)
+            running = gyro != null && manager?.registerListener(listener, gyro, android.hardware.SensorManager.SENSOR_DELAY_GAME) == true
         } else {
             val accel = manager?.getDefaultSensor(android.hardware.Sensor.TYPE_ACCELEROMETER)
-            val gyro = manager?.getDefaultSensor(android.hardware.Sensor.TYPE_GYROSCOPE)
-            val accelOk = accel != null && manager?.registerListener(listener, accel, android.hardware.SensorManager.SENSOR_DELAY_GAME) == true
-            val gyroOk = gyro != null && manager?.registerListener(listener, gyro, android.hardware.SensorManager.SENSOR_DELAY_GAME) == true
-            running = accelOk || gyroOk
+            running = accel != null && manager?.registerListener(listener, accel, android.hardware.SensorManager.SENSOR_DELAY_GAME) == true
         }
         onDispose {
             if (type == "audio") {
@@ -2071,7 +2086,7 @@ private fun RealTimeTestDialog(
     }
     AlertDialog(
         onDismissRequest = onClose,
-        title = { Text(if (type == "audio") "分贝监测测试" else "陀螺仪与加速度计实时监测") },
+        title = { Text(if (type == "audio") "分贝监测测试" else if (type == "gyro") "陀螺仪测试" else "加速度计测试") },
         text = {
             Column(modifier = Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 if (type == "audio") {
@@ -2081,22 +2096,23 @@ private fun RealTimeTestDialog(
                         fontSize = 40.sp,
                         fontWeight = FontWeight.Bold,
                     )
-                } else {
+                } else if (type == "gyro") {
                     Text(
-                        text = "加速度 %.3f m/s²".format(accelMag),
+                        text = "%.3f rad/s".format(gyroMag),
                         color = MaterialTheme.colorScheme.onSurface,
-                        fontSize = 26.sp,
+                        fontSize = 40.sp,
                         fontWeight = FontWeight.Bold,
                     )
+                } else {
                     Text(
-                        text = "角速度 %.3f rad/s".format(gyroMag),
+                        text = "%.3f m/s²".format(accelMag),
                         color = MaterialTheme.colorScheme.onSurface,
-                        fontSize = 26.sp,
+                        fontSize = 40.sp,
                         fontWeight = FontWeight.Bold,
                     )
                 }
                 Text(
-                    text = if (running) "实时采集中…（静置加速计≈9.8）" else "无法启动采样（缺少传感器/权限）",
+                    text = if (running) "实时采集中…" else "无法启动采样（缺少传感器/权限）",
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     fontSize = 13.sp,
                 )
@@ -2106,4 +2122,77 @@ private fun RealTimeTestDialog(
             TextButton(onClick = onClose) { Text("关闭") }
         },
     )
+}
+
+
+@Composable
+private fun PingTestDialog(
+    onClose: () -> Unit,
+) {
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    var host by remember { mutableStateOf("") }
+    var testing by remember { mutableStateOf(false) }
+    AlertDialog(
+        onDismissRequest = { if (!testing) onClose() },
+        title = { Text("Ping测试", fontWeight = FontWeight.Bold) },
+        text = {
+            Column {
+                OutlinedTextField(
+                    value = host,
+                    onValueChange = { host = it },
+                    singleLine = true,
+                    placeholder = { Text("输入网址或地址") },
+                    modifier = Modifier.fillMaxWidth(),
+                )
+                Spacer(Modifier.height(4.dp))
+                Text(
+                    text = "点击下方[测试]将发送3次ping",
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    fontSize = 12.sp,
+                    lineHeight = 15.sp,
+                )
+            }
+        },
+        confirmButton = {
+            TextButton(
+                enabled = !testing && host.isNotBlank(),
+                onClick = {
+                    scope.launch {
+                        testing = true
+                        val result = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                            runPing(host.trim())
+                        }
+                        testing = false
+                        Toast.makeText(context, result, Toast.LENGTH_SHORT).show()
+                    }
+                },
+            ) { Text(if (testing) "测试中…" else "测试") }
+        },
+        dismissButton = {
+            TextButton(enabled = !testing, onClick = onClose) { Text("取消") }
+        },
+    )
+}
+
+private data class PingOutcome(val success: Int, val avgMs: String)
+
+private fun runPing(host: String): String {
+    val outcome = try {
+        val process = java.lang.Runtime.getRuntime().exec(arrayOf("ping", "-c", "3", host))
+        val text = process.inputStream.bufferedReader().readText()
+        process.waitFor()
+        val success = text.lineSequence().count { it.contains("time=") || it.contains(" time ") }
+        val avg = Regex("(?:avg|rtt)\\s*=\\s*([0-9.]+/)[0-9.]+/[0-9.]+", RegexOption.IGNORE_CASE)
+            .find(text)?.groupValues?.getOrNull(1)
+        if (success >= 1) {
+            val avgMs = avg?.trimEnd('/') ?: "—"
+            "成功率($success/3) · 平均延迟 $avgMs ms"
+        } else {
+            "成功率(0/3) · 无法连通 $host"
+        }
+    } catch (e: Exception) {
+        "ping失败：${e.message}"
+    }
+    return outcome
 }
