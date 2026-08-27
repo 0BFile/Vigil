@@ -61,7 +61,7 @@ val SETTINGS_GROUPS = listOf(
     SettingsGroup("通用与界面设置", Icons.Filled.Tune, Color(0xFF1E88E5), listOf("语言", "深色模式", "监测时启用全屏黑色遮罩", "生物识别", "接入电源提示", "使用唤醒锁", "系统锁定后App行为", "后台保活引导")),
     SettingsGroup("采样设置", Icons.Filled.Videocam, Color(0xFF8E24AA), listOf("画面采样开关", "默认摄像头", "分辨率", "帧率范围", "音频采样开关", "解析度", "麦克风测试")),
     SettingsGroup("监测设置", Icons.Filled.Sensors, Color(0xFF00897B), listOf("监测画面范围", "分辨率", "抽帧", "识别触发测试", "分贝触发测试", "curl保活间隔", "ping测试", "陀螺仪与加速度计测试")),
-    SettingsGroup("告警与触发设置", Icons.Filled.Notifications, Color(0xFFF4511E), listOf("关闭 / 全局 / 映射")),
+    SettingsGroup("触发与告警设置", Icons.Filled.Notifications, Color(0xFFF4511E), listOf("关闭 / 全局 / 映射")),
     SettingsGroup("录制设置", Icons.Filled.FiberManualRecord, Color(0xFF43A047), listOf("录制开关", "文件存储位置", "隐藏相册", "按每次开始分文件夹保存", "声音视频分开保存", "文件命名方式", "保存分辨率设置", "非触发时抽帧", "触发时抽帧", "时间水印", "记录事件log", "每X分钟分片", "循环录制覆盖设置", "最长录制时间")),
     SettingsGroup("系统权限设置", Icons.Filled.Security, Color(0xFF3949AB), emptyList()),
     SettingsGroup("关于", Icons.Filled.Info, Color(0xFF6D4C41), listOf("版本号", "项目地址", "反馈与建议", "导出日志", "帮助文档", "开源项目使用声明", "隐私政策/使用条款")),

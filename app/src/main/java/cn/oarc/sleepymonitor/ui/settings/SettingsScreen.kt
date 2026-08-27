@@ -366,7 +366,7 @@ private fun SettingsDetailPage(
                     "采样设置" -> SamplingGroupPage(repo, scope, settings)
                     "监测设置" -> MonitorGroupPage(repo, scope, settings)
                     "录制设置" -> RecordGroupPage(repo, scope, settings, onOpenStorage = { openSub = "storage" })
-                    "告警与触发设置" -> AlertsGroupPage(repo, scope, settings, pluginsVisible = true, onOpenPlugins = { openSub = "plugins" })
+                    "触发与告警设置" -> AlertsGroupPage(repo, scope, settings, pluginsVisible = true, onOpenPlugins = { openSub = "plugins" })
                     "系统权限设置" -> PermissionsGroupPage(repo, scope, settings)
                     "关于" -> AboutGroupPage()
                     "实验性设置" -> ExperimentalGroupPage(repo, scope, settings, onEnterDebug)
