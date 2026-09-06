@@ -11,7 +11,7 @@ object DiagLog {
     private const val SUB_DIR = "diag"
     private const val RETENTION_MS = 7L * 24 * 60 * 60 * 1000
     private const val PARSE_MAX_BYTES = 256L * 1024
-    private const val PARSE_DIR = "Data/diag"
+    private const val PARSE_DIR = "diag"
     private val lock = Any()
     private val parseLock = Any()
     private val parseExecutor = java.util.concurrent.Executors.newSingleThreadExecutor()

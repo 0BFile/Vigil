@@ -864,6 +864,13 @@ fun MonitorScreen() {
                                 background = Color.DarkGray,
                                 foreground = Color.White,
                             )
+                        } else if (monitoring) {
+                            CircleIconButton(
+                                icon = Icons.Filled.SensorsOff,
+                                onClick = {},
+                                background = Color(0x33FF9800),
+                                foreground = Color(0xFFFFD180),
+                            )
                         } else {
                             CircleIconButton(
                                 icon = Icons.Filled.History,
@@ -1084,6 +1091,13 @@ private fun PreviewAndControls(
                         onClick = {},
                         background = Color.DarkGray,
                         foreground = Color.White,
+                    )
+                } else if (started) {
+                    CircleIconButton(
+                        icon = Icons.Filled.SensorsOff,
+                        onClick = {},
+                        background = Color(0x33FF9800),
+                        foreground = Color(0xFFFFD180),
                     )
                 } else {
                     CircleIconButton(
@@ -1392,13 +1406,21 @@ private fun RightPanel(
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
                     Text(
-                        text = if (recording) "正在录制" else "未在录制",
+                        text = when {
+                            recording -> "正在录制"
+                            monitoring -> "正在监测"
+                            else -> "未在录制"
+                        },
                         color = Color.White,
                         fontSize = 16.sp,
                         lineHeight = 18.sp,
                         modifier = Modifier
                             .background(
-                                if (recording) Color(0xFFE53935) else Color(0xFF757575),
+                                when {
+                                    recording -> Color(0xFFE53935)
+                                    monitoring -> Color(0xFFFF9800)
+                                    else -> Color(0xFF757575)
+                                },
                                 shape = RoundedCornerShape(50),
                             )
                             .padding(horizontal = 16.dp, vertical = 5.dp),

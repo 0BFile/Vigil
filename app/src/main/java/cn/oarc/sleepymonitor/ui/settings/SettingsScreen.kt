@@ -1035,6 +1035,30 @@ private fun StorageLocationPage(
                 )
                 NewDirectoryButton(onClick = { audioPicker.launch(null) })
             }
+            Spacer(Modifier.height(16.dp))
+            Text(
+                "SMB 网络存储",
+                color = MaterialTheme.colorScheme.primary,
+                fontSize = 13.sp,
+                modifier = Modifier.padding(start = 32.dp, bottom = 6.dp),
+            )
+            GroupSection(header = null) {
+                SwitchSubRow(
+                    title = "启用 SMB 存储",
+                    checked = settings.smbEnabled,
+                    desc = "将录像同步上传到局域网 SMB 共享",
+                ) { v ->
+                    scope.launch { repo.setSmbEnabled(v) }
+                }
+                if (settings.smbEnabled) {
+                    InputSubBlock(
+                        "SMB 路径",
+                        settings.smbPath,
+                        { v -> scope.launch { repo.setSmbPath(v) } },
+                        "smb://服务器/共享目录",
+                    )
+                }
+            }
             Spacer(Modifier.height(24.dp))
         }
     }
@@ -1202,25 +1226,48 @@ private fun AlertsGroupPage(
             )
         }
         Spacer(Modifier.height(6.dp))
-        if (settings.alarmMode == "off") {
-            Box(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 16.dp)
-                    .clip(RoundedCornerShape(10.dp))
-                    .background(MaterialTheme.colorScheme.errorContainer.copy(alpha = 0.35f))
-                    .padding(horizontal = 12.dp, vertical = 8.dp),
-            ) {
-                Text(
-                    text = "触发与告警方式为关闭；如需仅监测不告警，请切换为全局模式并取消勾选所有告警",
-                    color = MaterialTheme.colorScheme.onErrorContainer,
-                    fontSize = 12.sp,
-                    lineHeight = 15.sp,
-                )
+        when (settings.alarmMode) {
+            "off" -> {
+                Spacer(Modifier.height(16.dp))
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 16.dp)
+                        .clip(RoundedCornerShape(10.dp))
+                        .background(MaterialTheme.colorScheme.errorContainer.copy(alpha = 0.35f))
+                        .padding(horizontal = 12.dp, vertical = 8.dp),
+                ) {
+                    Text(
+                        text = "触发与告警方式为关闭；如需仅监测不告警，请切换为全局模式并取消勾选所有告警",
+                        color = MaterialTheme.colorScheme.onErrorContainer,
+                        fontSize = 12.sp,
+                        lineHeight = 15.sp,
+                    )
+                }
             }
+            "map" -> {
+                Spacer(Modifier.height(16.dp))
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 16.dp)
+                        .clip(RoundedCornerShape(10.dp))
+                        .background(MaterialTheme.colorScheme.surfaceContainerHigh)
+                        .padding(horizontal = 12.dp, vertical = 8.dp),
+                ) {
+                    Text(
+                        text = "映射模式：请为各触发源配置映射到执行动作的规则",
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        fontSize = 12.sp,
+                        lineHeight = 15.sp,
+                    )
+                }
+            }
+            else -> Unit
         }
-        Spacer(Modifier.height(16.dp))
-        ColumnBlockHeader("当", "检测到")
+        if (settings.alarmMode == "global") {
+            Spacer(Modifier.height(16.dp))
+            ColumnBlockHeader("当", "检测到")
             AlertBlock {
                 AlertCheckRow(
                     label = "画面变化",
@@ -1419,6 +1466,7 @@ private fun AlertsGroupPage(
                     }
                 }
             }
+        }
         Spacer(Modifier.height(24.dp))
     }
     if (editingNotif) {

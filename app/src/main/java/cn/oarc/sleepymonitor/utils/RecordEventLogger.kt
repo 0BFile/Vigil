@@ -33,7 +33,7 @@ object RecordEventLogger {
 
     private fun materialize() {
         val ctx = appContext ?: return
-        val dir = File(ctx.getExternalFilesDir(null), "Data/record").apply { mkdirs() }
+        val dir = File(ctx.getExternalFilesDir(null), "record").apply { mkdirs() }
         val f = File(
             dir,
             "rec_" + SimpleDateFormat("yyyyMMdd_HHmmss", Locale.US).format(Date(startMs)) + ".log",

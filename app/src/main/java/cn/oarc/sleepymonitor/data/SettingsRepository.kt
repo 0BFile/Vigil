@@ -74,6 +74,8 @@ private object Keys {
 val SIZE_SPLIT_ENABLED = booleanPreferencesKey("size_split_enabled")
 val NOTIFY_MISSING_PERM = booleanPreferencesKey("notify_missing_perm")
 val SPLIT_SIZE_MB = intPreferencesKey("split_size_mb")
+val SMB_ENABLED = booleanPreferencesKey("smb_enabled")
+val SMB_PATH = stringPreferencesKey("smb_path")
 }
 
 data class AppSettings(
@@ -137,6 +139,8 @@ data class AppSettings(
     val storeAudio: Boolean = true,
     val sizeSplitEnabled: Boolean = false,
     val splitSizeMb: Int = 2048,
+    val smbEnabled: Boolean = false,
+    val smbPath: String = "",
     val notifyMissingPerm: Boolean = true,
 )
 
@@ -206,6 +210,8 @@ class SettingsRepository(private val context: Context) {
             storeAudio = p[Keys.STORE_AUDIO] ?: true,
             sizeSplitEnabled = p[Keys.SIZE_SPLIT_ENABLED] ?: false,
             splitSizeMb = p[Keys.SPLIT_SIZE_MB] ?: 2048,
+            smbEnabled = p[Keys.SMB_ENABLED] ?: false,
+            smbPath = p[Keys.SMB_PATH] ?: "",
             notifyMissingPerm = p[Keys.NOTIFY_MISSING_PERM] ?: true,
         )
     }
@@ -425,4 +431,6 @@ class SettingsRepository(private val context: Context) {
     suspend fun setSizeSplitEnabled(v: Boolean) { context.dataStore.edit { it[Keys.SIZE_SPLIT_ENABLED] = v } }
     suspend fun setNotifyMissingPerm(v: Boolean) { context.dataStore.edit { it[Keys.NOTIFY_MISSING_PERM] = v } }
     suspend fun setSplitSizeMb(v: Int) { context.dataStore.edit { it[Keys.SPLIT_SIZE_MB] = v } }
+    suspend fun setSmbEnabled(v: Boolean) { context.dataStore.edit { it[Keys.SMB_ENABLED] = v } }
+    suspend fun setSmbPath(v: String) { context.dataStore.edit { it[Keys.SMB_PATH] = v } }
 }
