@@ -196,7 +196,13 @@ fun HistoryDetailScreen(
         EventsSection(
             modifier = m,
             events = item.events,
-            onEventClick = { e -> seekTo(e.startSec) },
+            onEventClick = { e ->
+                if (videoUri == null) {
+                    Toast.makeText(context, "该记录无视频，无法跳转", Toast.LENGTH_SHORT).show()
+                } else {
+                    seekTo(e.startSec)
+                }
+            },
         )
     }
 
@@ -410,6 +416,19 @@ private fun EventsSection(
             }
         }
         LazyColumn {
+            if (events.isEmpty()) {
+                item(key = "empty") {
+                    Text(
+                        text = "暂无事件",
+                        color = Color.White.copy(alpha = 0.45f),
+                        fontSize = 14.sp,
+                        textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(vertical = 24.dp),
+                    )
+                }
+            }
             items(events) { e ->
                 Row(
                     modifier = Modifier

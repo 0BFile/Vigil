@@ -47,6 +47,7 @@ import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
@@ -87,6 +88,7 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
@@ -108,6 +110,10 @@ import cn.oarc.sleepymonitor.sensor.AccelMonitor
 import cn.oarc.sleepymonitor.utils.FileHelper
 import kotlin.math.roundToInt
 import kotlinx.coroutines.launch
+import java.io.File
+import kotlinx.coroutines.withContext
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.Dispatchers
 
 private data class PermissionItem(
     val label: String,
@@ -364,7 +370,6 @@ private fun SettingsDetailPage(
                 when (title) {
                     "通用与界面设置" -> GeneralGroupPage(repo, scope, settings)
                     "采样设置" -> SamplingGroupPage(repo, scope, settings)
-                    "监测设置" -> MonitorGroupPage(repo, scope, settings)
                     "录制设置" -> RecordGroupPage(repo, scope, settings, onOpenStorage = { openSub = "storage" })
                     "触发与告警设置" -> AlertsGroupPage(repo, scope, settings, pluginsVisible = true, onOpenPlugins = { openSub = "plugins" })
                     "系统权限设置" -> PermissionsGroupPage(repo, scope, settings)
@@ -513,6 +518,22 @@ private fun GeneralGroupPage(
         }
         Spacer(Modifier.height(10.dp))
         GroupSection(header = null) {
+            val cacheContext = LocalContext.current
+            SubRow(
+                title = "清除缓存",
+                summary = "清理临时文件与诊断日志，不影响录像与配置",
+                onClick = {
+                    scope.launch {
+                        val freed = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                            clearCache(cacheContext)
+                        }
+                        Toast.makeText(cacheContext, "已清除缓存 $freed MB", Toast.LENGTH_SHORT).show()
+                    }
+                },
+            )
+        }
+        Spacer(Modifier.height(10.dp))
+        GroupSection(header = null) {
             val onboardContext = LocalContext.current
             SubRow(
                 title = "初次启动引导",
@@ -582,21 +603,20 @@ private fun SamplingGroupPage(
     scope: kotlinx.coroutines.CoroutineScope,
     settings: AppSettings,
 ) {
+    val context = LocalContext.current
     var fpsRange by remember(settings.fpsMin, settings.fpsMax) {
         mutableStateOf(settings.fpsMin.toFloat()..settings.fpsMax.toFloat())
     }
+    var testDialog by remember { mutableStateOf<String?>(null) }
+    val cameraOff = !settings.cameraEnabled
+    val audioOff = !settings.audioEnabled
     Column(
         modifier = Modifier
             .fillMaxSize()
             .verticalScroll(rememberScrollState()),
     ) {
-        Text(
-            text = "增加采样率会增大发热与耗电，效果可能更差",
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-            fontSize = 13.sp,
-            modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp),
-        )
-        GroupSection(header = "画面采样设置") {
+        SamplingNotice(cameraOff, audioOff)
+        GroupSection(header = "画面", enabled = settings.cameraEnabled) {
             SwitchSubRow("画面采样开关", settings.cameraEnabled) { v ->
                 scope.launch { repo.setCameraEnabled(v) }
             }
@@ -606,16 +626,18 @@ private fun SamplingGroupPage(
                 if (settings.cameraEnabled) "back" else "front",
                 enabled = settings.cameraEnabled,
             ) { _ -> }
+            SubRow("采样画面范围", summary = "全（预览界面缩放）", enabled = settings.cameraEnabled)
             DropdownSubRow(
                 "分辨率",
-                    listOf(
-                        Opt("640*480", "640×480"),
-                        Opt("1280*960", "1280×960"),
-                        Opt("1920*1440", "1920×1440"),
-                        Opt("2560*1920", "2560×1920"),
-                        Opt("3840*2880", "3840×2880"),
-                    ),
-                settings.resolution,
+                listOf(
+                    Opt("640*480", "640×480"),
+                    Opt("1280*960", "1280×960"),
+                    Opt("1920*1440", "1920×1440"),
+                    Opt("2560*1920", "2560×1920"),
+                    Opt("3840*2880", "3840×2880"),
+                    Opt("1080p", "1080p"),
+                ),
+                if (settings.resolution == "1080p") "1080p" else settings.resolution,
                 enabled = settings.cameraEnabled,
             ) { v ->
                 scope.launch { repo.setResolution(v) }
@@ -646,9 +668,34 @@ private fun SamplingGroupPage(
                     },
                 )
             }
+            SubRow("监测画面范围", summary = "全（预览界面框划）", enabled = settings.cameraEnabled)
+            if (settings.advancedEnabled) {
+                DropdownSubRow(
+                    "监测使用的分辨率",
+                    listOf(Opt("full", "全"), Opt("1080p", "1080p"), Opt("720p", "720p")),
+                    settings.monitorResolution,
+                    enabled = settings.cameraEnabled,
+                ) { v ->
+                    scope.launch { repo.setMonitorResolution(v) }
+                }
+                InputRow(
+                    "监测使用的抽帧",
+                    "${settings.monitorFrameSkip}",
+                    { v -> scope.launch { repo.setMonitorFrameSkip(v.toIntOrNull()?.coerceAtLeast(0) ?: 0) } },
+                    "每X个画面只取1个，0=不监测",
+                    numericOnly = true,
+                    enabled = settings.cameraEnabled,
+                )
+            }
+            SubRow(
+                title = "识别触发测试",
+                summary = "模拟触发：拉起浮窗弹卡",
+                showChevron = false,
+                onClick = { OverlayLauncher.launch(context) },
+            )
         }
         Spacer(Modifier.height(12.dp))
-        GroupSection(header = "音频采样设置") {
+        GroupSection(header = "音频", enabled = settings.audioEnabled) {
             SwitchSubRow("音频采样开关", settings.audioEnabled) { v ->
                 scope.launch { repo.setAudioEnabled(v) }
             }
@@ -660,88 +707,57 @@ private fun SamplingGroupPage(
             ) { v ->
                 scope.launch { repo.setAudioSampleRate(v.toIntOrNull() ?: 44100) }
             }
-            SubRow("麦克风测试", enabled = settings.audioEnabled)
-        }
-        Spacer(Modifier.height(24.dp))
-    }
-}
-
-@Composable
-private fun MonitorGroupPage(
-    repo: SettingsRepository,
-    scope: kotlinx.coroutines.CoroutineScope,
-    settings: AppSettings,
-) {
-    var curl by remember { mutableStateOf("") }
-    val context = LocalContext.current
-    var testDialog by remember { mutableStateOf<String?>(null) }
-    val cameraOff = !settings.cameraEnabled
-    val audioOff = !settings.audioEnabled
-    Column(
-        modifier = Modifier
-            .fillMaxSize()
-            .verticalScroll(rememberScrollState()),
-    ) {
-        SamplingNotice(cameraOff, audioOff)
-        GroupSection(header = "画面监测设置", enabled = settings.cameraEnabled) {
-            SubRow("监测画面范围", enabled = settings.cameraEnabled)
-            if (settings.advancedEnabled) {
-                DropdownSubRow(
-                    "分辨率",
-                    listOf(Opt("full", "全"), Opt("1080p", "1080p"), Opt("720p", "720p")),
-                    "full",
-                    enabled = settings.cameraEnabled,
-                ) { _ -> }
-                InputRow(
-                    "抽帧", "${settings.frameSkipNormal}",
-                    { v -> scope.launch { repo.setFrameSkipNormal(v.toIntOrNull() ?: 6) } },
-                    "每X个画面只取1个",
-                    numericOnly = true,
-                    enabled = settings.cameraEnabled,
-                )
-            }
-        }
-        Spacer(Modifier.height(12.dp))
-        GroupSection(header = "音频监测设置", enabled = settings.audioEnabled) {
             SubRow(
-                title = "分贝监测测试",
+                title = "分贝触发测试",
                 enabled = settings.audioEnabled,
                 onClick = { testDialog = "audio" },
             )
         }
         Spacer(Modifier.height(12.dp))
-        GroupSection(header = "其他监测设置") {
+        GroupSection(header = "其他") {
             if (settings.advancedEnabled) {
-                InputRow("curl保活间隔(s)", curl, { curl = it }, "允许1位小数")
+                SwitchSubRow("curl", settings.curlEnabled) { v ->
+                    scope.launch { repo.setCurlEnabled(v) }
+                }
+                if (settings.curlEnabled) {
+                    InputSubBlock("curl地址", settings.curlUrl, { v ->
+                        scope.launch { repo.setCurlUrl(v) }
+                    }, "https://...")
+                    InputRow("curl保活发送间隔(s)", settings.curlKeepalive, { v ->
+                        scope.launch { repo.setCurlKeepalive(v) }
+                    }, "允许1位小数")
+                }
+                SubRow(
+                    title = "curl测试",
+                    onClick = { testDialog = "curltest" },
+                )
                 SubRow(
                     title = "ping测试",
                     onClick = { testDialog = "ping" },
                 )
             }
             SubRow(
+                title = "陀螺仪测试",
+                onClick = { testDialog = "gyro" },
+            )
+            SubRow(
                 title = "加速度计测试",
                 summary = "静置手机时约为9.8",
                 onClick = { testDialog = "accel" },
-            )
-            SubRow(
-                title = "陀螺仪测试",
-                onClick = { testDialog = "gyro" },
             )
         }
         Spacer(Modifier.height(24.dp))
     }
 
-    if (testDialog != null) {
-        if (testDialog == "ping") {
-            PingTestDialog(onClose = { testDialog = null })
-        } else {
-            RealTimeTestDialog(
-                type = testDialog!!,
-                onClose = { testDialog = null },
-            )
+    when (testDialog) {
+        "curltest" -> NetworkTestDialog("curl 测试", settings.curlUrl, "curl") { testDialog = null }
+        "ping" -> NetworkTestDialog("ping 测试", "www.example.com", "ping") { testDialog = null }
+        else -> if (testDialog != null) {
+            RealTimeTestDialog(type = testDialog!!, onClose = { testDialog = null })
         }
     }
 }
+
 
 @Composable
 private fun RecordGroupPage(
@@ -2069,6 +2085,22 @@ private fun ExperimentalGroupPage(
             .fillMaxSize()
             .verticalScroll(rememberScrollState()),
     ) {
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 16.dp, vertical = 4.dp)
+                .clip(RoundedCornerShape(10.dp))
+                .background(MaterialTheme.colorScheme.errorContainer.copy(alpha = 0.45f))
+                .padding(horizontal = 12.dp, vertical = 8.dp),
+        ) {
+            Text(
+                text = "功能可能不稳定，必要时手动清空App数据",
+                color = MaterialTheme.colorScheme.onErrorContainer,
+                fontSize = 13.sp,
+                lineHeight = 17.sp,
+            )
+        }
+        Spacer(Modifier.height(8.dp))
         GroupSection(header = null) {
             SwitchSubRow("高级设置", settings.advancedEnabled) { v ->
                 scope.launch { repo.setAdvancedEnabled(v) }
@@ -2305,4 +2337,140 @@ private fun runPing(host: String): String {
     } catch (e: Exception) {
         "ping失败：${e.message}"
     }
+}
+
+
+@Composable
+private fun NetworkTestDialog(
+    title: String,
+    initialHost: String,
+    kind: String,
+    onClose: () -> Unit,
+) {
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    var host by remember { mutableStateOf(initialHost) }
+    var started by remember { mutableStateOf(false) }
+    val lines = remember { mutableStateListOf<String>() }
+    val listState = rememberLazyListState()
+    AlertDialog(
+        onDismissRequest = { if (!started) onClose() },
+        title = { Text(title, fontWeight = FontWeight.Bold) },
+        text = {
+            Column {
+                OutlinedTextField(
+                    value = host,
+                    onValueChange = { host = it },
+                    singleLine = true,
+                    placeholder = { Text("地址栏（从）") },
+                    modifier = Modifier.fillMaxWidth(),
+                )
+                Spacer(Modifier.height(10.dp))
+                Text(
+                    "返回值（滚动内容，记录到 cache 日志）：",
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    fontSize = 12.sp,
+                )
+                Spacer(Modifier.height(4.dp))
+                LazyColumn(
+                    state = listState,
+                    modifier = Modifier
+                        .heightIn(max = 220.dp)
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(8.dp))
+                        .background(MaterialTheme.colorScheme.surfaceContainerHigh)
+                        .padding(horizontal = 8.dp, vertical = 4.dp),
+                ) {
+                    items(lines.size) { i ->
+                        Text(
+                            lines[i],
+                            color = MaterialTheme.colorScheme.onSurface,
+                            fontSize = 12.sp,
+                            lineHeight = 15.sp,
+                        )
+                    }
+                }
+            }
+        },
+        confirmButton = {
+            TextButton(
+                enabled = host.isNotBlank(),
+                onClick = {
+                    started = !started
+                    if (started) {
+                        val h = host.trim()
+                        scope.launch {
+                            while (started) {
+                                val result = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                                    runNetTest(kind, h)
+                                }
+                                lines.add(result)
+                                appendToCacheLog(context, "$title $h $result")
+                                runCatching { listState.scrollToItem(lines.size - 1) }
+                                delay(if (kind == "curl") 1500 else 2000)
+                            }
+                        }
+                    }
+                },
+            ) { Text(if (started) "停止" else "开始") }
+        },
+        dismissButton = {
+            TextButton(
+                enabled = !started,
+                onClick = onClose,
+            ) { Text("退出") }
+        },
+    )
+}
+
+private fun runNetTest(kind: String, host: String): String {
+    return runCatching {
+        val cmd = if (kind == "curl") {
+            arrayOf("curl", "-s", "-m", "5", host)
+        } else {
+            arrayOf("ping", "-c", "1", host)
+        }
+        val proc = Runtime.getRuntime().exec(cmd)
+        val text = proc.inputStream.bufferedReader().readText()
+        proc.destroy()
+        if (kind == "curl") {
+            if (text.isBlank()) "curl: 无响应" else text.take(120)
+        } else {
+            text.lineSequence()
+                .firstOrNull { it.contains("bytes from") || it.contains("time=") }
+                ?.take(120) ?: "ping: 无法解析（网络异常）"
+        }
+    }.getOrElse { "错误: ${it.message}" }
+}
+
+private fun appendToCacheLog(context: android.content.Context, line: String) {
+    runCatching {
+        val dir = File(context.cacheDir, "logs").apply { mkdirs() }
+        File(dir, "net_test.log").appendText(line + "\n")
+    }
+}
+
+
+private fun clearCache(context: android.content.Context): Long {
+    var total = 0L
+    fun deleteRecursively(dir: java.io.File) {
+        dir.walkTopDown().forEach { f ->
+            runCatching {
+                if (f.isFile) {
+                    total += f.length()
+                    f.delete()
+                } else {
+                    f.delete()
+                }
+            }
+        }
+    }
+    runCatching { deleteRecursively(java.io.File(context.cacheDir, "logs")) }
+    runCatching {
+        File(context.cacheDir, "record_parse.log")?.takeIf { it.exists() }?.let {
+            total += it.length(); it.delete()
+        }
+    }
+    val mb = total / (1024.0 * 1024.0)
+    return if (mb >= 1.0) "%.1f".format(mb).toDouble().toLong().coerceAtLeast(0) else 0L
 }

@@ -9,6 +9,7 @@ import java.util.Locale
 object RecordEventLogger {
 
     private var file: File? = null
+    private var cacheFile: File? = null
     private var startMs = 0L
     private var appContext: Context? = null
     private var cameraMeta: Map<String, String> = emptyMap()
@@ -17,19 +18,41 @@ object RecordEventLogger {
 
     fun currentSessionId(): String? = sessionId
 
-    fun start(context: Context, cameraMeta: Map<String, String> = emptyMap(), lazy: Boolean = false) {
+    fun isActive(): Boolean = file != null || cacheFile != null || lazyPending
+
+    fun isCacheOnly(): Boolean = file == null && cacheFile != null
+
+    fun start(
+        context: Context,
+        cameraMeta: Map<String, String> = emptyMap(),
+        lazy: Boolean = false,
+        cacheOnly: Boolean = false,
+    ) {
         runCatching {
             appContext = context.applicationContext
             this.cameraMeta = cameraMeta
             startMs = System.currentTimeMillis()
             sessionId = SimpleDateFormat("yyyyMMdd_HHmmss", Locale.US).format(Date(startMs))
-            if (lazy) {
+            if (cacheOnly) {
+                val dir = File(context.cacheDir, "logs").apply { mkdirs() }
+                val f = File(
+                    dir,
+                    "monitor_" + SimpleDateFormat("yyyyMMdd_HHmmss", Locale.US).format(Date(startMs)) + ".log",
+                )
+                f.appendText("START ${tsFormat().format(Date(startMs))}\n")
+                f.appendText("META ver=${appVersion(context)} schema=1\n")
+                cacheFile = f
+                file = null
+                lazyPending = false
+            } else if (lazy) {
                 lazyPending = true
             } else {
                 materialize()
             }
         }
     }
+
+    private fun activeTarget(): File? = file ?: cacheFile
 
     private fun materialize() {
         val ctx = appContext ?: return
@@ -50,7 +73,7 @@ object RecordEventLogger {
 
     fun event(type: String, label: String, durMs: Long = 0L, extras: Map<String, Any?> = emptyMap()) {
         if (lazyPending) materialize()
-        val f = file ?: return
+        val f = activeTarget() ?: return
         runCatching {
             val offset = System.currentTimeMillis() - startMs
             val dur = durMs.coerceAtLeast(0L)
@@ -69,8 +92,9 @@ object RecordEventLogger {
     }
 
     fun end(videoCount: Int = 0, videoBytes: Long = 0L, audioCount: Int = 0, audioBytes: Long = 0L) {
-        val f = file ?: run { sessionId = null; return }
+        val f = activeTarget() ?: run { sessionId = null; return }
         file = null
+        cacheFile = null
         sessionId = null
         lazyPending = false
         runCatching {

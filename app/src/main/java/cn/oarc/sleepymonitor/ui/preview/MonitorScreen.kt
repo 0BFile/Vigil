@@ -311,13 +311,11 @@ fun MonitorScreen() {
 
     LaunchedEffect(recording) {
         if (recording) {
-            RecordEventLogger.start(context)
             while (true) {
                 delay(1000)
                 recordSeconds++
             }
         } else {
-            RecordEventLogger.end(if (recording) 1 else 0)
             recordSeconds = 0
         }
     }
@@ -442,6 +440,7 @@ fun MonitorScreen() {
                                 audioFallback = false
                                 if (monitoringNow) MonitorStateBus.stop()
                                 overlayOn = false
+                                RecordEventLogger.end()
                                 (ctx as? Activity)?.finishAffinity()
                             }
                             "stop_only" -> {
@@ -453,6 +452,7 @@ fun MonitorScreen() {
                                 audioFallback = false
                                 if (monitoringNow) MonitorStateBus.stop()
                                 overlayOn = false
+                                RecordEventLogger.end()
                             }
                             "keep" -> {
                                 resumePending = recordingNow || audioFallback
@@ -540,17 +540,41 @@ fun MonitorScreen() {
 
     val onToggleRecord = {
         if (recording) {
+            RecordEventLogger.event("sys", "录制结束")
             recorder.stop()
+            RecordEventLogger.end()
+            if (monitoring) RecordEventLogger.start(context, cacheOnly = true)
         } else if (appSettings.cameraEnabled) {
+            if (RecordEventLogger.isCacheOnly()) {
+                RecordEventLogger.end()
+                RecordEventLogger.start(context)
+            } else if (!RecordEventLogger.isActive()) {
+                RecordEventLogger.start(context)
+            }
+            RecordEventLogger.event("sys", "录制开始")
             startRecordingNow()
         }
         Unit
     }
     val onStartBoth = {
-        onToggleRecord()
+        if (appSettings.cameraEnabled) {
+            if (!recording && RecordEventLogger.isCacheOnly()) {
+                RecordEventLogger.end()
+                RecordEventLogger.start(context)
+            } else if (!RecordEventLogger.isActive()) {
+                RecordEventLogger.start(context)
+            }
+            RecordEventLogger.event("sys", "录制开始")
+            startRecordingNow()
+        } else if (!RecordEventLogger.isActive()) {
+            RecordEventLogger.start(context, cacheOnly = true)
+        }
         MonitorStateBus.start()
+        RecordEventLogger.event("sys", "监测开始")
     }
     val onStopAll = {
+        RecordEventLogger.event("sys", "录制结束")
+        RecordEventLogger.event("sys", "监测结束")
         MonitorStateBus.stop()
         overlayOn = false
         if (recording) recorder.stop()
@@ -558,9 +582,20 @@ fun MonitorScreen() {
             AudioOnlyRecorder.stopAndPublish(context, latestSettings.audioStoragePath)
             audioFallback = false
         }
+        RecordEventLogger.end()
     }
     val onToggleMonitor = {
-        if (monitoring) MonitorStateBus.stop() else MonitorStateBus.start()
+        if (monitoring) {
+            RecordEventLogger.event("sys", "监测结束")
+            MonitorStateBus.stop()
+            if (!recording) RecordEventLogger.end()
+        } else {
+            if (!RecordEventLogger.isActive()) {
+                RecordEventLogger.start(context, cacheOnly = !recording)
+            }
+            MonitorStateBus.start()
+            RecordEventLogger.event("sys", "监测开始")
+        }
     }
     val onSetTorch = { mode: Int ->
         torchMode = mode
@@ -596,10 +631,14 @@ fun MonitorScreen() {
             flashTimes = s.flashTimes,
             cameraManager = cameraManager,
         )
-        fun fire(type: String, label: String, durMs: Long, extras: Map<String, Any?> = emptyMap()) {
+        fun fire(type: String, label: String, durMs: Long, extras: Map<String, Any?> = emptyMap(), alertAllowed: Boolean = true) {
             if (type !in s.alertTriggers) return
-            val fired = engine.onTrigger(type, label)
-            if (fired) EventSink.report(type, label, durMs, extras)
+            if (alertAllowed) {
+                val fired = engine.onTrigger(type, label)
+                if (fired) EventSink.report(type, label, durMs, extras)
+            } else {
+                EventSink.report(type, label, durMs, extras)
+            }
         }
         if (monitoring) {
             if (s.cameraEnabled && hasPermission(context, Manifest.permission.CAMERA)) {
@@ -608,10 +647,10 @@ fun MonitorScreen() {
                         motionThresholdPct = s.motionSens.toFloat(),
                         humanMinPoints = s.humanSens.coerceAtLeast(1),
                         onMotion = { diff ->
-                            if (!recording) fire("motion", "画面变化", 0, mapOf("diff" to diff))
+                            fire("motion", "画面变化", 0, mapOf("diff" to diff), alertAllowed = !recording)
                         },
                         onHuman = {
-                            if (!recording) fire("human", "人形检测", 0)
+                            fire("human", "人形检测", 0, alertAllowed = !recording)
                         },
                     ),
                 )
@@ -866,10 +905,10 @@ fun MonitorScreen() {
                             )
                         } else if (monitoring) {
                             CircleIconButton(
-                                icon = Icons.Filled.SensorsOff,
+                                icon = Icons.Filled.Sensors,
                                 onClick = {},
-                                background = Color(0x33FF9800),
-                                foreground = Color(0xFFFFD180),
+                                background = Color.DarkGray,
+                                foreground = Color.White,
                             )
                         } else {
                             CircleIconButton(
@@ -1094,10 +1133,10 @@ private fun PreviewAndControls(
                     )
                 } else if (started) {
                     CircleIconButton(
-                        icon = Icons.Filled.SensorsOff,
+                        icon = Icons.Filled.Sensors,
                         onClick = {},
-                        background = Color(0x33FF9800),
-                        foreground = Color(0xFFFFD180),
+                        background = Color.DarkGray,
+                        foreground = Color.White,
                     )
                 } else {
                     CircleIconButton(

@@ -266,7 +266,12 @@ class CameraManager(private val context: Context) {
     private fun rebind(p: ProcessCameraProvider, previewView: PreviewView, lifecycleOwner: LifecycleOwner) {
         if (activeRecording != null) return
         p.unbindAll()
-        preview = Preview.Builder().build().also { it.setSurfaceProvider(previewView.surfaceProvider) }
+        val rotation = previewView.display?.rotation
+            ?: android.view.Surface.ROTATION_0
+        preview = Preview.Builder()
+            .setTargetRotation(rotation)
+            .build()
+            .also { it.setSurfaceProvider(previewView.surfaceProvider) }
         val recorder = CameraXRecorder.Builder()
             .setExecutor(ContextCompat.getMainExecutor(context))
             .setQualitySelector(
@@ -278,6 +283,7 @@ class CameraManager(private val context: Context) {
             .build()
         videoCapture = VideoCapture.withOutput(recorder)
         analysis = ImageAnalysis.Builder()
+            .setTargetRotation(rotation)
             .setBackpressureStrategy(ImageAnalysis.STRATEGY_KEEP_ONLY_LATEST)
             .build()
             .also { it.setAnalyzer(analysisExecutor, ::forwardFrame) }

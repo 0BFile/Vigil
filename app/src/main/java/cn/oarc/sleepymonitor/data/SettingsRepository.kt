@@ -37,6 +37,11 @@ private object Keys {
     val WATERMARK = stringPreferencesKey("watermark")
     val EVENT_LOG_ENABLED = booleanPreferencesKey("event_log_enabled")
     val FRAME_SKIP_NORMAL = intPreferencesKey("frame_skip_normal")
+    val MONITOR_RESOLUTION = stringPreferencesKey("monitor_resolution")
+    val MONITOR_FRAME_SKIP = intPreferencesKey("monitor_frame_skip")
+    val CURL_ENABLED = booleanPreferencesKey("curl_enabled")
+    val CURL_URL = stringPreferencesKey("curl_url")
+    val CURL_KEEPALIVE = stringPreferencesKey("curl_keepalive")
     val FRAME_SKIP_TRIGGER = intPreferencesKey("frame_skip_trigger")
     val RTMP_ENABLED = booleanPreferencesKey("rtmp_enabled")
     val RTMP_URL = stringPreferencesKey("rtmp_url")
@@ -103,6 +108,11 @@ data class AppSettings(
     val watermark: String = "none",
     val eventLogEnabled: Boolean = true,
     val frameSkipNormal: Int = 6,
+    val monitorResolution: String = "full",
+    val monitorFrameSkip: Int = 1,
+    val curlEnabled: Boolean = false,
+    val curlUrl: String = "",
+    val curlKeepalive: String = "",
     val frameSkipTrigger: Int = 1,
     val rtmpEnabled: Boolean = false,
     val rtmpUrl: String = "",
@@ -172,6 +182,11 @@ class SettingsRepository(private val context: Context) {
             watermark = p[Keys.WATERMARK] ?: "none",
             eventLogEnabled = p[Keys.EVENT_LOG_ENABLED] ?: true,
             frameSkipNormal = p[Keys.FRAME_SKIP_NORMAL] ?: 6,
+            monitorResolution = p[Keys.MONITOR_RESOLUTION] ?: "full",
+            monitorFrameSkip = p[Keys.MONITOR_FRAME_SKIP] ?: 1,
+            curlEnabled = p[Keys.CURL_ENABLED] ?: false,
+            curlUrl = p[Keys.CURL_URL] ?: "",
+            curlKeepalive = p[Keys.CURL_KEEPALIVE] ?: "",
             frameSkipTrigger = p[Keys.FRAME_SKIP_TRIGGER] ?: 1,
             rtmpEnabled = p[Keys.RTMP_ENABLED] ?: false,
             rtmpUrl = p[Keys.RTMP_URL] ?: "",
@@ -309,6 +324,26 @@ class SettingsRepository(private val context: Context) {
 
     suspend fun setFrameSkipNormal(v: Int) {
         context.dataStore.edit { prefs -> prefs[Keys.FRAME_SKIP_NORMAL] = v }
+    }
+
+    suspend fun setMonitorResolution(v: String) {
+        context.dataStore.edit { prefs -> prefs[Keys.MONITOR_RESOLUTION] = v }
+    }
+
+    suspend fun setMonitorFrameSkip(v: Int) {
+        context.dataStore.edit { prefs -> prefs[Keys.MONITOR_FRAME_SKIP] = v }
+    }
+
+    suspend fun setCurlEnabled(v: Boolean) {
+        context.dataStore.edit { prefs -> prefs[Keys.CURL_ENABLED] = v }
+    }
+
+    suspend fun setCurlUrl(v: String) {
+        context.dataStore.edit { prefs -> prefs[Keys.CURL_URL] = v }
+    }
+
+    suspend fun setCurlKeepalive(v: String) {
+        context.dataStore.edit { prefs -> prefs[Keys.CURL_KEEPALIVE] = v }
     }
 
     suspend fun setFrameSkipTrigger(v: Int) {
