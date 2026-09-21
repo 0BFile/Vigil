@@ -61,6 +61,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 
 @Composable
 fun HistoryDetailScreen(
@@ -126,6 +127,21 @@ fun HistoryDetailScreen(
         }
     }
 
+    val detailScope = androidx.compose.runtime.rememberCoroutineScope()
+    val detailStrings = cn.oarc.sleepymonitor.ui.i18n.LocalStrings.current
+    val onDeleteItem: () -> Unit = {
+        val it = item
+        if (it != null) {
+            detailScope.launch {
+                kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                    HistoryRepository.delete(context, it)
+                }
+                Toast.makeText(context, detailStrings.deleted, Toast.LENGTH_SHORT).show()
+                onBack()
+            }
+        }
+    }
+
     if (item == null) {
         Column(
             modifier = Modifier
@@ -158,7 +174,7 @@ fun HistoryDetailScreen(
             contentAlignment = Alignment.Center,
         ) {
             if (videoUri == null) {
-                Text("无视频文件（仅事件记录）", color = Color.White.copy(alpha = 0.5f), fontSize = 15.sp)
+                Text(cn.oarc.sleepymonitor.ui.i18n.LocalStrings.current.noVideoFile, color = Color.White.copy(alpha = 0.5f), fontSize = 15.sp)
             } else {
                 AndroidView(
                     modifier = Modifier.fillMaxSize(),
@@ -198,7 +214,7 @@ fun HistoryDetailScreen(
             events = item.events,
             onEventClick = { e ->
                 if (videoUri == null) {
-                    Toast.makeText(context, "该记录无视频，无法跳转", Toast.LENGTH_SHORT).show()
+                    Toast.makeText(context, detailStrings.cannotJump, Toast.LENGTH_SHORT).show()
                 } else {
                     seekTo(e.startSec)
                 }
@@ -213,7 +229,7 @@ fun HistoryDetailScreen(
                 .background(MaterialTheme.colorScheme.background)
                 .statusBarsPadding(),
         ) {
-            TopMenu(onBack = onBack, onShare = onShareItem)
+            TopMenu(onBack = onBack, onShare = onShareItem, onDelete = onDeleteItem)
             timeLocationRow(Modifier.fillMaxWidth())
             videoBox(
                 Modifier
@@ -258,7 +274,7 @@ fun HistoryDetailScreen(
                     .fillMaxHeight()
                     .padding(end = 4.dp),
             ) {
-                TopMenu(onBack = onBack, onShare = onShareItem)
+                TopMenu(onBack = onBack, onShare = onShareItem, onDelete = onDeleteItem)
                 Slider(
                     value = positionFraction,
                     onValueChange = { f ->
@@ -281,7 +297,11 @@ fun HistoryDetailScreen(
 }
 
 @Composable
-private fun TopMenu(onBack: () -> Unit, onShare: (() -> Unit)? = null) {
+private fun TopMenu(
+    onBack: () -> Unit,
+    onShare: (() -> Unit)? = null,
+    onDelete: (() -> Unit)? = null,
+) {
     Row(
         modifier = Modifier
             .fillMaxWidth()
@@ -292,12 +312,19 @@ private fun TopMenu(onBack: () -> Unit, onShare: (() -> Unit)? = null) {
         IconButton(onClick = onBack) {
             Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = null, tint = MaterialTheme.colorScheme.onSurface)
         }
-        Text("详情", color = MaterialTheme.colorScheme.onSurface, fontSize = 20.sp, modifier = Modifier.weight(1f))
+        Text(
+            cn.oarc.sleepymonitor.ui.i18n.LocalStrings.current.detail,
+            color = MaterialTheme.colorScheme.onSurface,
+            fontSize = 20.sp,
+            modifier = Modifier.weight(1f),
+        )
         IconButton(onClick = { /* 搜索占位 */ }) {
             Icon(Icons.Filled.Search, contentDescription = null, tint = MaterialTheme.colorScheme.onSurface)
         }
-        IconButton(onClick = { /* 删除占位 */ }) {
-            Icon(Icons.Filled.Delete, contentDescription = null, tint = MaterialTheme.colorScheme.onSurface)
+        if (onDelete != null) {
+            IconButton(onClick = onDelete) {
+                Icon(Icons.Filled.Delete, contentDescription = null, tint = MaterialTheme.colorScheme.onSurface)
+            }
         }
         if (onShare != null) {
             IconButton(onClick = onShare) {
@@ -397,7 +424,7 @@ private fun EventsSection(
                 .padding(horizontal = 12.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            Text("事件", color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 16.sp, modifier = Modifier.weight(1f))
+            Text(cn.oarc.sleepymonitor.ui.i18n.LocalStrings.current.events, color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 16.sp, modifier = Modifier.weight(1f))
             IconButton(onClick = { /* 排序占位 */ }) {
                 Icon(
                     Icons.AutoMirrored.Filled.Sort,
@@ -419,7 +446,7 @@ private fun EventsSection(
             if (events.isEmpty()) {
                 item(key = "empty") {
                     Text(
-                        text = "暂无事件",
+                        text = cn.oarc.sleepymonitor.ui.i18n.LocalStrings.current.noEvents,
                         color = Color.White.copy(alpha = 0.45f),
                         fontSize = 14.sp,
                         textAlign = androidx.compose.ui.text.style.TextAlign.Center,

@@ -105,6 +105,7 @@ import androidx.core.content.ContextCompat
 import cn.oarc.sleepymonitor.data.AppSettings
 import cn.oarc.sleepymonitor.data.SettingsRepository
 import cn.oarc.sleepymonitor.ui.overlay.OverlayLauncher
+import cn.oarc.sleepymonitor.ui.i18n.LocalStrings
 import cn.oarc.sleepymonitor.sensor.AudioMonitor
 import cn.oarc.sleepymonitor.sensor.AccelMonitor
 import cn.oarc.sleepymonitor.utils.FileHelper
@@ -180,8 +181,9 @@ fun SettingsScreen(onBack: () -> Unit, onEnterDebug: () -> Unit) {
     var query by remember { mutableStateOf("") }
     var openGroup by remember { mutableStateOf<String?>(null) }
 
+    val strings = LocalStrings.current
     val filtered = SETTINGS_GROUPS.filter { g ->
-        query.isBlank() || g.title.contains(query, ignoreCase = true) ||
+        query.isBlank() || strings.groupTitle(g.id).contains(query, ignoreCase = true) ||
             g.children.any { it.contains(query, ignoreCase = true) }
     }
 
@@ -216,9 +218,9 @@ fun SettingsScreen(onBack: () -> Unit, onEnterDebug: () -> Unit) {
                     onBack = onBack,
                 )
             } else {
-                val group = SETTINGS_GROUPS.first { it.title == g }
+                val group = SETTINGS_GROUPS.first { it.id == g }
                 SettingsDetailPage(
-                    title = group.title,
+                    groupId = group.id,
                     onBack = { openGroup = null },
                     repo = repo,
                     scope = scope,
@@ -248,7 +250,7 @@ private fun SettingsMainList(
             IconButton(onClick = onBack) {
                 Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = null, tint = MaterialTheme.colorScheme.onSurface)
             }
-            Text("设置", color = MaterialTheme.colorScheme.onSurface, fontSize = 32.sp, modifier = Modifier.weight(1f))
+            Text(LocalStrings.current.settings, color = MaterialTheme.colorScheme.onSurface, fontSize = 32.sp, modifier = Modifier.weight(1f))
             IconButton(onClick = {}) {
                 Icon(Icons.Filled.Info, contentDescription = null, tint = MaterialTheme.colorScheme.onSurface)
             }
@@ -258,7 +260,7 @@ private fun SettingsMainList(
             value = query,
             onValueChange = onQueryChange,
             singleLine = true,
-            placeholder = { Text("搜索", color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.35f), fontSize = 15.sp) },
+            placeholder = { Text(LocalStrings.current.search, color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.35f), fontSize = 15.sp) },
             leadingIcon = {
                 Icon(
                     Icons.Filled.Search,
@@ -294,13 +296,13 @@ private fun SettingsMainList(
             contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 12.dp, vertical = 4.dp),
             verticalArrangement = Arrangement.spacedBy(6.dp),
         ) {
-            items(filtered, key = { it.title }) { group ->
+            items(filtered, key = { it.id }) { group ->
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
                         .clip(RoundedCornerShape(14.dp))
                         .background(MaterialTheme.colorScheme.surfaceContainerLow)
-                        .clickable { onOpenGroup(group.title) }
+                        .clickable { onOpenGroup(group.id) }
                         .padding(horizontal = 14.dp, vertical = 14.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
@@ -314,7 +316,7 @@ private fun SettingsMainList(
                         Icon(group.icon, contentDescription = null, tint = Color.White, modifier = Modifier.size(22.dp))
                     }
                     Spacer(Modifier.width(16.dp))
-                    Text(group.title, color = MaterialTheme.colorScheme.onSurface, fontSize = 17.sp, modifier = Modifier.weight(1f))
+                    Text(LocalStrings.current.groupTitle(group.id), color = MaterialTheme.colorScheme.onSurface, fontSize = 17.sp, modifier = Modifier.weight(1f))
                     Icon(Icons.Filled.ChevronRight, contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
             }
@@ -324,7 +326,7 @@ private fun SettingsMainList(
 
 @Composable
 private fun SettingsDetailPage(
-    title: String,
+    groupId: String,
     onBack: () -> Unit,
     repo: SettingsRepository,
     scope: kotlinx.coroutines.CoroutineScope,
@@ -365,16 +367,16 @@ private fun SettingsDetailPage(
                     IconButton(onClick = onBack) {
                         Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = null, tint = MaterialTheme.colorScheme.onSurface)
                     }
-                    Text(title, color = MaterialTheme.colorScheme.onSurface, fontSize = 20.sp, modifier = Modifier.weight(1f))
+                    Text(LocalStrings.current.groupTitle(groupId), color = MaterialTheme.colorScheme.onSurface, fontSize = 20.sp, modifier = Modifier.weight(1f))
                 }
-                when (title) {
-                    "通用与界面设置" -> GeneralGroupPage(repo, scope, settings)
-                    "采样设置" -> SamplingGroupPage(repo, scope, settings)
-                    "录制设置" -> RecordGroupPage(repo, scope, settings, onOpenStorage = { openSub = "storage" })
-                    "触发与告警设置" -> AlertsGroupPage(repo, scope, settings, pluginsVisible = true, onOpenPlugins = { openSub = "plugins" })
-                    "系统权限设置" -> PermissionsGroupPage(repo, scope, settings)
-                    "关于" -> AboutGroupPage()
-                    "实验性设置" -> ExperimentalGroupPage(repo, scope, settings, onEnterDebug)
+                when (groupId) {
+                    "general" -> GeneralGroupPage(repo, scope, settings)
+                    "sampling" -> SamplingGroupPage(repo, scope, settings)
+                    "record" -> RecordGroupPage(repo, scope, settings, onOpenStorage = { openSub = "storage" })
+                    "alerts" -> AlertsGroupPage(repo, scope, settings, pluginsVisible = true, onOpenPlugins = { openSub = "plugins" })
+                    "permissions" -> PermissionsGroupPage(repo, scope, settings)
+                    "about" -> AboutGroupPage()
+                    "experimental" -> ExperimentalGroupPage(repo, scope, settings, onEnterDebug)
                 }
             }
         } else {

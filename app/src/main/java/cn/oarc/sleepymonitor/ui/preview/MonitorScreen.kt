@@ -125,6 +125,7 @@ import cn.oarc.sleepymonitor.ui.history.HistoryDetailScreen
 import cn.oarc.sleepymonitor.ui.history.HistoryScreen
 import cn.oarc.sleepymonitor.ui.settings.SettingsScreen
 import cn.oarc.sleepymonitor.ui.theme.SleepyMonitorTheme
+import cn.oarc.sleepymonitor.ui.i18n.LocalStrings
 import cn.oarc.sleepymonitor.data.SettingsRepository
 import cn.oarc.sleepymonitor.data.AppSettings
 import cn.oarc.sleepymonitor.ui.settings.SettingsScreen
@@ -246,16 +247,6 @@ fun MonitorScreen() {
     val recorder = remember { ManagerRecorder(cameraManager) }
     val recordState by recorder.state.collectAsState()
     val recording = recordState is RecordState.Recording
-    LaunchedEffect(recordState) {
-        val rs = recordState
-        if (rs is RecordState.Finished) {
-            Toast.makeText(
-                context,
-                "已保存到 Movies/SleepyMonitor",
-                Toast.LENGTH_SHORT,
-            ).show()
-        }
-    }
     val monitoring by MonitorStateBus.monitoring.collectAsState()
     var recordSeconds by remember { mutableLongStateOf(0L) }
     var torchMode by remember { mutableIntStateOf(TORCH_OFF) }
@@ -327,6 +318,17 @@ fun MonitorScreen() {
     cameraManager.preferredQuality = appSettings.resolution
     val overlayEnabled = appSettings.overlayMode != "off"
     val latestSettings by androidx.compose.runtime.rememberUpdatedState(appSettings)
+
+    LaunchedEffect(recordState) {
+        val rs = recordState
+        if (rs is RecordState.Finished) {
+            Toast.makeText(
+                context,
+                cn.oarc.sleepymonitor.ui.i18n.stringsFor(appSettings.language).savedTo,
+                Toast.LENGTH_SHORT,
+            ).show()
+        }
+    }
 
     val lockBehavior = appSettings.lockBehavior
 
@@ -811,7 +813,11 @@ fun MonitorScreen() {
     }
 
     SleepyMonitorTheme(darkTheme = darkTheme) {
-    CompositionLocalProvider(LocalMinimumInteractiveComponentSize provides 0.dp) {
+    CompositionLocalProvider(
+        LocalMinimumInteractiveComponentSize provides 0.dp,
+        cn.oarc.sleepymonitor.ui.i18n.LocalStrings provides
+            cn.oarc.sleepymonitor.ui.i18n.stringsFor(appSettings.language),
+    ) {
         AnimatedContent(
             targetState = screen,
             transitionSpec = {
@@ -1208,7 +1214,7 @@ private fun PreviewArea(
                     )
                     Spacer(Modifier.height(8.dp))
                     Text(
-                        "摄象机已禁用",
+                        LocalStrings.current.cameraDisabled,
                         color = Color.White.copy(alpha = 0.5f),
                         fontSize = 14.sp,
                         lineHeight = 16.sp,
@@ -1446,9 +1452,9 @@ private fun RightPanel(
                 ) {
                     Text(
                         text = when {
-                            recording -> "正在录制"
-                            monitoring -> "正在监测"
-                            else -> "未在录制"
+                            recording -> LocalStrings.current.recording
+                            monitoring -> LocalStrings.current.monitoring
+                            else -> LocalStrings.current.notRecording
                         },
                         color = Color.White,
                         fontSize = 16.sp,
@@ -1466,7 +1472,7 @@ private fun RightPanel(
                     )
                     val hint = when (val rs = recordState) {
                         is RecordState.Failed -> rs.message
-                        else -> "锁定会打断监测"
+                        else -> LocalStrings.current.lockHint
                     }
                     Text(
                         text = if (recording) formatDuration(recordSeconds) else hint,
@@ -1541,7 +1547,7 @@ private fun BottomStatus(
             ) {
                 if (notifyMissing && missingCount > 0) {
                     Text(
-                        text = "缺少 $missingCount 项权限",
+                        text = LocalStrings.current.missingPermFmt.format(missingCount),
                         color = Color(0xFFFFB74D),
                         fontSize = 16.sp,
                         lineHeight = 18.sp,
@@ -1552,7 +1558,7 @@ private fun BottomStatus(
                 }
                 if (disabledHardware.isNotEmpty()) {
                     Text(
-                        text = "$disabledHardware 已禁用",
+                        text = "$disabledHardware ${LocalStrings.current.disabledSuffix}",
                         color = Color.White.copy(alpha = 0.75f),
                         fontSize = 16.sp,
                         lineHeight = 18.sp,

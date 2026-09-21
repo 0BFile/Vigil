@@ -8,6 +8,7 @@ import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.ExperimentalFoundationApi
+import cn.oarc.sleepymonitor.ui.i18n.LocalStrings
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -105,6 +106,7 @@ fun HistoryScreen(
     onOpenDetail: (Long) -> Unit,
 ) {
     val context = LocalContext.current
+    val strings = LocalStrings.current
     var items by remember { mutableStateOf(HistoryRepository.snapshot()) }
     var appeared by remember { mutableStateOf(false) }
     androidx.compose.runtime.LaunchedEffect(Unit) {
@@ -164,7 +166,7 @@ fun HistoryScreen(
                 Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = null, tint = MaterialTheme.colorScheme.onSurface)
             }
             Text(
-                text = if (selectionMode) "已选 ${selected.size}" else "历史记录",
+                text = if (selectionMode) LocalStrings.current.selected + " ${selected.size}" else LocalStrings.current.history,
                 color = MaterialTheme.colorScheme.onSurface,
                 fontSize = 20.sp,
                 fontWeight = androidx.compose.ui.text.font.FontWeight.Bold,
@@ -188,7 +190,7 @@ fun HistoryScreen(
                 ) {
                     DropdownMenuItem(
                         leadingIcon = { Icon(Icons.Filled.DoneAll, contentDescription = null, tint = MaterialTheme.colorScheme.onSurface) },
-                        text = { Text("多选", color = MaterialTheme.colorScheme.onSurface) },
+                        text = { Text(LocalStrings.current.multiSelect, color = MaterialTheme.colorScheme.onSurface) },
                         onClick = {
                             menuOpen = false
                             selectionMode = !selectionMode
@@ -197,14 +199,14 @@ fun HistoryScreen(
                     )
                     DropdownMenuItem(
                         leadingIcon = { Icon(Icons.Filled.FilterAlt, contentDescription = null, tint = MaterialTheme.colorScheme.onSurface) },
-                        text = { Text("筛选", color = MaterialTheme.colorScheme.onSurface) },
+                        text = { Text(LocalStrings.current.filter, color = MaterialTheme.colorScheme.onSurface) },
                         onClick = {
                             menuOpen = false
                         },
                     )
                     DropdownMenuItem(
                         leadingIcon = { Icon(Icons.AutoMirrored.Filled.Sort, contentDescription = null, tint = MaterialTheme.colorScheme.onSurface) },
-                        text = { Text("排序", color = MaterialTheme.colorScheme.onSurface) },
+                        text = { Text(LocalStrings.current.sort, color = MaterialTheme.colorScheme.onSurface) },
                         onClick = {
                             menuOpen = false
                             showSortMenu = true
@@ -259,7 +261,7 @@ fun HistoryScreen(
                         modifier = Modifier.fillMaxWidth(),
                     )
                     if (query.isEmpty()) {
-                        Text("搜索...", color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.35f), fontSize = 15.sp)
+                        Text(LocalStrings.current.search + "...", color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.35f), fontSize = 15.sp)
                     }
                 }
                 if (query.isNotEmpty()) {
@@ -285,6 +287,22 @@ fun HistoryScreen(
             verticalArrangement = Arrangement.spacedBy(8.dp),
             horizontalArrangement = Arrangement.spacedBy(8.dp),
         ) {
+            if (displayed.isEmpty()) {
+                item(key = "empty", span = { androidx.compose.foundation.lazy.grid.GridItemSpan(maxLineSpan) }) {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(top = 120.dp),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Text(
+                            text = LocalStrings.current.noHistory,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            fontSize = 15.sp,
+                        )
+                    }
+                }
+            }
             items(displayed, key = { it.id }) { item ->
                 Box(modifier = Modifier.animateItem()) {
                 HistoryCard(
@@ -335,7 +353,7 @@ fun HistoryScreen(
                 }) {
                     Icon(Icons.Filled.Delete, contentDescription = null, modifier = Modifier.size(18.dp))
                     Spacer(Modifier.width(4.dp))
-                    Text("删除")
+                    Text(strings.delete)
                 }
                 IconButton(onClick = {
                     val uris = arrayListOf<android.net.Uri>()
@@ -358,7 +376,7 @@ fun HistoryScreen(
                         }
                         send.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
                         runCatching {
-                            context.startActivity(Intent.createChooser(send, "分享记录"))
+                            context.startActivity(Intent.createChooser(send, strings.share))
                         }
                     }
                 }) {
