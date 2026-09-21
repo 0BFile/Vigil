@@ -18,6 +18,12 @@ android {
         versionName = "0.8.6"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
+
+        // 16KB 页对齐（Android 17 要求）：仅保留 64 位 ABI
+        // 32 位 mediapipe 原生库为 4KB 对齐，且 16KB 页仅涉及 64 位设备
+        ndk {
+            abiFilters += listOf("arm64-v8a", "x86_64")
+        }
     }
 
     buildTypes {
@@ -32,7 +38,8 @@ android {
     }
     packaging {
         jniLibs {
-            useLegacyPackaging = true
+            // 16KB 页对齐（Android 15+/17 要求）：必须非传统打包，.so 保持未压缩并由 AGP 16KB 对齐
+            useLegacyPackaging = false
         }
     }
     compileOptions {
