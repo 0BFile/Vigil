@@ -19,10 +19,9 @@ android {
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
 
-        // 16KB 页对齐（Android 17 要求）：仅保留 64 位 ABI
-        // 32 位 mediapipe 原生库为 4KB 对齐，且 16KB 页仅涉及 64 位设备
+        // 16KB 页对齐（Android 17 要求）：仅保留 arm64-v8a
         ndk {
-            abiFilters += listOf("arm64-v8a", "x86_64")
+            abiFilters += listOf("arm64-v8a")
         }
     }
 

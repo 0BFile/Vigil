@@ -619,9 +619,11 @@ fun MonitorScreen() {
     val audioMonitor = remember { AudioMonitor() }
     val accelMonitor = remember { AccelMonitor() }
     val latestDetection by androidx.compose.runtime.rememberUpdatedState(appSettings)
+    val latestRecording by androidx.compose.runtime.rememberUpdatedState(recording)
     var audioMonitorRef by remember { mutableStateOf<AudioMonitor?>(null) }
     var accelMonitorRef by remember { mutableStateOf<AccelMonitor?>(null) }
-    LaunchedEffect(monitoring) {
+    val detectActive = recording || monitoring
+    LaunchedEffect(detectActive) {
         val s = latestDetection
         val engine = AlertEngine(
             context,
@@ -642,17 +644,17 @@ fun MonitorScreen() {
                 EventSink.report(type, label, durMs, extras)
             }
         }
-        if (monitoring) {
+        if (detectActive) {
             if (s.cameraEnabled && hasPermission(context, Manifest.permission.CAMERA)) {
                 cameraManager.setFrameListener(
                     FrameAnalyzer(
                         motionThresholdPct = s.motionSens.toFloat(),
                         humanMinPoints = s.humanSens.coerceAtLeast(1),
                         onMotion = { diff ->
-                            fire("motion", "画面变化", 0, mapOf("diff" to diff), alertAllowed = !recording)
+                            fire("motion", "画面变化", 0, mapOf("diff" to diff), alertAllowed = !latestRecording)
                         },
                         onHuman = {
-                            fire("human", "人形检测", 0, alertAllowed = !recording)
+                            fire("human", "人形检测", 0, alertAllowed = !latestRecording)
                         },
                     ),
                 )

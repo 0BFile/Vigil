@@ -59,18 +59,11 @@ class CameraManager(private val context: Context) {
     private var lastLifecycleOwner: LifecycleOwner? = null
 
     fun setFrameListener(listener: ImageAnalysis.Analyzer?) {
+        // forwardFrame 动态读取 frameListener，无需 rebind；录制中也即时生效
         synchronized(this) {
-            if (activeRecording != null) {
-                pendingFrameListener = listener
-                return
-            }
-            if (frameListener === listener) return
             frameListener = listener
+            pendingFrameListener = null
         }
-        val p = provider ?: return
-        val v = lastPreviewView ?: return
-        val o = lastLifecycleOwner ?: return
-        rebind(p, v, o)
     }
 
     private fun forwardFrame(proxy: ImageProxy) {
@@ -80,18 +73,6 @@ class CameraManager(private val context: Context) {
             return
         }
         runCatching { l.analyze(proxy) }.onFailure { proxy.close() }
-    }
-
-    private fun applyPendingListener() {
-        val pending = pendingFrameListener ?: return
-        pendingFrameListener = null
-        if (frameListener !== pending) {
-            frameListener = pending
-            val p = provider ?: return
-            val v = lastPreviewView ?: return
-            val o = lastLifecycleOwner ?: return
-            rebind(p, v, o)
-        }
     }
 
     var preferredQuality: String = "1080p"
@@ -200,7 +181,6 @@ class CameraManager(private val context: Context) {
                             bytes = stats.numBytesRecorded,
                         )
                     }
-                    applyPendingListener()
                 }
                 else -> {}
             }
