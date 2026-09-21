@@ -1,5 +1,6 @@
 package cn.oarc.sleepymonitor.ui.biometric
 
+import cn.oarc.sleepymonitor.ui.i18n.I18n
 import android.os.Bundle
 import androidx.biometric.BiometricManager
 import androidx.biometric.BiometricPrompt
@@ -34,9 +35,9 @@ class BiometricPromptActivity : FragmentActivity() {
             },
         )
         val info = BiometricPrompt.PromptInfo.Builder()
-            .setTitle(intent.getStringExtra(EXTRA_TITLE) ?: "生物识别验证")
+            .setTitle(intent.getStringExtra(EXTRA_TITLE) ?: I18n.t("生物识别验证"))
             .setSubtitle(intent.getStringExtra(EXTRA_SUBTITLE))
-            .setNegativeButtonText(intent.getStringExtra(EXTRA_NEGATIVE) ?: "取消")
+            .setNegativeButtonText(intent.getStringExtra(EXTRA_NEGATIVE) ?: I18n.t("取消"))
             .setAllowedAuthenticators(BiometricManager.Authenticators.BIOMETRIC_WEAK)
             .build()
         runCatching { prompt.authenticate(info) }

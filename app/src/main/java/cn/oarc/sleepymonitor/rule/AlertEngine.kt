@@ -1,5 +1,6 @@
 package cn.oarc.sleepymonitor.rule
 
+import cn.oarc.sleepymonitor.ui.i18n.I18n
 import android.Manifest
 import android.app.NotificationChannel
 import android.app.NotificationManager
@@ -99,7 +100,7 @@ class AlertEngine(
     }
 
     private fun renderContent(label: String, time: String): String =
-        notificationContent.ifBlank { "{label} 触发 @ {time}" }
+        notificationContent.ifBlank { I18n.t("{label} 触发 @ {time}") }
             .replace("{label}", label)
             .replace("{time}", time)
 
@@ -115,11 +116,11 @@ class AlertEngine(
         runCatching {
             val nm = context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
             nm.createNotificationChannel(
-                NotificationChannel(CHANNEL_ID, "告警通知", NotificationManager.IMPORTANCE_HIGH),
+                NotificationChannel(CHANNEL_ID, I18n.t("告警通知"), NotificationManager.IMPORTANCE_HIGH),
             )
             val notification = NotificationCompat.Builder(context, CHANNEL_ID)
                 .setSmallIcon(context.applicationInfo.icon)
-                .setContentTitle("SleepyMonitor 告警")
+                .setContentTitle(I18n.t("SleepyMonitor 告警"))
                 .setContentText(renderContent(action.label, action.time))
                 .setAutoCancel(true)
                 .build()

@@ -1,5 +1,6 @@
 package cn.oarc.sleepymonitor.ui
 
+import cn.oarc.sleepymonitor.ui.i18n.I18n
 import android.content.Intent
 import android.os.Bundle
 import androidx.activity.ComponentActivity
@@ -40,6 +41,9 @@ class MainActivity : ComponentActivity() {
             SleepyMonitorTheme {
                 val repo = remember { SettingsRepository(applicationContext) }
                 val settings by repo.settings.collectAsState(initial = null as AppSettings?)
+                LaunchedEffect(settings?.language) {
+                    settings?.language?.let { I18n.language = it }
+                }
                 var onboardingLaunched by rememberSaveable { mutableStateOf(false) }
                 var appUnlocked by rememberSaveable { mutableStateOf(false) }
                 var promptTick by remember { mutableStateOf(0) }
@@ -102,17 +106,17 @@ class MainActivity : ComponentActivity() {
                     LaunchedEffect(Unit, promptTick) {
                         val reqId = startBiometricPrompt(
                             this@MainActivity,
-                            title = "生物识别验证",
-                            subtitle = "验证以进入 SleepyMonitor",
-                            negativeText = "取消",
+                            title = I18n.t("生物识别验证"),
+                            subtitle = I18n.t("验证以进入 SleepyMonitor"),
+                            negativeText = I18n.t("取消"),
                         )
                         if (awaitBiometric(reqId)) {
                             appUnlocked = true
                         }
                     }
                     AppLockOverlay(
-                        title = "已锁定",
-                        subtitle = "通过生物识别验证后可继续使用",
+                        title = I18n.t("已锁定"),
+                        subtitle = I18n.t("通过生物识别验证后可继续使用"),
                         onRetry = { promptTick++ },
                     )
                 } else {

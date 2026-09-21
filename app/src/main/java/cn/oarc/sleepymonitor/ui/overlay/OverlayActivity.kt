@@ -1,5 +1,6 @@
 package cn.oarc.sleepymonitor.ui.overlay
 
+import cn.oarc.sleepymonitor.ui.i18n.I18n
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
@@ -115,7 +116,7 @@ private fun OverlayCard(
                 color = if (monitoring) Color(0xFF2E7D32) else Color(0xFF757575),
             ) {
                 Text(
-                    text = if (monitoring) "监测运行中" else "监测未在运行",
+                    text = if (monitoring) I18n.t("监测运行中") else I18n.t("监测未在运行"),
                     color = Color.White,
                     fontSize = 14.sp,
                     lineHeight = 16.sp,
@@ -127,10 +128,10 @@ private fun OverlayCard(
                 horizontalArrangement = Arrangement.spacedBy(12.dp),
             ) {
                 OutlinedButton(onClick = onDismiss) {
-                    Text("忽略")
+                    Text(I18n.t("忽略"))
                 }
                 Button(onClick = onStopMonitoring) {
-                    Text("停止监测")
+                    Text(I18n.t("停止监测"))
                 }
             }
         }

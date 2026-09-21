@@ -1,5 +1,6 @@
 package cn.oarc.sleepymonitor.ui.history
 
+import cn.oarc.sleepymonitor.ui.i18n.I18n
 import android.content.ContentUris
 import android.content.Context
 import android.provider.MediaStore
@@ -63,11 +64,11 @@ object HistoryRepository {
     private val evTokenRegex = Regex("""(\w+)=(?:"([^"]*)"|(\S+))""")
 
     private val TYPE_LABELS = mapOf(
-        "human" to "人形检测",
-        "motion" to "画面变化",
-        "audio" to "音量超阈",
-        "accel" to "加速度计",
-        "gyro" to "陀螺仪",
+        "human" to I18n.t("人形检测"),
+        "motion" to I18n.t("画面变化"),
+        "audio" to I18n.t("音量超阈"),
+        "accel" to I18n.t("加速度计"),
+        "gyro" to I18n.t("陀螺仪"),
     )
 
     private fun logIdFor(path: String): Long =
@@ -238,7 +239,7 @@ object HistoryRepository {
 
     private fun resolveLabel(type: String, label: String): String {
         if (label.isNotBlank()) return label
-        return TYPE_LABELS[type] ?: type.ifEmpty { "未知事件" }
+        return TYPE_LABELS[type] ?: type.ifEmpty { I18n.t("未知事件") }
     }
 
     fun delete(context: Context, item: HistoryItem): Boolean {

@@ -1,5 +1,6 @@
 package cn.oarc.sleepymonitor.ui.history
 
+import cn.oarc.sleepymonitor.ui.i18n.I18n
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.tween
@@ -91,12 +92,12 @@ import android.content.Intent
 import android.widget.Toast
 
 private enum class SortMode(val label: String) {
-    TimeDesc("按时间：晚 → 早"),
-    TimeAsc("按时间：早 → 晚"),
-    SizeDesc("按空间：大 → 小"),
-    SizeAsc("按空间：小 → 大"),
-    DurationDesc("按时长：长 → 短"),
-    DurationAsc("按时长：短 → 长"),
+    TimeDesc(I18n.t("按时间：晚 → 早")),
+    TimeAsc(I18n.t("按时间：早 → 晚")),
+    SizeDesc(I18n.t("按空间：大 → 小")),
+    SizeAsc(I18n.t("按空间：小 → 大")),
+    DurationDesc(I18n.t("按时长：长 → 短")),
+    DurationAsc(I18n.t("按时长：短 → 长")),
 }
 
 @OptIn(ExperimentalFoundationApi::class)
@@ -361,7 +362,7 @@ fun HistoryScreen(
                         uris.add(ContentUris.withAppendedId(MediaStore.Video.Media.EXTERNAL_CONTENT_URI, it.videoId))
                     }
                     if (uris.isEmpty()) {
-                        Toast.makeText(context, "所选项目不包含视频文件", Toast.LENGTH_SHORT).show()
+                        Toast.makeText(context, I18n.t("所选项目不包含视频文件"), Toast.LENGTH_SHORT).show()
                     } else {
                         val send = if (uris.size == 1) {
                             Intent(Intent.ACTION_SEND).apply {
@@ -442,7 +443,7 @@ private fun HistoryCard(
                 )
             } else {
                 Text(
-                    if (item.videoId > 0) "画面" else "记录",
+                    if (item.videoId > 0) I18n.t("画面") else I18n.t("记录"),
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     fontSize = 13.sp,
                 )

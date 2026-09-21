@@ -1,5 +1,6 @@
 package cn.oarc.sleepymonitor.ui.settings
 
+import cn.oarc.sleepymonitor.ui.i18n.I18n
 import android.Manifest
 import android.content.Context
 import android.content.Intent
@@ -123,36 +124,36 @@ private data class PermissionItem(
     val permission: String,
 )
 
-private val PERMISSION_ITEMS = listOf(
-    PermissionItem("摄像头", "访问相机，用于采集监控画面", Icons.Filled.Videocam, Manifest.permission.CAMERA),
-    PermissionItem("麦克风录音", "访问麦克风，用于采集现场声音", Icons.Filled.Mic, Manifest.permission.RECORD_AUDIO),
-    PermissionItem("视频媒体文件", "读取本应用保存的视频（历史记录/回放）", Icons.Filled.Movie, Manifest.permission.READ_MEDIA_VIDEO),
-    PermissionItem("音频媒体文件", "读取本应用保存的音频记录", Icons.Filled.MusicNote, Manifest.permission.READ_MEDIA_AUDIO),
-    PermissionItem("精确定位", "获取GPS精确位置，写入录像坐标", Icons.Filled.LocationOn, Manifest.permission.ACCESS_FINE_LOCATION),
-    PermissionItem("粗略定位", "获取网络大致位置，用于坐标显示", Icons.Filled.LocationSearching, Manifest.permission.ACCESS_COARSE_LOCATION),
+private fun permissionItems(): List<PermissionItem> = listOf(
+    PermissionItem(I18n.t("摄像头"), I18n.t("访问相机，用于采集监控画面"), Icons.Filled.Videocam, Manifest.permission.CAMERA),
+    PermissionItem(I18n.t("麦克风录音"), I18n.t("访问麦克风，用于采集现场声音"), Icons.Filled.Mic, Manifest.permission.RECORD_AUDIO),
+    PermissionItem(I18n.t("视频媒体文件"), I18n.t("读取本应用保存的视频（历史记录/回放）"), Icons.Filled.Movie, Manifest.permission.READ_MEDIA_VIDEO),
+    PermissionItem(I18n.t("音频媒体文件"), I18n.t("读取本应用保存的音频记录"), Icons.Filled.MusicNote, Manifest.permission.READ_MEDIA_AUDIO),
+    PermissionItem(I18n.t("精确定位"), I18n.t("获取GPS精确位置，写入录像坐标"), Icons.Filled.LocationOn, Manifest.permission.ACCESS_FINE_LOCATION),
+    PermissionItem(I18n.t("粗略定位"), I18n.t("获取网络大致位置，用于坐标显示"), Icons.Filled.LocationSearching, Manifest.permission.ACCESS_COARSE_LOCATION),
 )
 
-private val VIDEO_STORAGE_OPTIONS = listOf(
-    "Movies/SleepyMonitor（默认）" to "Movies/SleepyMonitor",
+private fun videoStorageOptions(): List<Pair<String, String>> = listOf(
+    I18n.t("Movies/SleepyMonitor（默认）") to "Movies/SleepyMonitor",
     "DCIM/SleepyMonitor" to "DCIM/SleepyMonitor",
     "Pictures/SleepyMonitor" to "Pictures/SleepyMonitor",
-    "App内部" to FileHelper.APP_INTERNAL_VIDEO,
+    I18n.t("App内部") to FileHelper.APP_INTERNAL_VIDEO,
 )
 
-private val AUDIO_STORAGE_OPTIONS = listOf(
-    "Recordings/SleepyMonitor（默认）" to "Recordings/SleepyMonitor",
+private fun audioStorageOptions(): List<Pair<String, String>> = listOf(
+    I18n.t("Recordings/SleepyMonitor（默认）") to "Recordings/SleepyMonitor",
     "Music/SleepyMonitor" to "Music/SleepyMonitor",
-    "App内部" to FileHelper.APP_INTERNAL_AUDIO,
+    I18n.t("App内部") to FileHelper.APP_INTERNAL_AUDIO,
 )
 
 @Composable
 private fun SamplingNotice(cameraOff: Boolean, audioOff: Boolean) {
     if (!cameraOff && !audioOff) return
     val msg = buildString {
-        if (cameraOff && audioOff) append("画面与音频采样被关闭")
-        else if (cameraOff) append("画面采样被关闭")
-        else append("音频采样被关闭")
-        append("，部分选项暂不可用")
+        if (cameraOff && audioOff) append(I18n.t("画面与音频采样被关闭"))
+        else if (cameraOff) append(I18n.t("画面采样被关闭"))
+        else append(I18n.t("音频采样被关闭"))
+        append(I18n.t("，部分选项暂不可用"))
     }
     Row(
         modifier = Modifier
@@ -182,7 +183,7 @@ fun SettingsScreen(onBack: () -> Unit, onEnterDebug: () -> Unit) {
     var openGroup by remember { mutableStateOf<String?>(null) }
 
     val strings = LocalStrings.current
-    val filtered = SETTINGS_GROUPS.filter { g ->
+    val filtered = settingsGroups().filter { g ->
         query.isBlank() || strings.groupTitle(g.id).contains(query, ignoreCase = true) ||
             g.children.any { it.contains(query, ignoreCase = true) }
     }
@@ -218,7 +219,7 @@ fun SettingsScreen(onBack: () -> Unit, onEnterDebug: () -> Unit) {
                     onBack = onBack,
                 )
             } else {
-                val group = SETTINGS_GROUPS.first { it.id == g }
+                val group = settingsGroups().first { it.id == g }
                 SettingsDetailPage(
                     groupId = group.id,
                     onBack = { openGroup = null },
@@ -284,7 +285,7 @@ private fun SettingsMainList(
         )
 
         Text(
-            text = "*受Android限制，系统锁定期间相机不可用",
+            text = I18n.t("*受Android限制，系统锁定期间相机不可用"),
             color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.4f),
             fontSize = 12.sp,
             modifier = Modifier.padding(horizontal = 20.dp),
@@ -380,7 +381,7 @@ private fun SettingsDetailPage(
                 }
             }
         } else {
-            val subTitle = if (sub == "plugins") "APKS按需下载模块管理" else "文件存储位置"
+            val subTitle = if (sub == "plugins") I18n.t("APKS按需下载模块管理") else I18n.t("文件存储位置")
             Column(
                 modifier = Modifier
                     .fillMaxSize()
@@ -422,8 +423,8 @@ private fun GeneralGroupPage(
     ) {
         GroupSection(header = null) {
             DropdownSubRow(
-                title = "语言",
-                options = listOf(Opt("system", "跟随系统"), Opt("zh", "简体中文"), Opt("en", "English")),
+                title = I18n.t("语言"),
+                options = listOf(Opt("system", I18n.t("跟随系统")), Opt("zh", I18n.t("简体中文")), Opt("en", "English")),
                 selectedValue = settings.language,
                 onSelect = { v -> scope.launch { repo.setLanguage(v) } },
             )
@@ -431,8 +432,8 @@ private fun GeneralGroupPage(
         Spacer(Modifier.height(10.dp))
         GroupSection(header = null) {
             ToggleGroupBlock(
-                title = "深色模式",
-                options = listOf(Opt("auto", "自动"), Opt("light", "总白"), Opt("dark", "总黑")),
+                title = I18n.t("深色模式"),
+                options = listOf(Opt("auto", I18n.t("自动")), Opt("light", I18n.t("总白")), Opt("dark", I18n.t("总黑"))),
                 selectedValue = settings.darkMode,
                 onSelect = { v -> scope.launch { repo.setDarkMode(v) } },
             )
@@ -440,12 +441,12 @@ private fun GeneralGroupPage(
         Spacer(Modifier.height(10.dp))
         GroupSection(header = null) {
             DropdownSubRow(
-                title = "全屏黑色遮罩",
+                title = I18n.t("全屏黑色遮罩"),
                 options = listOf(
-                    Opt("off", "关"),
-                    Opt("tap_exit", "触摸屏幕时退出"),
-                    Opt("tap_lock_exit", "触摸屏幕时锁定并退出"),
-                    Opt("screen_off_exit", "锁定时退出"),
+                    Opt("off", I18n.t("关")),
+                    Opt("tap_exit", I18n.t("触摸屏幕时退出")),
+                    Opt("tap_lock_exit", I18n.t("触摸屏幕时锁定并退出")),
+                    Opt("screen_off_exit", I18n.t("锁定时退出")),
                 ),
                 selectedValue = settings.overlayMode,
                 onSelect = { v ->
@@ -457,7 +458,7 @@ private fun GeneralGroupPage(
                 },
             )
             Text(
-                text = "请知悉：开启后摄像头画面将被完全遮蔽。在他人不知情的情况下进行录像可能违反当地法律，请确保您的使用场景已获得相关人员的知情同意。因不当使用产生的法律责任由您自行承担。",
+                text = I18n.t("请知悉：开启后摄像头画面将被完全遮蔽。在他人不知情的情况下进行录像可能违反当地法律，请确保您的使用场景已获得相关人员的知情同意。因不当使用产生的法律责任由您自行承担。"),
                 color = MaterialTheme.colorScheme.error.copy(alpha = 0.7f),
                 fontSize = 12.sp,
                 lineHeight = 16.sp,
@@ -467,8 +468,8 @@ private fun GeneralGroupPage(
         Spacer(Modifier.height(10.dp))
         GroupSection(header = null) {
             DropdownSubRow(
-                title = "生物识别",
-                options = listOf(Opt("app", "打开App时"), Opt("sh", "打开设置或历史记录时"), Opt("never", "从不")),
+                title = I18n.t("生物识别"),
+                options = listOf(Opt("app", I18n.t("打开App时")), Opt("sh", I18n.t("打开设置或历史记录时")), Opt("never", I18n.t("从不"))),
                 selectedValue = settings.biometric,
                 onSelect = { v -> scope.launch { repo.setBiometric(v) } },
             )
@@ -476,8 +477,8 @@ private fun GeneralGroupPage(
         Spacer(Modifier.height(10.dp))
         GroupSection(header = null) {
             ToggleGroupBlock(
-                title = "接入电源提示",
-                options = listOf(Opt("app_start", "启动App时"), Opt("start", "开始时"), Opt("never", "从不")),
+                title = I18n.t("接入电源提示"),
+                options = listOf(Opt("app_start", I18n.t("启动App时")), Opt("start", I18n.t("开始时")), Opt("never", I18n.t("从不"))),
                 selectedValue = settings.powerPrompt,
                 onSelect = { v -> scope.launch { repo.setPowerPrompt(v) } },
             )
@@ -486,8 +487,8 @@ private fun GeneralGroupPage(
             Spacer(Modifier.height(10.dp))
             GroupSection(header = null) {
                 ToggleGroupBlock(
-                    title = "使用唤醒锁",
-                    options = listOf(Opt("recording", "录制时"), Opt("always", "总是"), Opt("never", "从不")),
+                    title = I18n.t("使用唤醒锁"),
+                    options = listOf(Opt("recording", I18n.t("录制时")), Opt("always", I18n.t("总是")), Opt("never", I18n.t("从不"))),
                     selectedValue = settings.wakeLock,
                     onSelect = { v -> scope.launch { repo.setWakeLock(v) } },
                 )
@@ -496,14 +497,14 @@ private fun GeneralGroupPage(
         Spacer(Modifier.height(10.dp))
         GroupSection(header = null) {
             DropdownSubRow(
-                title = "系统锁定后App行为",
-                options = listOf(Opt("save_exit", "保存并退出"), Opt("stop_only", "仅结束"), Opt("background", "进入后台"), Opt("keep", "保持")),
+                title = I18n.t("系统锁定后App行为"),
+                options = listOf(Opt("save_exit", I18n.t("保存并退出")), Opt("stop_only", I18n.t("仅结束")), Opt("background", I18n.t("进入后台")), Opt("keep", I18n.t("保持"))),
                 selectedValue = settings.lockBehavior,
                 onSelect = { v -> scope.launch { repo.setLockBehavior(v) } },
             )
             DropdownSubRow(
-                title = "离开App时行为",
-                options = listOf(Opt("stop", "结束"), Opt("overlay", "继续录制并显示悬浮窗"), Opt("hidden", "隐式录制")),
+                title = I18n.t("离开App时行为"),
+                options = listOf(Opt("stop", I18n.t("结束")), Opt("overlay", I18n.t("继续录制并显示悬浮窗")), Opt("hidden", I18n.t("隐式录制"))),
                 selectedValue = settings.leaveBehavior,
                 onSelect = { v ->
                     if (v == "hidden") {
@@ -516,20 +517,20 @@ private fun GeneralGroupPage(
         }
         Spacer(Modifier.height(10.dp))
         GroupSection(header = null) {
-            SubRow("后台保活引导")
+            SubRow(I18n.t("后台保活引导"))
         }
         Spacer(Modifier.height(10.dp))
         GroupSection(header = null) {
             val cacheContext = LocalContext.current
             SubRow(
-                title = "清除缓存",
-                summary = "清理临时文件与诊断日志，不影响录像与配置",
+                title = I18n.t("清除缓存"),
+                summary = I18n.t("清理临时文件与诊断日志，不影响录像与配置"),
                 onClick = {
                     scope.launch {
                         val freed = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
                             clearCache(cacheContext)
                         }
-                        Toast.makeText(cacheContext, "已清除缓存 $freed MB", Toast.LENGTH_SHORT).show()
+                        Toast.makeText(cacheContext, I18n.t("已清除缓存 ") + "$freed MB", Toast.LENGTH_SHORT).show()
                     }
                 },
             )
@@ -538,8 +539,8 @@ private fun GeneralGroupPage(
         GroupSection(header = null) {
             val onboardContext = LocalContext.current
             SubRow(
-                title = "初次启动引导",
-                summary = "重新运行首次启动向导",
+                title = I18n.t("初次启动引导"),
+                summary = I18n.t("重新运行首次启动向导"),
                 onClick = {
                     runCatching {
                         onboardContext.startActivity(
@@ -554,10 +555,10 @@ private fun GeneralGroupPage(
     if (pendingOverlay != null) {
         AlertDialog(
             onDismissRequest = { pendingOverlay = null },
-            title = { Text("法律风险提示", fontWeight = FontWeight.Bold, fontSize = 20.sp) },
+            title = { Text(I18n.t("法律风险提示"), fontWeight = FontWeight.Bold, fontSize = 20.sp) },
             text = {
                 Text(
-                    text = "您正在开启「全屏黑色遮罩」。开启后摄像头画面将被完全遮蔽。在他人不知情的情况下进行录像可能违反当地法律，请确保您的使用场景已获得相关人员的知情同意。因不当使用产生的法律责任由您自行承担。确定启用吗？",
+                    text = I18n.t("您正在开启「全屏黑色遮罩」。开启后摄像头画面将被完全遮蔽。在他人不知情的情况下进行录像可能违反当地法律，请确保您的使用场景已获得相关人员的知情同意。因不当使用产生的法律责任由您自行承担。确定启用吗？"),
                     fontSize = 15.sp,
                     lineHeight = 21.sp,
                 )
@@ -567,20 +568,20 @@ private fun GeneralGroupPage(
                     val v = pendingOverlay
                     pendingOverlay = null
                     if (v != null) scope.launch { repo.setOverlayMode(v) }
-                }) { Text("启用") }
+                }) { Text(I18n.t("启用")) }
             },
             dismissButton = {
-                TextButton(onClick = { pendingOverlay = null }) { Text("取消") }
+                TextButton(onClick = { pendingOverlay = null }) { Text(I18n.t("取消")) }
             },
         )
     }
     if (pendingLeave != null) {
         AlertDialog(
             onDismissRequest = { pendingLeave = null },
-            title = { Text("警告", fontWeight = FontWeight.Bold, fontSize = 20.sp) },
+            title = { Text(I18n.t("警告"), fontWeight = FontWeight.Bold, fontSize = 20.sp) },
             text = {
                 Text(
-                    text = "「隐式录制」将在离开App后无任何可见提示地继续录像与收音。在他人不知情的情况下进行录音录像可能违反当地法律，请确保您的使用场景已获得相关人员的知情同意。因不当使用产生的法律责任由您自行承担。确定启用吗？",
+                    text = I18n.t("「隐式录制」将在离开App后无任何可见提示地继续录像与收音。在他人不知情的情况下进行录音录像可能违反当地法律，请确保您的使用场景已获得相关人员的知情同意。因不当使用产生的法律责任由您自行承担。确定启用吗？"),
                     fontSize = 15.sp,
                     lineHeight = 21.sp,
                 )
@@ -590,10 +591,10 @@ private fun GeneralGroupPage(
                     val v = pendingLeave
                     pendingLeave = null
                     if (v != null) scope.launch { repo.setLeaveBehavior(v) }
-                }) { Text("确定") }
+                }) { Text(I18n.t("确定")) }
             },
             dismissButton = {
-                TextButton(onClick = { pendingLeave = null }) { Text("取消") }
+                TextButton(onClick = { pendingLeave = null }) { Text(I18n.t("取消")) }
             },
         )
     }
@@ -618,19 +619,19 @@ private fun SamplingGroupPage(
             .verticalScroll(rememberScrollState()),
     ) {
         SamplingNotice(cameraOff, audioOff)
-        GroupSection(header = "画面", enabled = settings.cameraEnabled) {
-            SwitchSubRow("画面采样开关", settings.cameraEnabled) { v ->
+        GroupSection(header = I18n.t("画面"), enabled = settings.cameraEnabled) {
+            SwitchSubRow(I18n.t("画面采样开关"), settings.cameraEnabled) { v ->
                 scope.launch { repo.setCameraEnabled(v) }
             }
             DropdownSubRow(
-                "默认摄像头",
-                listOf(Opt("back", "后置"), Opt("front", "前置")),
+                I18n.t("默认摄像头"),
+                listOf(Opt("back", I18n.t("后置")), Opt("front", I18n.t("前置"))),
                 if (settings.cameraEnabled) "back" else "front",
                 enabled = settings.cameraEnabled,
             ) { _ -> }
-            SubRow("采样画面范围", summary = "全（预览界面缩放）", enabled = settings.cameraEnabled)
+            SubRow(I18n.t("采样画面范围"), summary = I18n.t("全（预览界面缩放）"), enabled = settings.cameraEnabled)
             DropdownSubRow(
-                "分辨率",
+                I18n.t("分辨率"),
                 listOf(
                     Opt("640*480", "640×480"),
                     Opt("1280*960", "1280×960"),
@@ -651,7 +652,7 @@ private fun SamplingGroupPage(
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    Text("帧率范围", color = MaterialTheme.colorScheme.onSurface.copy(alpha = fpsAlpha), fontSize = 15.sp)
+                    Text(I18n.t("帧率范围"), color = MaterialTheme.colorScheme.onSurface.copy(alpha = fpsAlpha), fontSize = 15.sp)
                     Text(
                         "${fpsRange.start.roundToInt()} - ${fpsRange.endInclusive.roundToInt()} FPS",
                         color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = fpsAlpha),
@@ -670,39 +671,39 @@ private fun SamplingGroupPage(
                     },
                 )
             }
-            SubRow("监测画面范围", summary = "全（预览界面框划）", enabled = settings.cameraEnabled)
+            SubRow(I18n.t("监测画面范围"), summary = I18n.t("全（预览界面框划）"), enabled = settings.cameraEnabled)
             if (settings.advancedEnabled) {
                 DropdownSubRow(
-                    "监测使用的分辨率",
-                    listOf(Opt("full", "全"), Opt("1080p", "1080p"), Opt("720p", "720p")),
+                    I18n.t("监测使用的分辨率"),
+                    listOf(Opt("full", I18n.t("全")), Opt("1080p", "1080p"), Opt("720p", "720p")),
                     settings.monitorResolution,
                     enabled = settings.cameraEnabled,
                 ) { v ->
                     scope.launch { repo.setMonitorResolution(v) }
                 }
                 InputRow(
-                    "监测使用的抽帧",
+                    I18n.t("监测使用的抽帧"),
                     "${settings.monitorFrameSkip}",
                     { v -> scope.launch { repo.setMonitorFrameSkip(v.toIntOrNull()?.coerceAtLeast(0) ?: 0) } },
-                    "每X个画面只取1个，0=不监测",
+                    I18n.t("每X个画面只取1个，0=不监测"),
                     numericOnly = true,
                     enabled = settings.cameraEnabled,
                 )
             }
             SubRow(
-                title = "识别触发测试",
-                summary = "模拟触发：拉起浮窗弹卡",
+                title = I18n.t("识别触发测试"),
+                summary = I18n.t("模拟触发：拉起浮窗弹卡"),
                 showChevron = false,
                 onClick = { OverlayLauncher.launch(context) },
             )
         }
         Spacer(Modifier.height(12.dp))
-        GroupSection(header = "音频", enabled = settings.audioEnabled) {
-            SwitchSubRow("音频采样开关", settings.audioEnabled) { v ->
+        GroupSection(header = I18n.t("音频"), enabled = settings.audioEnabled) {
+            SwitchSubRow(I18n.t("音频采样开关"), settings.audioEnabled) { v ->
                 scope.launch { repo.setAudioEnabled(v) }
             }
             DropdownSubRow(
-                "解析度",
+                I18n.t("解析度"),
                 listOf(Opt("44100", "44.1KHz"), Opt("48000", "48KHz")),
                 "${settings.audioSampleRate}",
                 enabled = settings.audioEnabled,
@@ -710,41 +711,41 @@ private fun SamplingGroupPage(
                 scope.launch { repo.setAudioSampleRate(v.toIntOrNull() ?: 44100) }
             }
             SubRow(
-                title = "分贝触发测试",
+                title = I18n.t("分贝触发测试"),
                 enabled = settings.audioEnabled,
                 onClick = { testDialog = "audio" },
             )
         }
         Spacer(Modifier.height(12.dp))
-        GroupSection(header = "其他") {
+        GroupSection(header = I18n.t("其他")) {
             if (settings.advancedEnabled) {
                 SwitchSubRow("curl", settings.curlEnabled) { v ->
                     scope.launch { repo.setCurlEnabled(v) }
                 }
                 if (settings.curlEnabled) {
-                    InputSubBlock("curl地址", settings.curlUrl, { v ->
+                    InputSubBlock(I18n.t("curl地址"), settings.curlUrl, { v ->
                         scope.launch { repo.setCurlUrl(v) }
                     }, "https://...")
-                    InputRow("curl保活发送间隔(s)", settings.curlKeepalive, { v ->
+                    InputRow(I18n.t("curl保活发送间隔(s)"), settings.curlKeepalive, { v ->
                         scope.launch { repo.setCurlKeepalive(v) }
-                    }, "允许1位小数")
+                    }, I18n.t("允许1位小数"))
                 }
                 SubRow(
-                    title = "curl测试",
+                    title = I18n.t("curl测试"),
                     onClick = { testDialog = "curltest" },
                 )
                 SubRow(
-                    title = "ping测试",
+                    title = I18n.t("ping测试"),
                     onClick = { testDialog = "ping" },
                 )
             }
             SubRow(
-                title = "陀螺仪测试",
+                title = I18n.t("陀螺仪测试"),
                 onClick = { testDialog = "gyro" },
             )
             SubRow(
-                title = "加速度计测试",
-                summary = "静置手机时约为9.8",
+                title = I18n.t("加速度计测试"),
+                summary = I18n.t("静置手机时约为9.8"),
                 onClick = { testDialog = "accel" },
             )
         }
@@ -752,8 +753,8 @@ private fun SamplingGroupPage(
     }
 
     when (testDialog) {
-        "curltest" -> NetworkTestDialog("curl 测试", settings.curlUrl, "curl") { testDialog = null }
-        "ping" -> NetworkTestDialog("ping 测试", "www.example.com", "ping") { testDialog = null }
+        "curltest" -> NetworkTestDialog(I18n.t("curl 测试"), settings.curlUrl, "curl") { testDialog = null }
+        "ping" -> NetworkTestDialog(I18n.t("ping 测试"), "www.example.com", "ping") { testDialog = null }
         else -> if (testDialog != null) {
             RealTimeTestDialog(type = testDialog!!, onClose = { testDialog = null })
         }
@@ -783,12 +784,12 @@ private fun RecordGroupPage(
     }
     val avForcedSeparate = cameraOff || audioOff
 
-    val videoLabel = VIDEO_STORAGE_OPTIONS
+    val videoLabel = videoStorageOptions()
         .firstOrNull { it.second == settings.videoStoragePath }?.first
-        ?: if (settings.videoStoragePath.startsWith("content:")) "自定义"
-        else VIDEO_STORAGE_OPTIONS.first().first.replace("（默认）", "")
-    val audioLabel = if (settings.audioStoragePath.startsWith("content:")) "自定义"
-        else AUDIO_STORAGE_OPTIONS.firstOrNull { it.second == settings.audioStoragePath }?.first?.replace("（默认）", "")
+        ?: if (settings.videoStoragePath.startsWith("content:")) I18n.t("自定义")
+        else videoStorageOptions().first().first.replace(I18n.t("（默认）"), "")
+    val audioLabel = if (settings.audioStoragePath.startsWith("content:")) I18n.t("自定义")
+        else audioStorageOptions().firstOrNull { it.second == settings.audioStoragePath }?.first?.replace(I18n.t("（默认）"), "")
             ?: "Recordings"
 
     Column(
@@ -797,17 +798,17 @@ private fun RecordGroupPage(
             .verticalScroll(rememberScrollState()),
     ) {
         SamplingNotice(cameraOff, audioOff)
-        GroupSection(header = "视频") {
+        GroupSection(header = I18n.t("视频")) {
             SwitchSubRow(
-                title = "存储视频",
+                title = I18n.t("存储视频"),
                 checked = settings.storeVideo,
             ) { v ->
                 scope.launch { repo.setStoreVideo(v) }
             }
             DropdownSubRow(
-                title = "保存分辨率设置",
+                title = I18n.t("保存分辨率设置"),
                 options = listOf(
-                    Opt("same", "同采样画面"),
+                    Opt("same", I18n.t("同采样画面")),
                     Opt("640*480", "640*480"),
                     Opt("1280*960", "1280*960"),
                     Opt("1920*1440", "1920*1440"),
@@ -818,56 +819,56 @@ private fun RecordGroupPage(
             ) { v -> saveResolution = v }
             if (settings.advancedEnabled) {
                 InputRow(
-                    title = "非触发时抽帧",
+                    title = I18n.t("非触发时抽帧"),
                     value = "${settings.frameSkipNormal}",
                     onValueChange = { v -> scope.launch { repo.setFrameSkipNormal(v.toIntOrNull() ?: 6) } },
-                    placeholder = "预设：6",
+                    placeholder = I18n.t("预设：6"),
                     numericOnly = true,
                     enabled = settings.cameraEnabled,
                 )
                 InputRow(
-                    title = "触发时抽帧",
+                    title = I18n.t("触发时抽帧"),
                     value = "${settings.frameSkipTrigger}",
                     onValueChange = { v -> scope.launch { repo.setFrameSkipTrigger(v.toIntOrNull() ?: 1) } },
-                    placeholder = "预设：1",
+                    placeholder = I18n.t("预设：1"),
                     numericOnly = true,
                     enabled = settings.cameraEnabled,
                 )
             }
             DropdownSubRow(
-                title = "是否启用时间水印",
-                options = listOf(Opt("none", "不启用"), Opt("overlay", "叠加在画面"), Opt("outside_white", "白底黑字"), Opt("outside_black", "黑底白字")),
+                title = I18n.t("是否启用时间水印"),
+                options = listOf(Opt("none", I18n.t("不启用")), Opt("overlay", I18n.t("叠加在画面")), Opt("outside_white", I18n.t("白底黑字")), Opt("outside_black", I18n.t("黑底白字"))),
                 selectedValue = settings.watermark,
             ) { v ->
                 scope.launch { repo.setWatermark(v) }
             }
         }
         Spacer(Modifier.height(12.dp))
-        GroupSection(header = "音频") {
+        GroupSection(header = I18n.t("音频")) {
             SwitchSubRow(
-                title = "存储音频",
+                title = I18n.t("存储音频"),
                 checked = settings.storeAudio,
             ) { v ->
                 scope.launch { repo.setStoreAudio(v) }
             }
         }
         Spacer(Modifier.height(12.dp))
-        GroupSection(header = "文件管理") {
-            SubRow(title = "存储位置", summary = "视频 $videoLabel\n音频 $audioLabel", onClick = onOpenStorage)
+        GroupSection(header = I18n.t("文件管理")) {
+            SubRow(title = I18n.t("存储位置"), summary = I18n.t("视频") + " $videoLabel\n" + I18n.t("音频") + " $audioLabel", onClick = onOpenStorage)
             SwitchSubRow(
-                title = "隐藏相册",
+                title = I18n.t("隐藏相册"),
                 checked = settings.hideGallery,
                 onCheckedChange = { v ->
                     scope.launch { repo.setHideGallery(v) }
                 },
-                desc = "在文件夹内添加.nomedia",
+                desc = I18n.t("在文件夹内添加.nomedia"),
             )
-            SwitchSubRow("按每次开始分文件夹保存", settings.folderPerStart) { v ->
+            SwitchSubRow(I18n.t("按每次开始分文件夹保存"), settings.folderPerStart) { v ->
                 scope.launch { repo.setFolderPerStart(v) }
             }
             if (settings.advancedEnabled) {
                 SwitchSubRow(
-                    title = "音频与视频分开保存",
+                    title = I18n.t("音频与视频分开保存"),
                     checked = avForcedSeparate || settings.separateAV,
                     enabled = !avForcedSeparate,
                     onCheckedChange = { v ->
@@ -875,10 +876,10 @@ private fun RecordGroupPage(
                     },
                 )
                 DropdownSubRow(
-                    title = "文件命名方式",
+                    title = I18n.t("文件命名方式"),
                     options = listOf(
-                        Opt(FileHelper.PRESET_NAMING_PATTERN, "预设 YYYY/MM/DD_HH:mm-HH:mm.type"),
-                        Opt("custom", "自定义"),
+                        Opt(FileHelper.PRESET_NAMING_PATTERN, I18n.t("预设 YYYY/MM/DD_HH:mm-HH:mm.type")),
+                        Opt("custom", I18n.t("自定义")),
                     ),
                     selectedValue = if (namingPattern == FileHelper.PRESET_NAMING_PATTERN || namingPattern.isBlank()) {
                         FileHelper.PRESET_NAMING_PATTERN
@@ -889,9 +890,9 @@ private fun RecordGroupPage(
                     namingPattern = if (v == "custom") "" else FileHelper.PRESET_NAMING_PATTERN
                 }
                 if (namingPattern != FileHelper.PRESET_NAMING_PATTERN && namingPattern.isNotBlank()) {
-                    InputSubBlock("自定义命名格式", namingPattern, { namingPattern = it }, "例如 yyyyMMdd_HHmm")
+                    InputSubBlock(I18n.t("自定义命名格式"), namingPattern, { namingPattern = it }, I18n.t("例如 yyyyMMdd_HHmm"))
                     Text(
-                        text = "占位符：YYYY YY MM M DD D HH H mm m SS S E p Length type",
+                        text = I18n.t("占位符：YYYY YY MM M DD D HH H mm m SS S E p Length type"),
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         fontSize = 12.sp,
                         lineHeight = 15.sp,
@@ -902,26 +903,26 @@ private fun RecordGroupPage(
                     if (namingPattern.isBlank()) FileHelper.PRESET_NAMING_PATTERN else namingPattern,
                 )
                 Text(
-                    text = "预览：$previewName",
+                    text = I18n.t("预览：") + previewName,
                     color = MaterialTheme.colorScheme.primary,
                     fontSize = 12.sp,
                     lineHeight = 15.sp,
                     modifier = Modifier.padding(start = 16.dp, end = 16.dp, bottom = 4.dp),
                 )
                 SwitchSubRow(
-                    title = "记录事件log",
+                    title = I18n.t("记录事件log"),
                     checked = settings.eventLogEnabled,
-                    desc = "关闭后，历史记录将无法显示新的录制",
+                    desc = I18n.t("关闭后，历史记录将无法显示新的录制"),
                 ) { v ->
                     scope.launch { repo.setEventLogEnabled(v) }
                 }
             }
         }
         Spacer(Modifier.height(12.dp))
-        GroupSection(header = "分片") {
+        GroupSection(header = I18n.t("分片")) {
             LabeledInputRow(
-                title = "单片最大时长(分钟)",
-                desc = "0 表示不分片",
+                title = I18n.t("单片最大时长(分钟)"),
+                desc = I18n.t("0 表示不分片"),
                 value = "$segmentMinutes",
                 onValueChange = { v ->
                     val n = v.toIntOrNull() ?: 0
@@ -931,8 +932,8 @@ private fun RecordGroupPage(
                 numericOnly = true,
             )
             LabeledInputRow(
-                title = "达到指定大小立即分片(MB)",
-                desc = "介于 50–3800，默认 2048",
+                title = I18n.t("达到指定大小立即分片(MB)"),
+                desc = I18n.t("介于 50–3800，默认 2048"),
                 value = "$splitSizeMb",
                 onValueChange = { v ->
                     val n = v.toIntOrNull() ?: 2048
@@ -942,8 +943,8 @@ private fun RecordGroupPage(
                 numericOnly = true,
             )
             LabeledInputRow(
-                title = "循环录制覆盖设置(GB)",
-                desc = "0 表示不分片",
+                title = I18n.t("循环录制覆盖设置(GB)"),
+                desc = I18n.t("0 表示不分片"),
                 value = loopGb,
                 onValueChange = { v ->
                     val n = v.toIntOrNull() ?: 0
@@ -952,8 +953,8 @@ private fun RecordGroupPage(
                 numericOnly = true,
             )
             LabeledInputRow(
-                title = "最长录制时间(分钟)",
-                desc = "0 表示不停止",
+                title = I18n.t("最长录制时间(分钟)"),
+                desc = I18n.t("0 表示不停止"),
                 value = "$maxMinutes",
                 onValueChange = { v ->
                     val n = v.toIntOrNull() ?: 0
@@ -1017,7 +1018,7 @@ private fun StorageLocationPage(
             IconButton(onClick = onBack) {
                 Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = null, tint = MaterialTheme.colorScheme.onSurface)
             }
-            Text("文件存储位置", color = MaterialTheme.colorScheme.onSurface, fontSize = 20.sp, modifier = Modifier.weight(1f))
+            Text(I18n.t("文件存储位置"), color = MaterialTheme.colorScheme.onSurface, fontSize = 20.sp, modifier = Modifier.weight(1f))
         }
         Column(
             modifier = Modifier
@@ -1025,7 +1026,7 @@ private fun StorageLocationPage(
                 .verticalScroll(rememberScrollState()),
         ) {
             Text(
-                "视频存储",
+                I18n.t("视频存储"),
                 color = MaterialTheme.colorScheme.primary,
                 fontSize = 13.sp,
                 modifier = Modifier.padding(start = 32.dp, bottom = 6.dp),
@@ -1033,14 +1034,14 @@ private fun StorageLocationPage(
             GroupSection(header = null) {
                 StorageOptionsList(
                     currentPath = settings.videoStoragePath,
-                    options = VIDEO_STORAGE_OPTIONS,
+                    options = videoStorageOptions(),
                     onSelect = { v -> scope.launch { repo.setVideoStoragePath(v) } },
                 )
                 NewDirectoryButton(onClick = { videoPicker.launch(null) })
             }
             Spacer(Modifier.height(16.dp))
             Text(
-                "音频存储",
+                I18n.t("音频存储"),
                 color = MaterialTheme.colorScheme.primary,
                 fontSize = 13.sp,
                 modifier = Modifier.padding(start = 32.dp, bottom = 6.dp),
@@ -1048,32 +1049,32 @@ private fun StorageLocationPage(
             GroupSection(header = null) {
                 StorageOptionsList(
                     currentPath = settings.audioStoragePath,
-                    options = AUDIO_STORAGE_OPTIONS,
+                    options = audioStorageOptions(),
                     onSelect = { v -> scope.launch { repo.setAudioStoragePath(v) } },
                 )
                 NewDirectoryButton(onClick = { audioPicker.launch(null) })
             }
             Spacer(Modifier.height(16.dp))
             Text(
-                "SMB 网络存储",
+                I18n.t("SMB 网络存储"),
                 color = MaterialTheme.colorScheme.primary,
                 fontSize = 13.sp,
                 modifier = Modifier.padding(start = 32.dp, bottom = 6.dp),
             )
             GroupSection(header = null) {
                 SwitchSubRow(
-                    title = "启用 SMB 存储",
+                    title = I18n.t("启用 SMB 存储"),
                     checked = settings.smbEnabled,
-                    desc = "将录像同步上传到局域网 SMB 共享",
+                    desc = I18n.t("将录像同步上传到局域网 SMB 共享"),
                 ) { v ->
                     scope.launch { repo.setSmbEnabled(v) }
                 }
                 if (settings.smbEnabled) {
                     InputSubBlock(
-                        "SMB 路径",
+                        I18n.t("SMB 路径"),
                         settings.smbPath,
                         { v -> scope.launch { repo.setSmbPath(v) } },
-                        "smb://服务器/共享目录",
+                        I18n.t("smb://服务器/共享目录"),
                     )
                 }
             }
@@ -1114,7 +1115,7 @@ private fun StorageOptionsList(
         ) {
             RadioButton(selected = true, onClick = {})
             Column(modifier = Modifier.weight(1f)) {
-                Text("自定义目录", color = MaterialTheme.colorScheme.onSurface, fontSize = 16.sp)
+                Text(I18n.t("自定义目录"), color = MaterialTheme.colorScheme.onSurface, fontSize = 16.sp)
                 Text(
                     runCatching {
                         android.net.Uri.parse(currentPath).lastPathSegment ?: currentPath
@@ -1148,7 +1149,7 @@ private fun NewDirectoryButton(onClick: () -> Unit) {
                 modifier = Modifier.size(20.dp),
             )
             Spacer(Modifier.width(10.dp))
-            Text("自定义位置", color = Color.White, fontSize = 16.sp)
+            Text(I18n.t("自定义位置"), color = Color.White, fontSize = 16.sp)
         }
     }
 }
@@ -1178,8 +1179,8 @@ private fun AlertsGroupPage(
         runCatching {
             val items = mutableListOf<Pair<String, String>>()
             listOf(
-                "闹铃" to RingtoneManager.TYPE_ALARM,
-                "提示音" to RingtoneManager.TYPE_NOTIFICATION,
+                I18n.t("闹铃") to RingtoneManager.TYPE_ALARM,
+                I18n.t("提示音") to RingtoneManager.TYPE_NOTIFICATION,
             ).forEach { (groupLabel, type) ->
                 val rm = RingtoneManager(context)
                 rm.setType(type)
@@ -1231,14 +1232,14 @@ private fun AlertsGroupPage(
     ) {
         if (pluginsVisible) {
             GroupSection(header = null) {
-                SubRow(title = "APKS按需下载模块管理", summary = "检测组件与扩展的按需安装", onClick = onOpenPlugins)
+                SubRow(title = I18n.t("APKS按需下载模块管理"), summary = I18n.t("检测组件与扩展的按需安装"), onClick = onOpenPlugins)
             }
             Spacer(Modifier.height(12.dp))
         }
         GroupSection(header = null) {
             ToggleGroupBlock(
-                title = "触发与告警模式",
-                options = listOf(Opt("off", "关闭"), Opt("global", "全局"), Opt("map", "映射")),
+                title = I18n.t("触发与告警模式"),
+                options = listOf(Opt("off", I18n.t("关闭")), Opt("global", I18n.t("全局")), Opt("map", I18n.t("映射"))),
                 selectedValue = settings.alarmMode,
                 onSelect = { v -> scope.launch { repo.setAlarmMode(v) } },
             )
@@ -1256,7 +1257,7 @@ private fun AlertsGroupPage(
                         .padding(horizontal = 12.dp, vertical = 8.dp),
                 ) {
                     Text(
-                        text = "触发与告警方式为关闭；如需仅监测不告警，请切换为全局模式并取消勾选所有告警",
+                        text = I18n.t("触发与告警方式为关闭；如需仅监测不告警，请切换为全局模式并取消勾选所有告警"),
                         color = MaterialTheme.colorScheme.onErrorContainer,
                         fontSize = 12.sp,
                         lineHeight = 15.sp,
@@ -1274,7 +1275,7 @@ private fun AlertsGroupPage(
                         .padding(horizontal = 12.dp, vertical = 8.dp),
                 ) {
                     Text(
-                        text = "映射模式：请为各触发源配置映射到执行动作的规则",
+                        text = I18n.t("映射模式：请为各触发源配置映射到执行动作的规则"),
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         fontSize = 12.sp,
                         lineHeight = 15.sp,
@@ -1285,12 +1286,12 @@ private fun AlertsGroupPage(
         }
         if (settings.alarmMode == "global") {
             Spacer(Modifier.height(16.dp))
-            ColumnBlockHeader("当", "检测到")
+            ColumnBlockHeader(I18n.t("当"), I18n.t("检测到"))
             AlertBlock {
                 AlertCheckRow(
-                    label = "画面变化",
+                    label = I18n.t("画面变化"),
                     checked = "motion" in settings.alertTriggers,
-                    summary = "灵敏度 ${settings.motionSens}% · 持续 ${settings.motionDurMs}ms",
+                    summary = I18n.t("灵敏度") + " ${settings.motionSens}% · " + I18n.t("持续时间") + " ${settings.motionDurMs}ms",
                     onToggle = { on ->
                         val next = settings.alertTriggers.toMutableSet()
                         if (on) next += "motion" else next -= "motion"
@@ -1299,9 +1300,9 @@ private fun AlertsGroupPage(
                     onEdit = { thresholdEditing = "motion" },
                 )
                 AlertCheckRow(
-                    label = "人形检测",
+                    label = I18n.t("人形检测"),
                     checked = "human" in settings.alertTriggers,
-                    summary = "关键点 ${settings.humanSens} · 持续 ${settings.humanDurMs}ms",
+                    summary = I18n.t("关键点") + " ${settings.humanSens} · " + I18n.t("持续时间") + " ${settings.humanDurMs}ms",
                     onToggle = { on ->
                         val next = settings.alertTriggers.toMutableSet()
                         if (on) next += "human" else next -= "human"
@@ -1310,9 +1311,9 @@ private fun AlertsGroupPage(
                     onEdit = { thresholdEditing = "human" },
                 )
                 AlertCheckRow(
-                    label = "音量超阈",
+                    label = I18n.t("音量超阈"),
                     checked = "audio" in settings.alertTriggers,
-                    summary = "灵敏度 ${settings.audioSens}dB · 持续 ${settings.audioDurMs}ms",
+                    summary = I18n.t("灵敏度") + " ${settings.audioSens}dB · " + I18n.t("持续时间") + " ${settings.audioDurMs}ms",
                     onToggle = { on ->
                         val next = settings.alertTriggers.toMutableSet()
                         if (on) next += "audio" else next -= "audio"
@@ -1321,9 +1322,9 @@ private fun AlertsGroupPage(
                     onEdit = { thresholdEditing = "audio" },
                 )
                 AlertCheckRow(
-                    label = "设备移动",
+                    label = I18n.t("设备移动"),
                     checked = "accel" in settings.alertTriggers,
-                    summary = "灵敏度 ${settings.accelSens}m/s² · 持续 ${settings.accelDurMs}ms",
+                    summary = I18n.t("灵敏度") + " ${settings.accelSens}m/s² · " + I18n.t("持续时间") + " ${settings.accelDurMs}ms",
                     onToggle = { on ->
                         val next = settings.alertTriggers.toMutableSet()
                         if (on) next += "accel" else next -= "accel"
@@ -1332,7 +1333,7 @@ private fun AlertsGroupPage(
                     onEdit = { thresholdEditing = "accel" },
                 )
                 AlertCheckRow(
-                    label = "监测开始",
+                    label = I18n.t("监测开始"),
                     checked = "monitor_start" in settings.alertTriggers,
                     onToggle = { on ->
                         val next = settings.alertTriggers.toMutableSet()
@@ -1341,7 +1342,7 @@ private fun AlertsGroupPage(
                     },
                 )
                 AlertCheckRow(
-                    label = "监测结束",
+                    label = I18n.t("监测结束"),
                     checked = "monitor_end" in settings.alertTriggers,
                     onToggle = { on ->
                         val next = settings.alertTriggers.toMutableSet()
@@ -1350,7 +1351,7 @@ private fun AlertsGroupPage(
                     },
                 )
                 AlertCheckRow(
-                    label = "录制开始",
+                    label = I18n.t("录制开始"),
                     checked = "record_start" in settings.alertTriggers,
                     onToggle = { on ->
                         val next = settings.alertTriggers.toMutableSet()
@@ -1359,7 +1360,7 @@ private fun AlertsGroupPage(
                     },
                 )
                 AlertCheckRow(
-                    label = "录制结束",
+                    label = I18n.t("录制结束"),
                     checked = "record_stop" in settings.alertTriggers,
                     onToggle = { on ->
                         val next = settings.alertTriggers.toMutableSet()
@@ -1369,14 +1370,14 @@ private fun AlertsGroupPage(
                 )
             }
             Spacer(Modifier.height(16.dp))
-            ColumnBlockHeader("就", "执行")
+            ColumnBlockHeader(I18n.t("就"), I18n.t("执行"))
             AlertBlock {
                 AlertCheckRow(
-                    label = "系统通知",
+                    label = I18n.t("系统通知"),
                     checked = "notification" in settings.alertActions,
                     summary = if (settings.notificationContent.isBlank())
-                        "内容：默认（{label} 触发 @ {time}）"
-                    else "内容：自定义（${settings.notificationContent.take(10)}…）",
+                        I18n.t("内容：默认（{label} 触发 @ {time}）")
+                    else I18n.t("内容：自定义（") + "${settings.notificationContent.take(10)}…）",
                     onToggle = { on ->
                         val next = settings.alertActions.toMutableSet()
                         if (on) next += "notification" else next -= "notification"
@@ -1385,9 +1386,9 @@ private fun AlertsGroupPage(
                     onEdit = { editingNotif = true },
                 )
                 AlertCheckRow(
-                    label = "闪光灯闪烁",
+                    label = I18n.t("闪光灯闪烁"),
                     checked = "flashlight" in settings.alertActions,
-                    summary = if (settings.flashTimes == 0) "闪烁次数：无限循环" else "闪烁次数：${settings.flashTimes} 次",
+                    summary = if (settings.flashTimes == 0) I18n.t("闪烁次数：无限循环") else I18n.t("闪烁次数：") + "${settings.flashTimes}" + I18n.t(" 次"),
                     onToggle = { on ->
                         val next = settings.alertActions.toMutableSet()
                         if (on) next += "flashlight" else next -= "flashlight"
@@ -1398,12 +1399,12 @@ private fun AlertsGroupPage(
                 var recOpen by remember { mutableStateOf(false) }
                 Box {
                     AlertCheckRow(
-                        label = "播放音频",
+                        label = I18n.t("播放音频"),
                         checked = "sound_record" in settings.alertActions,
                         summary = when {
                             "sound_record" !in settings.alertActions -> null
                             settings.soundSelected.isBlank() -> null
-                            else -> "文件：${settings.soundSelected}"
+                            else -> I18n.t("文件：") + settings.soundSelected
                         },
                             onToggle = { on ->
                                 val next = settings.alertActions.toMutableSet()
@@ -1415,7 +1416,7 @@ private fun AlertsGroupPage(
                     )
                     if (recOpen) {
                         SelectPopupDialog(
-                            title = "选择音频",
+                            title = I18n.t("选择音频"),
                             items = buildList {
                                 settings.soundFiles.sorted().forEach { name ->
                                     add(
@@ -1452,10 +1453,10 @@ private fun AlertsGroupPage(
                 var ringOpen by remember { mutableStateOf(false) }
                 Box {
                     AlertCheckRow(
-                        label = "播放铃声",
+                        label = I18n.t("播放铃声"),
                         checked = "sound_ring" in settings.alertActions,
                         summary = if ("sound_ring" in settings.alertActions && settings.ringSelected.startsWith("sys:"))
-                            "系统音频（已选）"
+                            I18n.t("系统音频（已选）")
                         else null,
                         onToggle = { on ->
                             val next = settings.alertActions.toMutableSet()
@@ -1467,9 +1468,9 @@ private fun AlertsGroupPage(
                     )
                     if (ringOpen) {
                         SelectPopupDialog(
-                            title = "选择铃声",
+                            title = I18n.t("选择铃声"),
                             items = buildList {
-                                add(UpdatableItem("", "默认闹铃（系统）"))
+                                add(UpdatableItem("", I18n.t("默认闹铃（系统）")))
                                 sysPresets.forEach { (title, token) ->
                                     add(UpdatableItem(token, title))
                                 }
@@ -1491,11 +1492,11 @@ private fun AlertsGroupPage(
         var text by remember { mutableStateOf(settings.notificationContent) }
         AlertDialog(
             onDismissRequest = { editingNotif = false },
-            title = { Text("自定义通知", fontWeight = FontWeight.Bold) },
+            title = { Text(I18n.t("自定义通知"), fontWeight = FontWeight.Bold) },
             text = {
                 Column {
                     Text(
-                        "支持占位符：{label} 触发项名称、{time} 触发时间",
+                        I18n.t("支持占位符：{label} 触发项名称、{time} 触发时间"),
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         fontSize = 13.sp,
                         lineHeight = 18.sp,
@@ -1504,7 +1505,7 @@ private fun AlertsGroupPage(
                     OutlinedTextField(
                         value = text,
                         onValueChange = { text = it },
-                        placeholder = { Text("默认：{label} 触发 @ {time}") },
+                        placeholder = { Text(I18n.t("默认：{label} 触发 @ {time}")) },
                         minLines = 2,
                         modifier = Modifier.fillMaxWidth(),
                     )
@@ -1514,10 +1515,10 @@ private fun AlertsGroupPage(
                 TextButton(onClick = {
                     scope.launch { repo.setNotificationContent(text.trim()) }
                     editingNotif = false
-                }) { Text("确定") }
+                }) { Text(I18n.t("确定")) }
             },
             dismissButton = {
-                TextButton(onClick = { editingNotif = false }) { Text("取消") }
+                TextButton(onClick = { editingNotif = false }) { Text(I18n.t("取消")) }
             },
         )
     }
@@ -1525,12 +1526,12 @@ private fun AlertsGroupPage(
         var timesText by remember { mutableStateOf(settings.flashTimes.toString()) }
         AlertDialog(
             onDismissRequest = { flashEditing = false },
-            title = { Text("闪光灯设定") },
+            title = { Text(I18n.t("闪光灯设定")) },
             text = {
                 Column {
                     LabeledInputRow(
-                        title = "闪烁次数",
-                        desc = "0 = 无限循环（监测结束后自动停止）",
+                        title = I18n.t("闪烁次数"),
+                        desc = I18n.t("0 = 无限循环（监测结束后自动停止）"),
                         value = timesText,
                         onValueChange = { timesText = it.filter(Char::isDigit) },
                         numericOnly = true,
@@ -1542,10 +1543,10 @@ private fun AlertsGroupPage(
                     val t = timesText.toIntOrNull() ?: return@TextButton
                     scope.launch { repo.setFlashTimes(t) }
                     flashEditing = false
-                }) { Text("确定") }
+                }) { Text(I18n.t("确定")) }
             },
             dismissButton = {
-                TextButton(onClick = { flashEditing = false }) { Text("取消") }
+                TextButton(onClick = { flashEditing = false }) { Text(I18n.t("取消")) }
             },
         )
     }
@@ -1563,26 +1564,26 @@ private fun AlertsGroupPage(
             else -> settings.audioDurMs
         }
         val label = when (type) {
-            "motion" -> "画面变化"
-            "human" -> "人形检测"
-            "accel" -> "设备移动"
-            else -> "音量超阈"
+            "motion" -> I18n.t("画面变化")
+            "human" -> I18n.t("人形检测")
+            "accel" -> I18n.t("设备移动")
+            else -> I18n.t("音量超阈")
         }
         var sensText by remember(type) { mutableStateOf(curSens.toString()) }
         var durText by remember(type) { mutableStateOf(curDur.toString()) }
         AlertDialog(
             onDismissRequest = { thresholdEditing = null },
-            title = { Text("$label · 阈值") },
+            title = { Text(label + " · " + I18n.t("阈值")) },
             text = {
                 Column {
                     val sensDesc = when (type) {
-                        "audio" -> "dB，越大越难触发"
-                        "human" -> "所需可见关键点数"
-                        "accel" -> "m/s² 变化幅度"
-                        else -> "% 画面变化像素占比"
+                        "audio" -> I18n.t("dB，越大越难触发")
+                        "human" -> I18n.t("所需可见关键点数")
+                        "accel" -> I18n.t("m/s² 变化幅度")
+                        else -> I18n.t("% 画面变化像素占比")
                     }
                     LabeledInputRow(
-                        title = "灵敏度",
+                        title = I18n.t("灵敏度"),
                         desc = sensDesc,
                         value = sensText,
                         onValueChange = { sensText = it.filter(Char::isDigit) },
@@ -1590,8 +1591,8 @@ private fun AlertsGroupPage(
                     )
                     Spacer(Modifier.height(14.dp))
                     LabeledInputRow(
-                        title = "持续时间",
-                        desc = "毫秒；0 = 瞬时事件",
+                        title = I18n.t("持续时间"),
+                        desc = I18n.t("毫秒；0 = 瞬时事件"),
                         value = durText,
                         onValueChange = { durText = it.filter(Char::isDigit) },
                         numericOnly = true,
@@ -1611,10 +1612,10 @@ private fun AlertsGroupPage(
                         }
                     }
                     thresholdEditing = null
-                }) { Text("确定") }
+                }) { Text(I18n.t("确定")) }
             },
             dismissButton = {
-                TextButton(onClick = { thresholdEditing = null }) { Text("取消") }
+                TextButton(onClick = { thresholdEditing = null }) { Text(I18n.t("取消")) }
             },
         )
     }
@@ -1647,7 +1648,7 @@ private fun AlertCheckRow(
             IconButton(onClick = onEdit) {
                 Icon(
                     Icons.Filled.MoreHoriz,
-                    contentDescription = "编辑阈值",
+                    contentDescription = I18n.t("编辑阈值"),
                     tint = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
             }
@@ -1761,7 +1762,7 @@ private fun SelectPopupDialog(
             Column {
                 if (items.isEmpty()) {
                     Text(
-                        "没有音频文件",
+                        I18n.t("没有音频文件"),
                         color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.6f),
                         fontSize = 14.sp,
                         textAlign = TextAlign.Center,
@@ -1793,7 +1794,7 @@ private fun SelectPopupDialog(
                                 Text(it.title, color = MaterialTheme.colorScheme.onSurface, fontSize = 15.sp, modifier = Modifier.weight(1f))
                                 if (it.onDelete != null) {
                                     IconButton(onClick = it.onDelete, modifier = Modifier.size(28.dp)) {
-                                        Icon(Icons.Filled.Delete, contentDescription = "删除", tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(16.dp))
+                                        Icon(Icons.Filled.Delete, contentDescription = I18n.t("删除"), tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(16.dp))
                                     }
                                 }
                             }
@@ -1803,7 +1804,7 @@ private fun SelectPopupDialog(
             }
         },
         confirmButton = {
-            TextButton(onClick = { onConfirm(pending) }) { Text("确定") }
+            TextButton(onClick = { onConfirm(pending) }) { Text(I18n.t("确定")) }
         },
         dismissButton = {
             Row(verticalAlignment = Alignment.CenterVertically) {
@@ -1819,12 +1820,12 @@ private fun SelectPopupDialog(
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             Icon(Icons.Filled.FileUpload, contentDescription = null, tint = MaterialTheme.colorScheme.onPrimary, modifier = Modifier.size(16.dp))
                             Spacer(Modifier.width(4.dp))
-                            Text("导入", color = MaterialTheme.colorScheme.onPrimary, fontSize = 14.sp)
+                            Text(I18n.t("导入"), color = MaterialTheme.colorScheme.onPrimary, fontSize = 14.sp)
                         }
                     }
                 }
                 Spacer(Modifier.width(10.dp))
-                TextButton(onClick = onDismiss) { Text("取消") }
+                TextButton(onClick = onDismiss) { Text(I18n.t("取消")) }
             }
         },
     )
@@ -1895,7 +1896,7 @@ private fun MenuItemRow(
         }
         if (onDelete != null) {
             IconButton(onClick = onDelete, modifier = Modifier.size(28.dp)) {
-                Icon(Icons.Filled.Delete, contentDescription = "删除", tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(16.dp))
+                Icon(Icons.Filled.Delete, contentDescription = I18n.t("删除"), tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(16.dp))
             }
         }
     }
@@ -1912,12 +1913,12 @@ private fun PluginManagerPage(
             .fillMaxSize()
             .verticalScroll(rememberScrollState()),
     ) {
-        GroupSection(header = "核心检测组件（随 APK 内置）") {
+        GroupSection(header = I18n.t("核心检测组件（随 APK 内置）")) {
             listOf(
-                "画面变化" to "motion",
-                "人形检测" to "human",
-                "音量超阈" to "audio",
-                "设备移动" to "accel",
+                I18n.t("画面变化") to "motion",
+                I18n.t("人形检测") to "human",
+                I18n.t("音量超阈") to "audio",
+                I18n.t("设备移动") to "accel",
             ).forEach { (label, _) ->
                 Row(
                     modifier = Modifier
@@ -1932,15 +1933,15 @@ private fun PluginManagerPage(
                             .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.12f))
                             .padding(horizontal = 10.dp, vertical = 3.dp),
                     ) {
-                        Text("内置", color = MaterialTheme.colorScheme.primary, fontSize = 12.sp)
+                        Text(I18n.t("内置"), color = MaterialTheme.colorScheme.primary, fontSize = 12.sp)
                     }
                 }
             }
         }
         Spacer(Modifier.height(12.dp))
-        GroupSection(header = "检测扩展（按需下发）") {
+        GroupSection(header = I18n.t("检测扩展（按需下发）")) {
             Text(
-                text = "暂无可下载的检测扩展",
+                text = I18n.t("暂无可下载的检测扩展"),
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 fontSize = 14.sp,
                 modifier = Modifier.padding(16.dp),
@@ -1978,9 +1979,9 @@ private fun PermissionsGroupPage(
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Column(modifier = Modifier.weight(1f)) {
-                    Text("在预览界面提醒权限缺失", color = MaterialTheme.colorScheme.onSurface, fontSize = 16.sp)
+                    Text(I18n.t("在预览界面提醒权限缺失"), color = MaterialTheme.colorScheme.onSurface, fontSize = 16.sp)
                     Text(
-                        "开启后，监看界面底部会提示缺失的权限",
+                        I18n.t("开启后，监看界面底部会提示缺失的权限"),
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         fontSize = 12.sp,
                         lineHeight = 15.sp,
@@ -1992,7 +1993,7 @@ private fun PermissionsGroupPage(
                 )
             }
         }
-        items(PERMISSION_ITEMS) { item ->
+        items(permissionItems()) { item ->
             val granted = ContextCompat.checkSelfPermission(context, item.permission) == PackageManager.PERMISSION_GRANTED
             Row(
                 modifier = Modifier
@@ -2034,7 +2035,7 @@ private fun PermissionsGroupPage(
                         .padding(horizontal = 10.dp, vertical = 3.dp),
                 ) {
                     Text(
-                        if (granted) "已授权" else "未授权",
+                        if (granted) I18n.t("已授权") else I18n.t("未授权"),
                         color = Color.White,
                         fontSize = 12.sp,
                     )
@@ -2051,13 +2052,13 @@ private fun AboutGroupPage() {
         context.packageManager.getPackageInfo(context.packageName, 0).versionName ?: "--"
     } catch (_: Exception) { "--" }
     val items = listOf(
-        Triple("版本号", versionName, false),
-        Triple("项目地址", "", false),
-        Triple("反馈与建议", "", false),
-        Triple("导出日志", "", false),
-        Triple("帮助文档", "", false),
-        Triple("开源项目使用声明", "", false),
-        Triple("隐私政策/使用条款", "", false),
+        Triple(I18n.t("版本号"), versionName, false),
+        Triple(I18n.t("项目地址"), "", false),
+        Triple(I18n.t("反馈与建议"), "", false),
+        Triple(I18n.t("导出日志"), "", false),
+        Triple(I18n.t("帮助文档"), "", false),
+        Triple(I18n.t("开源项目使用声明"), "", false),
+        Triple(I18n.t("隐私政策/使用条款"), "", false),
     )
     Column(
         modifier = Modifier
@@ -2096,7 +2097,7 @@ private fun ExperimentalGroupPage(
                 .padding(horizontal = 12.dp, vertical = 8.dp),
         ) {
             Text(
-                text = "功能可能不稳定，必要时手动清空App数据",
+                text = I18n.t("功能可能不稳定，必要时手动清空App数据"),
                 color = MaterialTheme.colorScheme.onErrorContainer,
                 fontSize = 13.sp,
                 lineHeight = 17.sp,
@@ -2104,26 +2105,26 @@ private fun ExperimentalGroupPage(
         }
         Spacer(Modifier.height(8.dp))
         GroupSection(header = null) {
-            SwitchSubRow("高级设置", settings.advancedEnabled) { v ->
+            SwitchSubRow(I18n.t("高级设置"), settings.advancedEnabled) { v ->
                 scope.launch { repo.setAdvancedEnabled(v) }
             }
         }
         Spacer(Modifier.height(12.dp))
-        GroupSection(header = "rtmp推流") {
-            SwitchSubRow("rtmp推流", settings.rtmpEnabled) { v ->
+        GroupSection(header = I18n.t("rtmp推流")) {
+            SwitchSubRow(I18n.t("rtmp推流"), settings.rtmpEnabled) { v ->
                 scope.launch { repo.setRtmpEnabled(v) }
             }
-            InputSubBlock("rtmp推流地址", settings.rtmpUrl, { v ->
+            InputSubBlock(I18n.t("rtmp推流地址"), settings.rtmpUrl, { v ->
                 scope.launch { repo.setRtmpUrl(v) }
             }, "rtmp://...")
         }
         Spacer(Modifier.height(12.dp))
-        GroupSection(header = "自动化相关") {
-            SwitchSubRow("计时器系统I/O", settings.timersEnabled) { v ->
+        GroupSection(header = I18n.t("自动化相关")) {
+            SwitchSubRow(I18n.t("计时器系统I/O"), settings.timersEnabled) { v ->
                 if (v) pendingToggle = "timers"
                 else scope.launch { repo.setTimersEnabled(false) }
             }
-            SwitchSubRow("变量系统I/O", settings.variablesEnabled) { v ->
+            SwitchSubRow(I18n.t("变量系统I/O"), settings.variablesEnabled) { v ->
                 if (v) pendingToggle = "variables"
                 else scope.launch { repo.setVariablesEnabled(false) }
             }
@@ -2144,7 +2145,7 @@ private fun ExperimentalGroupPage(
                     modifier = Modifier.size(18.dp),
                 )
                 Spacer(Modifier.width(8.dp))
-                Text("以调试模式开始", fontSize = 16.sp)
+                Text(I18n.t("以调试模式开始"), fontSize = 16.sp)
             }
         }
         Spacer(Modifier.height(24.dp))
@@ -2152,9 +2153,9 @@ private fun ExperimentalGroupPage(
     if (pendingToggle != null) {
         AlertDialog(
             onDismissRequest = { pendingToggle = null },
-            title = { Text("警告") },
+            title = { Text(I18n.t("警告")) },
             text = {
-                Text("开启自动化相关功能可能带来隐私与安全风险，请确认已充分了解后果。确定要开启吗？")
+                Text(I18n.t("开启自动化相关功能可能带来隐私与安全风险，请确认已充分了解后果。确定要开启吗？"))
             },
             confirmButton = {
                 TextButton(onClick = {
@@ -2162,10 +2163,10 @@ private fun ExperimentalGroupPage(
                     if (t == "timers") scope.launch { repo.setTimersEnabled(true) }
                     if (t == "variables") scope.launch { repo.setVariablesEnabled(true) }
                     pendingToggle = null
-                }) { Text("确定") }
+                }) { Text(I18n.t("确定")) }
             },
             dismissButton = {
-                TextButton(onClick = { pendingToggle = null }) { Text("取消") }
+                TextButton(onClick = { pendingToggle = null }) { Text(I18n.t("取消")) }
             },
         )
     }
@@ -2228,7 +2229,7 @@ private fun RealTimeTestDialog(
     }
     AlertDialog(
         onDismissRequest = onClose,
-        title = { Text(if (type == "audio") "分贝监测测试" else if (type == "gyro") "陀螺仪测试" else "加速度计测试") },
+        title = { Text(if (type == "audio") I18n.t("分贝监测测试") else if (type == "gyro") I18n.t("陀螺仪测试") else I18n.t("加速度计测试")) },
         text = {
             Column(modifier = Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 if (type == "audio") {
@@ -2254,14 +2255,14 @@ private fun RealTimeTestDialog(
                     )
                 }
                 Text(
-                    text = if (running) "实时采集中…" else "无法启动采样（缺少传感器/权限）",
+                    text = if (running) I18n.t("实时采集中…") else I18n.t("无法启动采样（缺少传感器/权限）"),
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     fontSize = 13.sp,
                 )
             }
         },
         confirmButton = {
-            TextButton(onClick = onClose) { Text("关闭") }
+            TextButton(onClick = onClose) { Text(I18n.t("关闭")) }
         },
     )
 }
@@ -2277,19 +2278,19 @@ private fun PingTestDialog(
     var testing by remember { mutableStateOf(false) }
     AlertDialog(
         onDismissRequest = { if (!testing) onClose() },
-        title = { Text("Ping测试", fontWeight = FontWeight.Bold) },
+        title = { Text(I18n.t("Ping测试"), fontWeight = FontWeight.Bold) },
         text = {
             Column {
                 OutlinedTextField(
                     value = host,
                     onValueChange = { host = it },
                     singleLine = true,
-                    placeholder = { Text("输入网址或地址") },
+                    placeholder = { Text(I18n.t("输入网址或地址")) },
                     modifier = Modifier.fillMaxWidth(),
                 )
                 Spacer(Modifier.height(4.dp))
                 Text(
-                    text = "点击下方[测试]将发送3次ping",
+                    text = I18n.t("点击下方[测试]将发送3次ping"),
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     fontSize = 12.sp,
                     lineHeight = 15.sp,
@@ -2309,10 +2310,10 @@ private fun PingTestDialog(
                         Toast.makeText(context, result, Toast.LENGTH_SHORT).show()
                     }
                 },
-            ) { Text(if (testing) "测试中…" else "测试") }
+            ) { Text(if (testing) I18n.t("测试中…") else I18n.t("测试")) }
         },
         dismissButton = {
-            TextButton(enabled = !testing, onClick = onClose) { Text("取消") }
+            TextButton(enabled = !testing, onClick = onClose) { Text(I18n.t("取消")) }
         },
     )
 }
@@ -2332,12 +2333,12 @@ private fun runPing(host: String): String {
             ?: Regex("avg\\s*=\\s*([0-9]+(?:\\.\\d+)?)", RegexOption.IGNORE_CASE)
                 .find(text)?.groupValues?.getOrNull(1)
         if (success >= 1) {
-            "成功率 $success/3，平均延迟 ${avg ?: "—"} ms"
+            I18n.t("成功率") + " $success/3" + I18n.t("，平均延迟 ") + "${avg ?: "—"} ms"
         } else {
-            "成功率 0/3，无法连通 $host"
+            I18n.t("成功率 0/3，无法连通") + " $host"
         }
     } catch (e: Exception) {
-        "ping失败：${e.message}"
+        I18n.t("ping失败：") + "${e.message}"
     }
 }
 
@@ -2364,12 +2365,12 @@ private fun NetworkTestDialog(
                     value = host,
                     onValueChange = { host = it },
                     singleLine = true,
-                    placeholder = { Text("地址栏（从）") },
+                    placeholder = { Text(I18n.t("地址栏（从）")) },
                     modifier = Modifier.fillMaxWidth(),
                 )
                 Spacer(Modifier.height(10.dp))
                 Text(
-                    "返回值（滚动内容，记录到 cache 日志）：",
+                    I18n.t("返回值（滚动内容，记录到 cache 日志）："),
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     fontSize = 12.sp,
                 )
@@ -2414,13 +2415,13 @@ private fun NetworkTestDialog(
                         }
                     }
                 },
-            ) { Text(if (started) "停止" else "开始") }
+            ) { Text(if (started) I18n.t("停止") else I18n.t("开始")) }
         },
         dismissButton = {
             TextButton(
                 enabled = !started,
                 onClick = onClose,
-            ) { Text("退出") }
+            ) { Text(I18n.t("退出")) }
         },
     )
 }
@@ -2436,13 +2437,13 @@ private fun runNetTest(kind: String, host: String): String {
         val text = proc.inputStream.bufferedReader().readText()
         proc.destroy()
         if (kind == "curl") {
-            if (text.isBlank()) "curl: 无响应" else text.take(120)
+            if (text.isBlank()) I18n.t("curl: 无响应") else text.take(120)
         } else {
             text.lineSequence()
                 .firstOrNull { it.contains("bytes from") || it.contains("time=") }
-                ?.take(120) ?: "ping: 无法解析（网络异常）"
+                ?.take(120) ?: I18n.t("ping: 无法解析（网络异常）")
         }
-    }.getOrElse { "错误: ${it.message}" }
+    }.getOrElse { I18n.t("错误: ") + "${it.message}" }
 }
 
 private fun appendToCacheLog(context: android.content.Context, line: String) {

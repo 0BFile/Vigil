@@ -1,5 +1,6 @@
 package cn.oarc.sleepymonitor.ui.onboarding
 
+import cn.oarc.sleepymonitor.ui.i18n.I18n
 import android.app.Activity
 import android.content.Context
 import android.os.Bundle
@@ -48,6 +49,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -110,6 +112,9 @@ private fun OnboardingFlow(repo: SettingsRepository) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val settings by repo.settings.collectAsState(initial = AppSettings())
+    LaunchedEffect(settings.language) {
+        I18n.language = settings.language
+    }
     val versionName = remember {
         runCatching {
             context.packageManager.getPackageInfo(context.packageName, 0).versionName
@@ -209,7 +214,7 @@ private fun WelcomePage(versionName: String, onSkip: () -> Unit, onNext: () -> U
             }
             Spacer(Modifier.height(12.dp))
             Text(
-                text = "将闲置手机变为智能看门狗，实时监测摄像头画面变化、声音异常及设备移动，并在触发条件满足时执行告警和录制操作。本应用的核心功能均在设备本地运行，不依赖云端服务。",
+                text = I18n.t("将闲置手机变为智能看门狗，实时监测摄像头画面变化、声音异常及设备移动，并在触发条件满足时执行告警和录制操作。本应用的核心功能均在设备本地运行，不依赖云端服务。"),
                 color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.8f),
                 fontSize = 15.sp,
                 lineHeight = 22.sp,
@@ -220,8 +225,8 @@ private fun WelcomePage(versionName: String, onSkip: () -> Unit, onNext: () -> U
                 containerBg = Color(0xFFFFF0DC),
                 chipBg = Color(0xFFFFDDB3),
                 iconTint = Color(0xFFEF6C00),
-                title = "提示",
-                body = "为了优化存储空间与手机负载，录制时会压缩帧率。",
+                title = I18n.t("提示"),
+                body = I18n.t("为了优化存储空间与手机负载，录制时会压缩帧率。"),
             )
             Spacer(Modifier.height(14.dp))
             NoticeCard(
@@ -229,20 +234,20 @@ private fun WelcomePage(versionName: String, onSkip: () -> Unit, onNext: () -> U
                 containerBg = Color(0xFFFBE4E4),
                 chipBg = Color(0xFFF7CFCF),
                 iconTint = Color(0xFFC62828),
-                title = "警告",
-                body = "本应用仅供在您拥有合法使用权的场所使用，请确保监控行为符合当地法律法规。\n严禁用于偷拍、偷录或任何侵犯他人隐私的非法目的。\n您需要自行承担因违规使用本应用而产生的法律责任。",
+                title = I18n.t("警告"),
+                body = I18n.t("本应用仅供在您拥有合法使用权的场所使用，请确保监控行为符合当地法律法规。\n严禁用于偷拍、偷录或任何侵犯他人隐私的非法目的。\n您需要自行承担因违规使用本应用而产生的法律责任。"),
             )
         }
         Spacer(Modifier.height(16.dp))
         NavButton(
-            text = "快速开始",
+            text = I18n.t("快速开始"),
             icon = Icons.Filled.KeyboardDoubleArrowRight,
             outlined = true,
             onClick = onSkip,
         )
         Spacer(Modifier.height(12.dp))
         NavButton(
-            text = "下一步",
+            text = I18n.t("下一步"),
             icon = Icons.AutoMirrored.Filled.ArrowForward,
             outlined = false,
             onClick = onNext,
@@ -340,7 +345,7 @@ private fun PrivacyPage(onOpenDoc: (String) -> Unit, onAgree: () -> Unit) {
     ) {
         Spacer(Modifier.height(24.dp))
         Text(
-            text = "法律声明与使用须知",
+            text = I18n.t("法律声明与使用须知"),
             color = MaterialTheme.colorScheme.onSurface,
             fontSize = 22.sp,
             fontWeight = FontWeight.Bold,
@@ -352,24 +357,24 @@ private fun PrivacyPage(onOpenDoc: (String) -> Unit, onAgree: () -> Unit) {
                 .verticalScroll(rememberScrollState()),
         ) {
             Text(
-                text = "Sleepy Monitor 是一款 Android 设备监控工具，请在使用前仔细阅读以下条款：\n\n" +
-                    "1. 本应用仅供在您拥有合法使用权的场所使用。您有责任确保监控行为符合当地法律法规。\n\n" +
-                    "2. 请勿将本应用用于侵犯他人隐私、偷拍偷录或其他任何非法目的。\n\n" +
-                    "3. 所有数据均在设备本地处理，本应用不收集、不上传您的任何个人信息。\n\n" +
-                    "4. 录制过程中，视频/音频文件将保存在您的设备本地相册中，请注意保管。\n\n" +
-                    "5. 如因违反上述条款或法律法规使用本应用而产生的法律纠纷，由用户自行承担全部责任。",
+                text = I18n.t("Sleepy Monitor 是一款 Android 设备监控工具，请在使用前仔细阅读以下条款：\n\n") +
+                    I18n.t("1. 本应用仅供在您拥有合法使用权的场所使用。您有责任确保监控行为符合当地法律法规。\n\n") +
+                    I18n.t("2. 请勿将本应用用于侵犯他人隐私、偷拍偷录或其他任何非法目的。\n\n") +
+                    I18n.t("3. 所有数据均在设备本地处理，本应用不收集、不上传您的任何个人信息。\n\n") +
+                    I18n.t("4. 录制过程中，视频/音频文件将保存在您的设备本地相册中，请注意保管。\n\n") +
+                    I18n.t("5. 如因违反上述条款或法律法规使用本应用而产生的法律纠纷，由用户自行承担全部责任。"),
                 color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.85f),
                 fontSize = 14.sp,
                 lineHeight = 21.sp,
             )
             Spacer(Modifier.height(14.dp))
-            DocLink("查看完整《隐私政策》") { onOpenDoc("privacy.html") }
-            DocLink("查看完整《用户协议》") { onOpenDoc("terms.html") }
+            DocLink(I18n.t("查看完整《隐私政策》")) { onOpenDoc("privacy.html") }
+            DocLink(I18n.t("查看完整《用户协议》")) { onOpenDoc("terms.html") }
             Spacer(Modifier.height(10.dp))
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Checkbox(checked = consent, onCheckedChange = { consent = it })
                 Text(
-                    text = "我已阅读并同意上述条款，并确认已年满 18 周岁。",
+                    text = I18n.t("我已阅读并同意上述条款，并确认已年满 18 周岁。"),
                     color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.85f),
                     fontSize = 13.sp,
                 )
@@ -384,7 +389,7 @@ private fun PrivacyPage(onOpenDoc: (String) -> Unit, onAgree: () -> Unit) {
                 .fillMaxWidth()
                 .height(48.dp),
         ) {
-            Text("同意并继续", fontSize = 16.sp)
+            Text(I18n.t("同意并继续"), fontSize = 16.sp)
             Spacer(Modifier.width(6.dp))
             Icon(Icons.AutoMirrored.Filled.ArrowForward, contentDescription = null, modifier = Modifier.size(18.dp))
         }
@@ -417,12 +422,12 @@ private fun PermissionsPage(onDone: () -> Unit) {
             .padding(horizontal = 24.dp),
     ) {
         Spacer(Modifier.height(24.dp))
-        Text("权限", color = MaterialTheme.colorScheme.onSurface, fontSize = 26.sp, fontWeight = FontWeight.Bold)
+        Text(I18n.t("权限"), color = MaterialTheme.colorScheme.onSurface, fontSize = 26.sp, fontWeight = FontWeight.Bold)
         Spacer(Modifier.height(16.dp))
-        PermissionCard(Icons.Filled.PhotoCamera, "摄像头", "用于实时画面预览、变化监测与视频录制")
-        PermissionCard(Icons.Filled.Mic, "麦克风", "用于环境声音异常与音量监测")
-        PermissionCard(Icons.Filled.LocationOn, "位置信息", "用于显示设备位置及录制水印（可选）")
-        PermissionCard(Icons.Filled.Notifications, "通知", "用于告警通知与前台服务常驻提醒")
+        PermissionCard(Icons.Filled.PhotoCamera, I18n.t("摄像头"), I18n.t("用于实时画面预览、变化监测与视频录制"))
+        PermissionCard(Icons.Filled.Mic, I18n.t("麦克风"), I18n.t("用于环境声音异常与音量监测"))
+        PermissionCard(Icons.Filled.LocationOn, I18n.t("位置信息"), I18n.t("用于显示设备位置及录制水印（可选）"))
+        PermissionCard(Icons.Filled.Notifications, I18n.t("通知"), I18n.t("用于告警通知与前台服务常驻提醒"))
         Spacer(Modifier.weight(1f))
         Row(modifier = Modifier.fillMaxWidth()) {
             OutlinedButton(
@@ -433,7 +438,7 @@ private fun PermissionsPage(onDone: () -> Unit) {
                     .weight(1f)
                     .height(48.dp),
             ) {
-                Text("跳过", fontSize = 15.sp)
+                Text(I18n.t("跳过"), fontSize = 15.sp)
                 Spacer(Modifier.width(4.dp))
                 Icon(Icons.Filled.KeyboardDoubleArrowRight, contentDescription = null, modifier = Modifier.size(17.dp))
             }
@@ -445,7 +450,7 @@ private fun PermissionsPage(onDone: () -> Unit) {
                     .weight(1f)
                     .height(48.dp),
             ) {
-                Text("下一步", fontSize = 15.sp)
+                Text(I18n.t("下一步"), fontSize = 15.sp)
                 Spacer(Modifier.width(4.dp))
                 Icon(Icons.AutoMirrored.Filled.ArrowForward, contentDescription = null, modifier = Modifier.size(17.dp))
             }
@@ -487,13 +492,13 @@ private fun PermissionCard(icon: ImageVector, title: String, desc: String) {
 private fun TriggersPage(selected: Set<String>, onSaveAndNext: (Set<String>) -> Unit) {
     var picked by remember { mutableStateOf(selected) }
     MultiSelectPage(
-        title = "基础设置 · 告警触发项（全局）",
-        subtitle = "选择满足哪些条件时执行告警，可随时在设置中修改。",
+        title = I18n.t("基础设置 · 告警触发项（全局）"),
+        subtitle = I18n.t("选择满足哪些条件时执行告警，可随时在设置中修改。"),
         options = listOf(
-            Triple("motion", "画面变动", "检测到摄像头画面发生变化"),
-            Triple("human", "有人出现", "识别到人形目标"),
-            Triple("sound", "声音异常", "检测到环境声音异常"),
-            Triple("volume", "音量过高", "环境分贝超过设定阈值"),
+            Triple("motion", I18n.t("画面变动"), I18n.t("检测到摄像头画面发生变化")),
+            Triple("human", I18n.t("有人出现"), I18n.t("识别到人形目标")),
+            Triple("sound", I18n.t("声音异常"), I18n.t("检测到环境声音异常")),
+            Triple("volume", I18n.t("音量过高"), I18n.t("环境分贝超过设定阈值")),
         ),
         picked = picked,
         onToggle = { key -> picked = if (key in picked) picked - key else picked + key },
@@ -505,12 +510,12 @@ private fun TriggersPage(selected: Set<String>, onSaveAndNext: (Set<String>) -> 
 private fun ActionsPage(selected: Set<String>, onSaveAndNext: (Set<String>) -> Unit) {
     var picked by remember { mutableStateOf(selected) }
     MultiSelectPage(
-        title = "基础设置 · 告警方式（全局）",
-        subtitle = "选择触发后执行的告警动作，可随时在设置中修改。",
+        title = I18n.t("基础设置 · 告警方式（全局）"),
+        subtitle = I18n.t("选择触发后执行的告警动作，可随时在设置中修改。"),
         options = listOf(
-            Triple("notification", "应用通知", "弹出高优先级告警通知"),
-            Triple("flashlight", "闪光灯", "闪烁闪光灯进行现场警示"),
-            Triple("playsound", "播放录音", "播放预先录制的警告音频"),
+            Triple("notification", I18n.t("应用通知"), I18n.t("弹出高优先级告警通知")),
+            Triple("flashlight", I18n.t("闪光灯"), I18n.t("闪烁闪光灯进行现场警示")),
+            Triple("playsound", I18n.t("播放录音"), I18n.t("播放预先录制的警告音频")),
         ),
         picked = picked,
         onToggle = { key -> picked = if (key in picked) picked - key else picked + key },
@@ -578,7 +583,7 @@ private fun MultiSelectPage(
                 .fillMaxWidth()
                 .height(48.dp),
         ) {
-            Text("下一步", fontSize = 16.sp)
+            Text(I18n.t("下一步"), fontSize = 16.sp)
             Spacer(Modifier.width(6.dp))
             Icon(Icons.AutoMirrored.Filled.ArrowForward, contentDescription = null, modifier = Modifier.size(18.dp))
         }
@@ -595,20 +600,20 @@ private fun OtherIntroPage(onComplete: () -> Unit) {
             .padding(horizontal = 24.dp),
     ) {
         Spacer(Modifier.height(24.dp))
-        Text("其他设置", color = MaterialTheme.colorScheme.onSurface, fontSize = 20.sp, fontWeight = FontWeight.Bold)
+        Text(I18n.t("其他设置"), color = MaterialTheme.colorScheme.onSurface, fontSize = 20.sp, fontWeight = FontWeight.Bold)
         Spacer(Modifier.height(6.dp))
         Text(
-            "以下设置均可在「设置」中随时调整：",
+            I18n.t("以下设置均可在「设置」中随时调整："),
             color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.6f),
             fontSize = 13.sp,
         )
         Spacer(Modifier.height(14.dp))
-        IntroRow("画面与音频采样设置", "分辨率、帧率、音频采样等采集参数")
-        IntroRow("监测设置", "监测抽帧、触发测试、保活间隔")
-        IntroRow("录制设置", "存储位置、文件命名、分片与循环覆盖")
-        IntroRow("系统权限设置", "各项权限状态一览与跳转")
-        IntroRow("关于", "版本号、隐私政策、帮助文档")
-        IntroRow("实验性设置", "RTMP 推流、自动化等前瞻功能")
+        IntroRow(I18n.t("画面与音频采样设置"), I18n.t("分辨率、帧率、音频采样等采集参数"))
+        IntroRow(I18n.t("监测设置"), I18n.t("监测抽帧、触发测试、保活间隔"))
+        IntroRow(I18n.t("录制设置"), I18n.t("存储位置、文件命名、分片与循环覆盖"))
+        IntroRow(I18n.t("系统权限设置"), I18n.t("各项权限状态一览与跳转"))
+        IntroRow(I18n.t("关于"), I18n.t("版本号、隐私政策、帮助文档"))
+        IntroRow(I18n.t("实验性设置"), I18n.t("RTMP 推流、自动化等前瞻功能"))
         Spacer(Modifier.weight(1f))
         Button(
             onClick = onComplete,
@@ -616,7 +621,7 @@ private fun OtherIntroPage(onComplete: () -> Unit) {
             modifier = Modifier
                 .fillMaxWidth()
                 .height(48.dp),
-        ) { Text("完成", fontSize = 16.sp) }
+        ) { Text(I18n.t("完成"), fontSize = 16.sp) }
         Spacer(Modifier.height(20.dp))
     }
 }
@@ -651,14 +656,14 @@ private fun DocViewer(assetName: String, onClose: () -> Unit) {
         Spacer(Modifier.height(12.dp))
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text(
-                text = if (assetName == "privacy.html") "隐私政策" else "用户协议",
+                text = if (assetName == "privacy.html") I18n.t("隐私政策") else I18n.t("用户协议"),
                 color = MaterialTheme.colorScheme.onSurface,
                 fontSize = 20.sp,
                 fontWeight = FontWeight.Bold,
                 modifier = Modifier.weight(1f),
             )
             Text(
-                text = "关闭",
+                text = I18n.t("关闭"),
                 color = MaterialTheme.colorScheme.primary,
                 fontSize = 15.sp,
                 modifier = Modifier.clickable(onClick = onClose),

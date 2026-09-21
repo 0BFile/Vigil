@@ -1,5 +1,6 @@
 package cn.oarc.sleepymonitor.ui.biometric
 
+import cn.oarc.sleepymonitor.ui.i18n.I18n
 import android.content.Context
 import android.content.Intent
 import androidx.biometric.BiometricManager
@@ -92,7 +93,7 @@ fun AppLockOverlay(
         Text(subtitle, color = Color.White.copy(alpha = 0.6f), fontSize = 13.sp)
         Spacer(Modifier.height(28.dp))
         Button(onClick = onRetry) {
-            Text("重新验证")
+            Text(I18n.t("重新验证"))
         }
     }
 }

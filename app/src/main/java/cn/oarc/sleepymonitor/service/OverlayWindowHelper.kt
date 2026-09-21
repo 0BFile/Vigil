@@ -1,5 +1,6 @@
 package cn.oarc.sleepymonitor.service
 
+import cn.oarc.sleepymonitor.ui.i18n.I18n
 import android.annotation.SuppressLint
 import android.app.PendingIntent
 import android.content.Context
@@ -39,7 +40,7 @@ object OverlayWindowHelper {
                 setPadding(0, 0, 16, 0)
             }
             val label = TextView(context).apply {
-                text = "录制中 · 点击返回"
+                text = I18n.t("录制中 · 点击返回")
                 setTextColor(Color.WHITE)
                 textSize = 13f
             }

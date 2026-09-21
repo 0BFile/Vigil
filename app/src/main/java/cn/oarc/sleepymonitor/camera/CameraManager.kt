@@ -1,5 +1,6 @@
 package cn.oarc.sleepymonitor.camera
 
+import cn.oarc.sleepymonitor.ui.i18n.I18n
 import android.Manifest
 import android.content.ContentValues
 import android.content.Context
@@ -134,7 +135,7 @@ class CameraManager(private val context: Context) {
     fun startRecording(request: RecordRequest) {
         val vc = videoCapture
         if (vc == null || provider == null) {
-            _recordState.value = RecordState.Failed("相机未就绪")
+            _recordState.value = RecordState.Failed(I18n.t("相机未就绪"))
             return
         }
         if (activeRecording != null) return
@@ -158,7 +159,7 @@ class CameraManager(private val context: Context) {
                 }
             }
         } catch (e: Exception) {
-            _recordState.value = RecordState.Failed("无法开始录制: ${e.message}")
+            _recordState.value = RecordState.Failed(I18n.t("无法开始录制: ") + "${e.message}")
             return
         }
         _recordState.value = RecordState.Recording
@@ -172,7 +173,7 @@ class CameraManager(private val context: Context) {
                     if (event.hasError()) {
                         clearPending(uri)
                         _recordState.value =
-                            RecordState.Failed("录制失败(${finalizeMessage(event.error)})")
+                            RecordState.Failed(I18n.t("录制失败") + "(" + finalizeMessage(event.error) + ")")
                     } else {
                         clearPending(uri)
                         _recordState.value = RecordState.Finished(
@@ -221,13 +222,13 @@ class CameraManager(private val context: Context) {
             PackageManager.PERMISSION_GRANTED
 
     private fun finalizeMessage(error: Int): String = when (error) {
-        VideoRecordEvent.Finalize.ERROR_NO_VALID_DATA -> "无有效数据(录制过短)"
-        VideoRecordEvent.Finalize.ERROR_INSUFFICIENT_STORAGE -> "存储空间不足"
-        VideoRecordEvent.Finalize.ERROR_FILE_SIZE_LIMIT_REACHED -> "达到文件大小上限"
-        VideoRecordEvent.Finalize.ERROR_SOURCE_INACTIVE -> "相机源被中断"
-        VideoRecordEvent.Finalize.ERROR_INVALID_OUTPUT_OPTIONS -> "输出参数无效"
-        VideoRecordEvent.Finalize.ERROR_ENCODING_FAILED -> "编码失败"
-        else -> "未知错误"
+        VideoRecordEvent.Finalize.ERROR_NO_VALID_DATA -> I18n.t("无有效数据(录制过短)")
+        VideoRecordEvent.Finalize.ERROR_INSUFFICIENT_STORAGE -> I18n.t("存储空间不足")
+        VideoRecordEvent.Finalize.ERROR_FILE_SIZE_LIMIT_REACHED -> I18n.t("达到文件大小上限")
+        VideoRecordEvent.Finalize.ERROR_SOURCE_INACTIVE -> I18n.t("相机源被中断")
+        VideoRecordEvent.Finalize.ERROR_INVALID_OUTPUT_OPTIONS -> I18n.t("输出参数无效")
+        VideoRecordEvent.Finalize.ERROR_ENCODING_FAILED -> I18n.t("编码失败")
+        else -> I18n.t("未知错误")
     }
 
     private fun bindInternal(previewView: PreviewView, lifecycleOwner: LifecycleOwner) {

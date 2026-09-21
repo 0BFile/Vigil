@@ -33,8 +33,22 @@ data class Strings(
     val missingPermFmt: String,
     val disabledSuffix: String,
     val savedTo: String,
+    val isEn: Boolean = false,
 ) {
     fun groupTitle(id: String): String = groupIdTitle[id] ?: id
+
+    /** 中文原文 → 当前语言（英文时查词典，未命中回退原文） */
+    fun t(zh: String): String = if (isEn) ZH_EN[zh] ?: zh else zh
+}
+
+/** 全局语言（供非 Composable 环境如 CameraManager/EventSink 使用） */
+object I18n {
+    @Volatile
+    var language: String = "system"
+
+    fun current(): Strings = stringsFor(language)
+
+    fun t(zh: String): String = current().t(zh)
 }
 
 private val ZH = Strings(
@@ -75,6 +89,7 @@ private val ZH = Strings(
     missingPermFmt = "缺少 %d 项权限",
     disabledSuffix = "已禁用",
     savedTo = "已保存到 Movies/SleepyMonitor",
+    isEn = false,
 )
 
 private val EN = Strings(
@@ -115,6 +130,7 @@ private val EN = Strings(
     missingPermFmt = "%d permissions missing",
     disabledSuffix = "disabled",
     savedTo = "Saved to Movies/SleepyMonitor",
+    isEn = true,
 )
 
 val LocalStrings = staticCompositionLocalOf { ZH }

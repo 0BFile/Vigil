@@ -1,5 +1,6 @@
 package cn.oarc.sleepymonitor.ui.preview
 
+import cn.oarc.sleepymonitor.ui.i18n.I18n
 import android.Manifest
 import android.app.Activity
 import android.content.Context
@@ -350,7 +351,7 @@ fun MonitorScreen() {
 
     fun segmentToAudioFallback(reason: String) {
         if (recorder.state.value is RecordState.Recording) {
-            RecordEventLogger.event("sys", "切至隐式收音($reason)")
+            RecordEventLogger.event("sys", I18n.t("切至隐式收音") + "($reason)")
             recorder.stop()
         }
         if (!AudioOnlyRecorder.isActive && latestSettings.audioEnabled &&
@@ -358,7 +359,7 @@ fun MonitorScreen() {
         ) {
             if (AudioOnlyRecorder.start(context)) {
                 audioFallback = true
-                RecordEventLogger.event("sys", "隐式收音开始")
+                RecordEventLogger.event("sys", I18n.t("隐式收音开始"))
             }
         }
     }
@@ -366,7 +367,7 @@ fun MonitorScreen() {
     fun endAudioFallbackAndResumeFull() {
         if (AudioOnlyRecorder.isActive) {
             AudioOnlyRecorder.stopAndPublish(context, latestSettings.audioStoragePath)
-            RecordEventLogger.event("sys", "隐式收音结束")
+            RecordEventLogger.event("sys", I18n.t("隐式收音结束"))
         }
         audioFallback = false
         if (latestSettings.cameraEnabled &&
@@ -435,7 +436,7 @@ fun MonitorScreen() {
                         when (s.lockBehavior) {
                             "save_exit" -> {
                                 if (recordingNow) {
-                                    RecordEventLogger.event("sys", "锁屏保存")
+                                    RecordEventLogger.event("sys", I18n.t("锁屏保存"))
                                     recorder.stop()
                                 }
                                 AudioOnlyRecorder.stopAndPublish(context, latestSettings.audioStoragePath)
@@ -447,7 +448,7 @@ fun MonitorScreen() {
                             }
                             "stop_only" -> {
                                 if (recordingNow) {
-                                    RecordEventLogger.event("sys", "锁屏保存")
+                                    RecordEventLogger.event("sys", I18n.t("锁屏保存"))
                                     recorder.stop()
                                 }
                                 AudioOnlyRecorder.stopAndPublish(context, latestSettings.audioStoragePath)
@@ -458,10 +459,10 @@ fun MonitorScreen() {
                             }
                             "keep" -> {
                                 resumePending = recordingNow || audioFallback
-                                segmentToAudioFallback("锁屏保持")
+                                segmentToAudioFallback(I18n.t("锁屏保持"))
                             }
                             else -> {
-                                segmentToAudioFallback("锁屏后台")
+                                segmentToAudioFallback(I18n.t("锁屏后台"))
                                 (ctx as? Activity)?.moveTaskToBack(true)
                             }
                         }
@@ -498,11 +499,11 @@ fun MonitorScreen() {
                     cn.oarc.sleepymonitor.service.MonitorStateBus.monitoring.value
                 when (s.powerPrompt) {
                     "app_start" -> Toast.makeText(
-                        ctx, "检测到接入电源，如无需监测请及时结束",
+                        ctx, I18n.t("检测到接入电源，如无需监测请及时结束"),
                         Toast.LENGTH_SHORT,
                     ).show()
                     "start" -> if (startedNow) Toast.makeText(
-                        ctx, "监测进行中且已接入电源，可放心长时间运行",
+                        ctx, I18n.t("监测进行中且已接入电源，可放心长时间运行"),
                         Toast.LENGTH_SHORT,
                     ).show()
                     else -> Unit
@@ -523,8 +524,8 @@ fun MonitorScreen() {
     }
 
     val disabledHardware = listOfNotNull(
-        "摄像头".takeIf { !appSettings.cameraEnabled },
-        "麦克风".takeIf { !appSettings.audioEnabled },
+        I18n.t("摄像头").takeIf { !appSettings.cameraEnabled },
+        I18n.t("麦克风").takeIf { !appSettings.audioEnabled },
     ).joinToString("、")
 
     LaunchedEffect(appSettings.cameraEnabled) {
@@ -542,7 +543,7 @@ fun MonitorScreen() {
 
     val onToggleRecord = {
         if (recording) {
-            RecordEventLogger.event("sys", "录制结束")
+            RecordEventLogger.event("sys", I18n.t("录制结束"))
             recorder.stop()
             RecordEventLogger.end()
             if (monitoring) RecordEventLogger.start(context, cacheOnly = true)
@@ -553,7 +554,7 @@ fun MonitorScreen() {
             } else if (!RecordEventLogger.isActive()) {
                 RecordEventLogger.start(context)
             }
-            RecordEventLogger.event("sys", "录制开始")
+            RecordEventLogger.event("sys", I18n.t("录制开始"))
             startRecordingNow()
         }
         Unit
@@ -566,17 +567,17 @@ fun MonitorScreen() {
             } else if (!RecordEventLogger.isActive()) {
                 RecordEventLogger.start(context)
             }
-            RecordEventLogger.event("sys", "录制开始")
+            RecordEventLogger.event("sys", I18n.t("录制开始"))
             startRecordingNow()
         } else if (!RecordEventLogger.isActive()) {
             RecordEventLogger.start(context, cacheOnly = true)
         }
         MonitorStateBus.start()
-        RecordEventLogger.event("sys", "监测开始")
+        RecordEventLogger.event("sys", I18n.t("监测开始"))
     }
     val onStopAll = {
-        RecordEventLogger.event("sys", "录制结束")
-        RecordEventLogger.event("sys", "监测结束")
+        RecordEventLogger.event("sys", I18n.t("录制结束"))
+        RecordEventLogger.event("sys", I18n.t("监测结束"))
         MonitorStateBus.stop()
         overlayOn = false
         if (recording) recorder.stop()
@@ -588,7 +589,7 @@ fun MonitorScreen() {
     }
     val onToggleMonitor = {
         if (monitoring) {
-            RecordEventLogger.event("sys", "监测结束")
+            RecordEventLogger.event("sys", I18n.t("监测结束"))
             MonitorStateBus.stop()
             if (!recording) RecordEventLogger.end()
         } else {
@@ -596,7 +597,7 @@ fun MonitorScreen() {
                 RecordEventLogger.start(context, cacheOnly = !recording)
             }
             MonitorStateBus.start()
-            RecordEventLogger.event("sys", "监测开始")
+            RecordEventLogger.event("sys", I18n.t("监测开始"))
         }
     }
     val onSetTorch = { mode: Int ->
@@ -651,10 +652,10 @@ fun MonitorScreen() {
                         motionThresholdPct = s.motionSens.toFloat(),
                         humanMinPoints = s.humanSens.coerceAtLeast(1),
                         onMotion = { diff ->
-                            fire("motion", "画面变化", 0, mapOf("diff" to diff), alertAllowed = !latestRecording)
+                            fire("motion", I18n.t("画面变化"), 0, mapOf("diff" to diff), alertAllowed = !latestRecording)
                         },
                         onHuman = {
-                            fire("human", "人形检测", 0, alertAllowed = !latestRecording)
+                            fire("human", I18n.t("人形检测"), 0, alertAllowed = !latestRecording)
                         },
                     ),
                 )
@@ -663,13 +664,13 @@ fun MonitorScreen() {
                 audioMonitorRef = AudioMonitor(
                     thresholdDb = s.audioSens.toDouble(),
                     cooldownMs = s.audioDurMs.coerceAtLeast(1).toLong(),
-                    onExceed = { level -> fire("audio", "音量超阈", s.audioDurMs.toLong(), mapOf("peak" to level)) },
+                    onExceed = { level -> fire("audio", I18n.t("音量超阈"), s.audioDurMs.toLong(), mapOf("peak" to level)) },
                 ).also { it.start(context) }
             }
             accelMonitorRef = AccelMonitor(
                 threshold = s.accelSens.toFloat(),
                 cooldownMs = s.accelDurMs.coerceAtLeast(1).toLong(),
-                onExceed = { level -> fire("accel", "设备移动", s.accelDurMs.toLong(), mapOf("level" to level)) },
+                onExceed = { level -> fire("accel", I18n.t("设备移动"), s.accelDurMs.toLong(), mapOf("level" to level)) },
             ).also { it.start(context) }
         } else {
             cameraManager.setFrameListener(null)
@@ -772,9 +773,9 @@ fun MonitorScreen() {
             uiScope.launch {
                 val reqId = startBiometricPrompt(
                     context,
-                    title = "生物识别验证",
-                    subtitle = if (target is AppScreen.Settings) "验证以打开设置" else "验证以打开历史记录",
-                    negativeText = "取消",
+                    title = I18n.t("生物识别验证"),
+                    subtitle = if (target is AppScreen.Settings) I18n.t("验证以打开设置") else I18n.t("验证以打开历史记录"),
+                    negativeText = I18n.t("取消"),
                 )
                 if (awaitBiometric(reqId)) {
                     screen = target
@@ -815,10 +816,13 @@ fun MonitorScreen() {
     }
 
     SleepyMonitorTheme(darkTheme = darkTheme) {
+    LaunchedEffect(appSettings.language) {
+        cn.oarc.sleepymonitor.ui.i18n.I18n.language = appSettings.language
+    }
     CompositionLocalProvider(
         LocalMinimumInteractiveComponentSize provides 0.dp,
         cn.oarc.sleepymonitor.ui.i18n.LocalStrings provides
-            cn.oarc.sleepymonitor.ui.i18n.stringsFor(appSettings.language),
+            cn.oarc.sleepymonitor.ui.i18n.I18n.current(),
     ) {
         AnimatedContent(
             targetState = screen,
@@ -1059,20 +1063,20 @@ fun MonitorScreen() {
                 text = {
                     Column {
                         Text(
-                            text = "请知悉：开启后摄像头画面将被完全遮蔽",
+                            text = I18n.t("请知悉：开启后摄像头画面将被完全遮蔽"),
                             fontWeight = FontWeight.Bold,
                             fontSize = 15.sp,
                             lineHeight = 20.sp,
                         )
                         Spacer(Modifier.height(4.dp))
                         Text(
-                            text = "开启黑屏后，轻触屏幕以退出黑屏",
+                            text = I18n.t("开启黑屏后，轻触屏幕以退出黑屏"),
                             fontSize = 13.sp,
                             lineHeight = 18.sp,
                         )
                         Spacer(Modifier.height(8.dp))
                         Text(
-                            text = "在他人不知情的情况下进行录像可能违反当地法律，请确保您的使用场景已获得相关人员的知情同意。因不当使用产生的法律责任由您自行承担。",
+                            text = I18n.t("在他人不知情的情况下进行录像可能违反当地法律，请确保您的使用场景已获得相关人员的知情同意。因不当使用产生的法律责任由您自行承担。"),
                             fontSize = 13.sp,
                             lineHeight = 18.sp,
                         )
@@ -1082,11 +1086,11 @@ fun MonitorScreen() {
                     TextButton(onClick = {
                         showOverlayConfirm = false
                         overlayOn = true
-                        Toast.makeText(context, "轻触以退出黑屏", Toast.LENGTH_SHORT).show()
-                    }) { Text("开启") }
+                        Toast.makeText(context, I18n.t("轻触以退出黑屏"), Toast.LENGTH_SHORT).show()
+                    }) { Text(I18n.t("开启")) }
                 },
                 dismissButton = {
-                    TextButton(onClick = { showOverlayConfirm = false }) { Text("取消") }
+                    TextButton(onClick = { showOverlayConfirm = false }) { Text(I18n.t("取消")) }
                 },
             )
         }
@@ -1299,15 +1303,15 @@ private fun FlashlightButton(
         )
         DropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
             DropdownMenuItem(
-                text = { Text("开", color = if (torchMode == TORCH_ON) MaterialTheme.colorScheme.primary else Color.Unspecified) },
+                text = { Text(I18n.t("开"), color = if (torchMode == TORCH_ON) MaterialTheme.colorScheme.primary else Color.Unspecified) },
                 onClick = { onSetTorch(TORCH_ON); menuOpen = false },
             )
             DropdownMenuItem(
-                text = { Text("关", color = if (torchMode == TORCH_OFF) MaterialTheme.colorScheme.primary else Color.Unspecified) },
+                text = { Text(I18n.t("关"), color = if (torchMode == TORCH_OFF) MaterialTheme.colorScheme.primary else Color.Unspecified) },
                 onClick = { onSetTorch(TORCH_OFF); menuOpen = false },
             )
             DropdownMenuItem(
-                text = { Text("自动", color = if (torchMode == TORCH_AUTO) MaterialTheme.colorScheme.primary else Color.Unspecified) },
+                text = { Text(I18n.t("自动"), color = if (torchMode == TORCH_AUTO) MaterialTheme.colorScheme.primary else Color.Unspecified) },
                 onClick = { onSetTorch(TORCH_AUTO); menuOpen = false },
             )
         }
@@ -1517,7 +1521,7 @@ private fun TopStatus() {
     val time = timeFormat.format(Date(now))
     Column(horizontalAlignment = Alignment.CenterHorizontally) {
         Text(
-            text = "预览版本$versionName($versionCode)",
+            text = I18n.t("预览版本") + "$versionName($versionCode)",
             color = pvFg(0.55f),
             fontSize = 12.sp,
             lineHeight = 14.sp,
@@ -1579,7 +1583,7 @@ private fun BottomStatus(
             val statusContext = LocalContext.current
             val coordsText = rememberCoordinates(requestPermissions)
             val networkIcon = if (isNetworkWifi(statusContext)) Icons.Filled.Wifi else Icons.Filled.SignalCellularAlt
-            val serviceOffText = "系统定位服务未开启"
+            val serviceOffText = I18n.t("系统定位服务未开启")
             Text(
                 text = coordsText,
                 color = if (coordsText == serviceOffText) pvFg(0.75f) else pvFg(0.6f),
@@ -1651,9 +1655,9 @@ private fun RecordingPill(
         }
         Spacer(Modifier.height(4.dp))
         Row(modifier = Modifier.width(unit * 3)) {
-            PillLabel("录制", Modifier.weight(1f))
-            PillLabel(if (active) "终止" else "开始", Modifier.weight(1f))
-            PillLabel("监测", Modifier.weight(1f))
+            PillLabel(I18n.t("录制"), Modifier.weight(1f))
+            PillLabel(if (active) I18n.t("终止") else I18n.t("开始"), Modifier.weight(1f))
+            PillLabel(I18n.t("监测"), Modifier.weight(1f))
         }
     }
 }
@@ -1707,9 +1711,9 @@ private fun PermissionRequest(onRequest: () -> Unit) {
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.Center,
     ) {
-        Text("需要摄像头权限", color = Color.White, fontSize = 16.sp, lineHeight = 18.sp)
+        Text(I18n.t("需要摄像头权限"), color = Color.White, fontSize = 16.sp, lineHeight = 18.sp)
         Spacer(Modifier.height(16.dp))
-        Button(onClick = onRequest) { Text("授予权限", fontSize = 16.sp) }
+        Button(onClick = onRequest) { Text(I18n.t("授予权限"), fontSize = 16.sp) }
     }
 }
 
@@ -1794,7 +1798,7 @@ private fun rememberCoordinates(requestPermissions: () -> Unit): String {
         if (enabled.isEmpty()) {
             Log.e(LOC_TAG, "loc: NO provider enabled")
             locLog(context, "loc: NO provider enabled")
-            text = "系统定位服务未开启"
+            text = I18n.t("系统定位服务未开启")
             return@LaunchedEffect
         }
 

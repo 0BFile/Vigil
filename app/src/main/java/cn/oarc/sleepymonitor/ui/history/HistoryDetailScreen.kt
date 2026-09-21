@@ -1,5 +1,6 @@
 package cn.oarc.sleepymonitor.ui.history
 
+import cn.oarc.sleepymonitor.ui.i18n.I18n
 import android.content.ContentUris
 import android.content.Intent
 import android.content.res.Configuration
@@ -114,7 +115,7 @@ fun HistoryDetailScreen(
     val onShareItem: () -> Unit = {
         val uri = videoUri
         if (uri == null) {
-            Toast.makeText(context, "无视频文件可分享", Toast.LENGTH_SHORT).show()
+            Toast.makeText(context, I18n.t("无视频文件可分享"), Toast.LENGTH_SHORT).show()
         } else {
             val send = Intent(Intent.ACTION_SEND).apply {
                 type = "video/*"
@@ -122,7 +123,7 @@ fun HistoryDetailScreen(
                 addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
             }
             runCatching {
-                context.startActivity(Intent.createChooser(send, "分享记录"))
+                context.startActivity(Intent.createChooser(send, I18n.t("分享记录")))
             }
         }
     }
@@ -394,7 +395,7 @@ private fun ChipsRow(modifier: Modifier = Modifier, labels: List<String>) {
                     .background(MaterialTheme.colorScheme.surfaceContainerHigh)
                     .padding(horizontal = 10.dp, vertical = 4.dp),
             ) {
-                Text("无事件", color = MaterialTheme.colorScheme.onSurface, fontSize = 13.sp)
+                Text(I18n.t("无事件"), color = MaterialTheme.colorScheme.onSurface, fontSize = 13.sp)
             }
         } else {
             labels.forEach { label ->

@@ -1,5 +1,6 @@
 package cn.oarc.sleepymonitor.ui.settings
 
+import cn.oarc.sleepymonitor.ui.i18n.I18n
 import androidx.compose.foundation.background
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.clickable
@@ -57,14 +58,14 @@ data class SettingsGroup(
     val children: List<String>,
 )
 
-val SETTINGS_GROUPS = listOf(
-    SettingsGroup("general", Icons.Filled.Tune, Color(0xFF1E88E5), listOf("语言", "深色模式", "监测时启用全屏黑色遮罩", "生物识别", "接入电源提示", "使用唤醒锁", "系统锁定后App行为", "后台保活引导")),
-    SettingsGroup("sampling", Icons.Filled.Videocam, Color(0xFF8E24AA), listOf("画面采样开关", "默认摄像头", "分辨率", "帧率范围", "音频采样开关", "解析度", "麦克风测试")),
-    SettingsGroup("alerts", Icons.Filled.Notifications, Color(0xFFF4511E), listOf("关闭 / 全局 / 映射")),
-    SettingsGroup("record", Icons.Filled.FiberManualRecord, Color(0xFF43A047), listOf("录制开关", "文件存储位置", "隐藏相册", "按每次开始分文件夹保存", "声音视频分开保存", "文件命名方式", "保存分辨率设置", "非触发时抽帧", "触发时抽帧", "时间水印", "记录事件log", "每X分钟分片", "循环录制覆盖设置", "最长录制时间")),
+fun settingsGroups(): List<SettingsGroup> = listOf(
+    SettingsGroup("general", Icons.Filled.Tune, Color(0xFF1E88E5), listOf(I18n.t("语言"), I18n.t("深色模式"), I18n.t("监测时启用全屏黑色遮罩"), I18n.t("生物识别"), I18n.t("接入电源提示"), I18n.t("使用唤醒锁"), I18n.t("系统锁定后App行为"), I18n.t("后台保活引导"))),
+    SettingsGroup("sampling", Icons.Filled.Videocam, Color(0xFF8E24AA), listOf(I18n.t("画面采样开关"), I18n.t("默认摄像头"), I18n.t("分辨率"), I18n.t("帧率范围"), I18n.t("音频采样开关"), I18n.t("解析度"), I18n.t("麦克风测试"))),
+    SettingsGroup("alerts", Icons.Filled.Notifications, Color(0xFFF4511E), listOf(I18n.t("关闭 / 全局 / 映射"))),
+    SettingsGroup("record", Icons.Filled.FiberManualRecord, Color(0xFF43A047), listOf(I18n.t("录制开关"), I18n.t("文件存储位置"), I18n.t("隐藏相册"), I18n.t("按每次开始分文件夹保存"), I18n.t("声音视频分开保存"), I18n.t("文件命名方式"), I18n.t("保存分辨率设置"), I18n.t("非触发时抽帧"), I18n.t("触发时抽帧"), I18n.t("时间水印"), I18n.t("记录事件log"), I18n.t("每X分钟分片"), I18n.t("循环录制覆盖设置"), I18n.t("最长录制时间"))),
     SettingsGroup("permissions", Icons.Filled.Security, Color(0xFF3949AB), emptyList()),
-    SettingsGroup("about", Icons.Filled.Info, Color(0xFF6D4C41), listOf("版本号", "项目地址", "反馈与建议", "导出日志", "帮助文档", "开源项目使用声明", "隐私政策/使用条款")),
-    SettingsGroup("experimental", Icons.Filled.Science, Color(0xFFD81B60), listOf("高级设置I/O", "rtmp推流", "自动化相关", "以调试模式开始")),
+    SettingsGroup("about", Icons.Filled.Info, Color(0xFF6D4C41), listOf(I18n.t("版本号"), I18n.t("项目地址"), I18n.t("反馈与建议"), I18n.t("导出日志"), I18n.t("帮助文档"), I18n.t("开源项目使用声明"), I18n.t("隐私政策/使用条款"))),
+    SettingsGroup("experimental", Icons.Filled.Science, Color(0xFFD81B60), listOf(I18n.t("高级设置I/O"), I18n.t("rtmp推流"), I18n.t("自动化相关"), I18n.t("以调试模式开始"))),
 )
 
 @Composable
