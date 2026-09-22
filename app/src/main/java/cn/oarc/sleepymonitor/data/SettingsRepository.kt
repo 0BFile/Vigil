@@ -42,6 +42,7 @@ private object Keys {
     val CURL_ENABLED = booleanPreferencesKey("curl_enabled")
     val CURL_URL = stringPreferencesKey("curl_url")
     val CURL_KEEPALIVE = stringPreferencesKey("curl_keepalive")
+    val RECORD_RESOLUTION = stringPreferencesKey("record_resolution")
     val FRAME_SKIP_TRIGGER = intPreferencesKey("frame_skip_trigger")
     val RTMP_ENABLED = booleanPreferencesKey("rtmp_enabled")
     val RTMP_URL = stringPreferencesKey("rtmp_url")
@@ -113,6 +114,7 @@ data class AppSettings(
     val curlEnabled: Boolean = false,
     val curlUrl: String = "",
     val curlKeepalive: String = "",
+    val recordResolution: String = "same",
     val frameSkipTrigger: Int = 1,
     val rtmpEnabled: Boolean = false,
     val rtmpUrl: String = "",
@@ -187,6 +189,7 @@ class SettingsRepository(private val context: Context) {
             curlEnabled = p[Keys.CURL_ENABLED] ?: false,
             curlUrl = p[Keys.CURL_URL] ?: "",
             curlKeepalive = p[Keys.CURL_KEEPALIVE] ?: "",
+            recordResolution = p[Keys.RECORD_RESOLUTION] ?: "same",
             frameSkipTrigger = p[Keys.FRAME_SKIP_TRIGGER] ?: 1,
             rtmpEnabled = p[Keys.RTMP_ENABLED] ?: false,
             rtmpUrl = p[Keys.RTMP_URL] ?: "",
@@ -344,6 +347,10 @@ class SettingsRepository(private val context: Context) {
 
     suspend fun setCurlKeepalive(v: String) {
         context.dataStore.edit { prefs -> prefs[Keys.CURL_KEEPALIVE] = v }
+    }
+
+    suspend fun setRecordResolution(v: String) {
+        context.dataStore.edit { prefs -> prefs[Keys.RECORD_RESOLUTION] = v }
     }
 
     suspend fun setFrameSkipTrigger(v: Int) {

@@ -1,5 +1,8 @@
 package cn.oarc.sleepymonitor.ui.i18n
 
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.runtime.staticCompositionLocalOf
 import java.util.Locale
 
@@ -41,10 +44,9 @@ data class Strings(
     fun t(zh: String): String = if (isEn) ZH_EN[zh] ?: zh else zh
 }
 
-/** 全局语言（供非 Composable 环境如 CameraManager/EventSink 使用） */
+/** 全局语言（Compose State：读取即订阅，变更立即刷新所有界面；亦供非 Composable 环境使用） */
 object I18n {
-    @Volatile
-    var language: String = "system"
+    var language by mutableStateOf("system")
 
     fun current(): Strings = stringsFor(language)
 

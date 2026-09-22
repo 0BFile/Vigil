@@ -774,7 +774,6 @@ private fun RecordGroupPage(
     var maxMinutes by remember { mutableIntStateOf(settings.maxRecordMinutes) }
     var loopGb by remember { mutableStateOf("0") }
     var splitSizeMb by remember { mutableIntStateOf(settings.splitSizeMb) }
-    var saveResolution by remember { mutableStateOf("640*480") }
 
     val cameraOff = !settings.cameraEnabled
     val audioOff = !settings.audioEnabled
@@ -815,8 +814,8 @@ private fun RecordGroupPage(
                     Opt("2560*1920", "2560*1920"),
                     Opt("3840*2880", "3840*2880"),
                 ),
-                selectedValue = saveResolution,
-            ) { v -> saveResolution = v }
+                selectedValue = settings.recordResolution,
+            ) { v -> scope.launch { repo.setRecordResolution(v) } }
             if (settings.advancedEnabled) {
                 InputRow(
                     title = I18n.t("非触发时抽帧"),
@@ -836,7 +835,7 @@ private fun RecordGroupPage(
                 )
             }
             DropdownSubRow(
-                title = I18n.t("是否启用时间水印"),
+                title = I18n.t("时间水印"),
                 options = listOf(Opt("none", I18n.t("不启用")), Opt("overlay", I18n.t("叠加在画面")), Opt("outside_white", I18n.t("白底黑字")), Opt("outside_black", I18n.t("黑底白字"))),
                 selectedValue = settings.watermark,
             ) { v ->
@@ -1705,7 +1704,7 @@ private fun LabeledInputRow(
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .padding(vertical = 6.dp),
+            .padding(horizontal = 16.dp, vertical = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Column(modifier = Modifier.weight(1f)) {

@@ -316,7 +316,8 @@ fun MonitorScreen() {
         SettingsRepository(context.applicationContext)
     }.settings.collectAsState(initial = AppSettings())
     val settingsRepo = remember { SettingsRepository(context.applicationContext) }
-    cameraManager.preferredQuality = appSettings.resolution
+    cameraManager.preferredQuality =
+        if (appSettings.recordResolution == "same") appSettings.resolution else appSettings.recordResolution
     val overlayEnabled = appSettings.overlayMode != "off"
     val latestSettings by androidx.compose.runtime.rememberUpdatedState(appSettings)
 
@@ -620,7 +621,6 @@ fun MonitorScreen() {
     val audioMonitor = remember { AudioMonitor() }
     val accelMonitor = remember { AccelMonitor() }
     val latestDetection by androidx.compose.runtime.rememberUpdatedState(appSettings)
-    val latestRecording by androidx.compose.runtime.rememberUpdatedState(recording)
     var audioMonitorRef by remember { mutableStateOf<AudioMonitor?>(null) }
     var accelMonitorRef by remember { mutableStateOf<AccelMonitor?>(null) }
     val detectActive = recording || monitoring
@@ -638,12 +638,9 @@ fun MonitorScreen() {
         )
         fun fire(type: String, label: String, durMs: Long, extras: Map<String, Any?> = emptyMap(), alertAllowed: Boolean = true) {
             if (type !in s.alertTriggers) return
-            if (alertAllowed) {
-                val fired = engine.onTrigger(type, label)
-                if (fired) EventSink.report(type, label, durMs, extras)
-            } else {
-                EventSink.report(type, label, durMs, extras)
-            }
+            // 无论是否告警，检测到的事件一律记录（历史/事件列表 + Room + 日志）
+            EventSink.report(type, label, durMs, extras)
+            if (alertAllowed) engine.onTrigger(type, label)
         }
         if (detectActive) {
             if (s.cameraEnabled && hasPermission(context, Manifest.permission.CAMERA)) {
@@ -652,10 +649,16 @@ fun MonitorScreen() {
                         motionThresholdPct = s.motionSens.toFloat(),
                         humanMinPoints = s.humanSens.coerceAtLeast(1),
                         onMotion = { diff ->
-                            fire("motion", I18n.t("画面变化"), 0, mapOf("diff" to diff), alertAllowed = !latestRecording)
+                            fire(
+                                "motion", I18n.t("画面变化"), 0, mapOf("diff" to diff),
+                                alertAllowed = cn.oarc.sleepymonitor.service.MonitorStateBus.monitoring.value,
+                            )
                         },
                         onHuman = {
-                            fire("human", I18n.t("人形检测"), 0, alertAllowed = !latestRecording)
+                            fire(
+                                "human", I18n.t("人形检测"), 0,
+                                alertAllowed = cn.oarc.sleepymonitor.service.MonitorStateBus.monitoring.value,
+                            )
                         },
                     ),
                 )
@@ -822,7 +825,7 @@ fun MonitorScreen() {
     CompositionLocalProvider(
         LocalMinimumInteractiveComponentSize provides 0.dp,
         cn.oarc.sleepymonitor.ui.i18n.LocalStrings provides
-            cn.oarc.sleepymonitor.ui.i18n.I18n.current(),
+            cn.oarc.sleepymonitor.ui.i18n.stringsFor(appSettings.language),
     ) {
         AnimatedContent(
             targetState = screen,

@@ -283,11 +283,12 @@ class CameraManager(private val context: Context) {
     }
 
     private fun mapQuality(label: String): Quality = when (label) {
-        "480p" -> Quality.SD
-        "720p" -> Quality.HD
-        "1080p" -> Quality.FHD
-        "4k" -> Quality.UHD
-        else -> Quality.HIGHEST
+        "640*480", "480p" -> Quality.SD
+        "1280*960", "720p" -> Quality.HD
+        "1920*1440", "1080p" -> Quality.FHD
+        "2560*1920", "2k" -> Quality.UHD
+        "3840*2880", "4k" -> Quality.HIGHEST
+        else -> Quality.FHD
     }
 
     private fun buildSelector(): CameraSelector {
