@@ -9,6 +9,8 @@ import android.widget.Toast
 import android.widget.VideoView
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -207,7 +209,11 @@ fun HistoryDetailScreen(
         )
     }
     val chips: @Composable (Modifier) -> Unit = { m ->
-        ChipsRow(modifier = m, labels = item.events.map { it.label })
+        val currentSec = (positionFraction * duration).toInt()
+        val nearLabels = item.events
+            .filter { it.startSec >= currentSec - 3 && it.startSec <= currentSec + 3 }
+            .map { it.label }
+        ChipsRow(modifier = m, labels = nearLabels)
     }
     val eventsSection: @Composable (Modifier) -> Unit = { m ->
         EventsSection(
@@ -385,7 +391,9 @@ private fun ControlsRow(
 @Composable
 private fun ChipsRow(modifier: Modifier = Modifier, labels: List<String>) {
     Row(
-        modifier = modifier.padding(horizontal = 12.dp),
+        modifier = modifier
+            .padding(horizontal = 12.dp)
+            .horizontalScroll(rememberScrollState()),
         horizontalArrangement = Arrangement.spacedBy(8.dp),
     ) {
         if (labels.isEmpty()) {

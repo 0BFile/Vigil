@@ -1,6 +1,7 @@
 package cn.oarc.sleepymonitor.camera
 
 import cn.oarc.sleepymonitor.ui.i18n.I18n
+import cn.oarc.sleepymonitor.utils.FileHelper
 import android.Manifest
 import android.content.ContentValues
 import android.content.Context
@@ -11,6 +12,7 @@ import android.net.Uri
 import android.provider.MediaStore
 import androidx.camera.camera2.interop.Camera2CameraInfo
 import androidx.camera.core.Camera
+import androidx.camera.core.CameraEffect
 import androidx.camera.core.CameraSelector
 import androidx.camera.core.ImageAnalysis
 import androidx.camera.core.ImageProxy
@@ -31,7 +33,12 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlin.math.sqrt
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
 import java.util.concurrent.Executors
+
+private const val DEFAULT_RECORD_FPS = 30
 
 data class CameraItem(
     val cameraId: String,
@@ -48,6 +55,14 @@ class CameraManager(private val context: Context) {
     private var lensFacing: Int = CameraSelector.LENS_FACING_BACK
     private var currentCameraId: String? = null
     private var torchOn: Boolean = false
+    var watermarkMode: String = "none"
+        private set
+    private var overlayEffect: androidx.camera.effects.OverlayEffect? = null
+    private val watermarkFormat = SimpleDateFormat("yyyy-MM-dd HH:mm:ss", Locale.getDefault())
+
+    fun setWatermarkMode(mode: String) {
+        synchronized(this) { watermarkMode = mode }
+    }
 
     private var videoCapture: VideoCapture<CameraXRecorder>? = null
     private var activeRecording: Recording? = null
@@ -78,8 +93,25 @@ class CameraManager(private val context: Context) {
 
     var preferredQuality: String = "1080p"
 
+    /** 录制抽帧：每 X 个画面录 1 个，值越大帧率越低、存储占用越小。 */
+    var recordFrameSkip: Int = 1
+        private set
+
+    fun setRecordFrameSkip(skip: Int) {
+        val v = skip.coerceAtLeast(1)
+        if (recordFrameSkip == v) return
+        recordFrameSkip = v
+    }
+
+    private fun fpsForSkip(skip: Int): Int =
+        (DEFAULT_RECORD_FPS / skip.coerceAtLeast(1)).coerceIn(1, DEFAULT_RECORD_FPS)
+
     private val _recordState = MutableStateFlow<RecordState>(RecordState.Idle)
     val recordState: StateFlow<RecordState> = _recordState.asStateFlow()
+
+    private val _recordBytes = MutableStateFlow(0L)
+    /** 当前录制已写入字节数（用于大小分片判断）。 */
+    val recordBytes: StateFlow<Long> = _recordBytes.asStateFlow()
 
     fun bindPreview(previewView: PreviewView, lifecycleOwner: LifecycleOwner) {
         bindInternal(previewView, lifecycleOwner)
@@ -139,10 +171,17 @@ class CameraManager(private val context: Context) {
             return
         }
         if (activeRecording != null) return
+        _recordBytes.value = 0L
         val pending = try {
-            val prepared = if (
-                request.useMediaStore || request.outputFilePath == null
-            ) {
+            val prepared = if (request.treeUri != null) {
+                val tdir = java.io.File(context.getExternalFilesDir(null), "record/video/tmp").apply { mkdirs() }
+                vc.output.prepareRecording(
+                    context,
+                    androidx.camera.video.FileOutputOptions.Builder(
+                        java.io.File(tdir, "${request.fileName}.mp4"),
+                    ).build(),
+                )
+            } else if (request.useMediaStore || request.outputFilePath == null) {
                 vc.output.prepareRecording(context, mediaStoreOptions(request))
             } else {
                 val dir = java.io.File(request.outputFilePath).apply { mkdirs() }
@@ -166,6 +205,8 @@ class CameraManager(private val context: Context) {
         activeRecording = pending.start(ContextCompat.getMainExecutor(context)) { event ->
             when (event) {
                 is VideoRecordEvent.Start -> _recordState.value = RecordState.Recording
+                is VideoRecordEvent.Status ->
+                    _recordBytes.value = event.recordingStats.numBytesRecorded
                 is VideoRecordEvent.Finalize -> {
                     activeRecording = null
                     val stats = event.recordingStats
@@ -176,8 +217,9 @@ class CameraManager(private val context: Context) {
                             RecordState.Failed(I18n.t("录制失败") + "(" + finalizeMessage(event.error) + ")")
                     } else {
                         clearPending(uri)
+                        val published = publishIfTree(request, uri)
                         _recordState.value = RecordState.Finished(
-                            uri = uri,
+                            uri = published ?: uri,
                             durationMs = stats.recordedDurationNanos / 1_000_000,
                             bytes = stats.numBytesRecorded,
                         )
@@ -186,6 +228,22 @@ class CameraManager(private val context: Context) {
                 else -> {}
             }
         }
+    }
+
+    private fun publishIfTree(request: RecordRequest, uri: Uri?): Uri? {
+        val tree = request.treeUri ?: return null
+        val src = uri?.path?.let { java.io.File(it) } ?: return null
+        if (!src.exists()) return null
+        val out = FileHelper.publishToTree(
+            context,
+            tree,
+            request.sessionStamp,
+            "${request.fileName}.mp4",
+            "video/mp4",
+            src,
+        )
+        if (out != null) src.delete()
+        return out
     }
 
     fun stopRecording() {
@@ -262,23 +320,89 @@ class CameraManager(private val context: Context) {
                 ),
             )
             .build()
-        videoCapture = VideoCapture.withOutput(recorder)
+        val captureBuilder = VideoCapture.Builder(recorder)
+        val targetFps = fpsForSkip(recordFrameSkip)
+        if (targetFps < DEFAULT_RECORD_FPS) {
+            captureBuilder.setTargetFrameRate(android.util.Range(targetFps, targetFps))
+        }
+        videoCapture = captureBuilder.build()
         analysis = ImageAnalysis.Builder()
             .setTargetRotation(rotation)
             .setBackpressureStrategy(ImageAnalysis.STRATEGY_KEEP_ONLY_LATEST)
             .build()
             .also { it.setAnalyzer(analysisExecutor, ::forwardFrame) }
         try {
-            camera = p.bindToLifecycle(
-                lifecycleOwner,
-                buildSelector(),
-                preview,
-                videoCapture,
-                analysis,
-            )
+            if (watermarkMode != "none") {
+                val effect = androidx.camera.effects.OverlayEffect(
+                    CameraEffect.PREVIEW or CameraEffect.VIDEO_CAPTURE,
+                    0,
+                    android.os.Handler(android.os.Looper.getMainLooper()),
+                    androidx.core.util.Consumer { },
+                )
+                effect.setOnDrawListener { frame ->
+                    drawWatermark(frame.overlayCanvas)
+                    true
+                }
+                overlayEffect = effect
+                val group = androidx.camera.core.UseCaseGroup.Builder()
+                    .addUseCase(preview!!)
+                    .addUseCase(videoCapture!!)
+                    .addUseCase(analysis!!)
+                    .addEffect(effect)
+                    .build()
+                camera = p.bindToLifecycle(lifecycleOwner, buildSelector(), group)
+            } else {
+                overlayEffect = null
+                camera = p.bindToLifecycle(
+                    lifecycleOwner,
+                    buildSelector(),
+                    preview,
+                    videoCapture,
+                    analysis,
+                )
+            }
             if (torchOn) camera?.cameraControl?.enableTorch(true)
         } catch (_: Exception) {
             camera = null
+        }
+    }
+
+    private fun drawWatermark(canvas: android.graphics.Canvas) {
+        val mode = watermarkMode
+        if (mode == "none") return
+        val w = canvas.width
+        val h = canvas.height
+        if (w <= 0 || h <= 0) return
+        canvas.drawColor(android.graphics.Color.TRANSPARENT, android.graphics.PorterDuff.Mode.CLEAR)
+        val text = watermarkFormat.format(Date())
+        val size = (h * 0.035f).coerceAtLeast(18f)
+        val paint = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply {
+            textSize = size
+            typeface = android.graphics.Typeface.DEFAULT_BOLD
+        }
+        val tw = paint.measureText(text)
+        val pad = size * 0.5f
+        val x = pad
+        val baseline = h - pad
+        val bg = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG)
+        when (mode) {
+            "outside_white" -> {
+                bg.color = android.graphics.Color.WHITE
+                canvas.drawRect(x - pad, baseline - size, x + tw + pad, baseline + pad * 0.6f, bg)
+                paint.color = android.graphics.Color.BLACK
+                canvas.drawText(text, x, baseline, paint)
+            }
+            "outside_black" -> {
+                bg.color = android.graphics.Color.BLACK
+                canvas.drawRect(x - pad, baseline - size, x + tw + pad, baseline + pad * 0.6f, bg)
+                paint.color = android.graphics.Color.WHITE
+                canvas.drawText(text, x, baseline, paint)
+            }
+            else -> {
+                paint.color = android.graphics.Color.WHITE
+                paint.setShadowLayer((size * 0.15f).coerceAtLeast(2f), 0f, 0f, android.graphics.Color.BLACK)
+                canvas.drawText(text, x, baseline, paint)
+            }
         }
     }
 

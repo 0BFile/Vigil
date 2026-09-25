@@ -16,6 +16,8 @@ data class RecordRequest(
     val withAudio: Boolean,
     val useMediaStore: Boolean = true,
     val outputFilePath: String? = null,
+    val treeUri: String? = null,
+    val sessionStamp: String? = null,
 )
 
 interface Recorder {

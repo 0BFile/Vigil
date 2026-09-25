@@ -1,0 +1,170 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=yes">
+    <title>Privacy Policy - Sleepy Monitor</title>
+    <style>
+        * { margin: 0; padding: 0; box-sizing: border-box; }
+        body {
+            font-family: -apple-system, "Segoe UI", Roboto, sans-serif;
+            background: #f5f5f5; color: #1a1a1a; padding: 16px 20px 40px; line-height: 1.7;
+        }
+        .container { max-width: 720px; margin: 0 auto; background: #ffffff; border-radius: 16px; padding: 28px 24px 36px; box-shadow: 0 1px 3px rgba(0,0,0,0.06); }
+        h1 { font-size: 24px; font-weight: 700; margin-bottom: 6px; color: #0a0a0a; letter-spacing: 0.5px; }
+        .meta { font-size: 14px; color: #888; margin-bottom: 24px; border-bottom: 1px solid #eee; padding-bottom: 16px; }
+        h2 { font-size: 18px; font-weight: 600; margin: 22px 0 10px; color: #0a0a0a; }
+        h3 { font-size: 16px; font-weight: 600; margin: 16px 0 6px; color: #333; }
+        p { margin: 8px 0 12px; color: #2c2c2c; }
+        ul, ol { padding-left: 22px; margin: 8px 0 12px; }
+        li { margin: 4px 0; }
+        .highlight-box { background: #eaf3ff; border-left: 4px solid #1a73e8; padding: 14px 16px; border-radius: 0 8px 8px 0; margin: 16px 0; }
+        .highlight-box strong { color: #1a5a9a; }
+        table { width: 100%; border-collapse: collapse; margin: 12px 0; font-size: 14px; }
+        th, td { border: 1px solid #eee; padding: 8px 10px; text-align: left; }
+        th { background: #f8f8f8; font-weight: 600; }
+        .badge { display: inline-block; background: #eaf3ff; color: #1a5a9a; font-size: 12px; padding: 0 10px; border-radius: 12px; font-weight: 500; }
+        .footer-note { margin-top: 24px; padding-top: 16px; border-top: 1px solid #eee; font-size: 14px; color: #888; text-align: center; }
+        @media (max-width: 480px) { body { padding: 10px 12px 30px; } .container { padding: 20px 16px 28px; } h1 { font-size: 20px; } h2 { font-size: 16px; } }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <h1>Privacy Policy</h1>
+        <div class="meta">
+            Last updated: August 25, 2026<br>
+            Version: v1.0
+        </div>
+
+        <h2>1. Introduction</h2>
+        <p>Welcome to Sleepy Monitor ("the app"), developed and maintained by the <strong>Sleepy Monitor team</strong> ("we").</p>
+        <p>We take your privacy seriously. This policy explains how we collect, use, store and protect your information when you use the app.</p>
+        <div class="highlight-box">
+            <strong>Core principle: all data processing happens locally on your device. We do not upload, share or sell your data to any external server.</strong>
+        </div>
+        <p>If you do not agree with any term of this policy, do not use the app.</p>
+
+        <h2>2. Information We Access</h2>
+        <p>The app accesses the following permissions and information, all processed locally and <strong>never transmitted</strong>.</p>
+
+        <h3>2.1 Camera</h3>
+        <ul>
+            <li><strong>Purpose</strong>: live preview, frame-change monitoring, person detection, video recording</li>
+            <li><strong>Processing</strong>: frames are handled in memory only, not stored (unless recording is triggered)</li>
+            <li><strong>Storage</strong>: recorded videos are saved to the local gallery / media library</li>
+            <li><strong>Shared</strong>: No</li>
+        </ul>
+
+        <h3>2.2 Microphone</h3>
+        <ul>
+            <li><strong>Purpose</strong>: decibel monitoring, ambient sound recording (opt-in)</li>
+            <li><strong>Processing</strong>: audio is handled in memory only</li>
+            <li><strong>Storage</strong>: recorded audio is saved to the local gallery / media library</li>
+            <li><strong>Shared</strong>: No</li>
+        </ul>
+
+        <h3>2.3 Location (GPS)</h3>
+        <ul>
+            <li><strong>Purpose</strong>: add a location watermark to recordings (only when enabled)</li>
+            <li><strong>Processing</strong>: embedded into the video file; not stored separately, not uploaded</li>
+            <li><strong>Shared</strong>: No</li>
+        </ul>
+
+        <h3>2.4 Device Sensors (Accelerometer)</h3>
+        <ul>
+            <li><strong>Purpose</strong>: detect whether the device is moved or shaken</li>
+            <li><strong>Processing</strong>: sensor data is processed in real time in memory, not stored</li>
+            <li><strong>Shared</strong>: No</li>
+        </ul>
+
+        <h3>2.5 App Configuration &amp; Settings</h3>
+        <ul>
+            <li><strong>Purpose</strong>: save your preferences (thresholds, alert actions, recording params)</li>
+            <li><strong>Storage</strong>: on-device (DataStore / Room database)</li>
+            <li><strong>Shared</strong>: No</li>
+        </ul>
+
+        <h3>2.6 Notification Permission</h3>
+        <ul>
+            <li><strong>Purpose</strong>: push a notification when a trigger fires</li>
+            <li><strong>Processing</strong>: notifications are generated locally, no third-party push services</li>
+            <li><strong>Shared</strong>: No</li>
+        </ul>
+
+        <h2>3. How Information Is Used</h2>
+        <table>
+            <tr><th>Purpose</th><th>Details</th></tr>
+            <tr><td>Monitoring service</td><td>Run the tasks you configure (frame change, person detection, sound monitoring, etc.)</td></tr>
+            <tr><td>Recording &amp; storage</td><td>Record video/audio when triggers fire and save to the local gallery</td></tr>
+            <tr><td>Alerts</td><td>Notify you via system notification, flashlight or sound</td></tr>
+            <tr><td>App optimization</td><td>Internal performance analysis (fps, temperature); data never leaves the device</td></tr>
+            <tr><td>Diagnostics</td><td>Generate local log files; only leave the device when you export them manually</td></tr>
+        </table>
+
+        <h2>4. Storage &amp; Security</h2>
+        <h3>4.1 Location and Retention</h3>
+        <table>
+            <tr><th>Data</th><th>Location</th><th>Retention</th></tr>
+            <tr><td>Video files</td><td>Local gallery (MediaStore)</td><td>Until you delete them</td></tr>
+            <tr><td>Audio files</td><td>Local gallery (MediaStore)</td><td>Until you delete them</td></tr>
+            <tr><td>Event logs</td><td>Local database (Room)</td><td>Until deleted or the app is uninstalled</td></tr>
+            <tr><td>App settings</td><td>On-device (DataStore)</td><td>Until the app is uninstalled</td></tr>
+            <tr><td>GPS location</td><td>Embedded in video watermark only</td><td>With the video file</td></tr>
+        </table>
+
+        <h3>4.2 Security Measures</h3>
+        <ul>
+            <li>All data is stored locally on your device</li>
+            <li>No cloud storage and no third-party analytics SDKs</li>
+            <li>Hidden-gallery mode (.nomedia) prevents other apps from scanning recordings</li>
+            <li>Biometric verification can restrict unauthorized access (opt-in)</li>
+        </ul>
+
+        <h3>4.3 Cross-border Transfer</h3>
+        <p>The app uploads no data; <strong>there is no cross-border data transfer</strong>.</p>
+
+        <h2>5. Your Rights</h2>
+        <table>
+            <tr><th>Right</th><th>How to exercise</th></tr>
+            <tr><td>To be informed</td><td>Read this privacy policy</td></tr>
+            <tr><td>Access</td><td>View all recordings in History</td></tr>
+            <tr><td>Rectification</td><td>Change your preferences in Settings</td></tr>
+            <tr><td>Erasure</td><td>Delete files in History; uninstalling removes all local data</td></tr>
+            <tr><td>Withdraw consent</td><td>Disable permissions in system settings; uninstall the app</td></tr>
+            <tr><td>Account deletion</td><td>There are no accounts; uninstalling counts as deletion</td></tr>
+        </table>
+
+        <h2>6. Permissions</h2>
+        <table>
+            <tr><th>Permission</th><th>Purpose</th><th>Required</th></tr>
+            <tr><td>Camera</td><td>Preview, monitoring, recording</td><td>Yes (core)</td></tr>
+            <tr><td>Microphone</td><td>Sound monitoring, audio recording</td><td>No</td></tr>
+            <tr><td>Gallery</td><td>Save recordings</td><td>Yes (core)</td></tr>
+            <tr><td>Notifications</td><td>Alert notifications</td><td>No (recommended)</td></tr>
+            <tr><td>Location</td><td>GPS watermark</td><td>No</td></tr>
+            <tr><td>Sensors</td><td>Accelerometer monitoring</td><td>No</td></tr>
+            <tr><td>Overlay</td><td>Lock-screen alert card</td><td>No</td></tr>
+            <tr><td>SMS</td><td>SMS alerts</td><td>No</td></tr>
+            <tr><td>Phone</td><td>Phone call alerts</td><td>No</td></tr>
+        </table>
+        <p>You can enable or disable these permissions in system settings at any time.</p>
+
+        <h2>7. Minors</h2>
+        <p>This app is not designed for minors. If you are a minor, use it under guardian supervision. We do not knowingly collect minors' personal information.</p>
+
+        <h2>8. Policy Updates</h2>
+        <p>We may update this policy from time to time. Updates will be posted on this page with a "Last updated" date. For significant changes we will notify you in-app.</p>
+
+        <h2>9. Contact</h2>
+        <p>For questions, comments or suggestions about this policy, contact us:</p>
+        <ul>
+            <li>Project: <a href="https://github.com/your-repo/sleepy-monitor" style="color: #1a73e8; text-decoration: none;">https://github.com/your-repo/sleepy-monitor</a></li>
+            <li>Issues: <a href="https://github.com/your-repo/sleepy-monitor/issues" style="color: #1a73e8; text-decoration: none;">https://github.com/your-repo/sleepy-monitor/issues</a></li>
+        </ul>
+
+        <div class="footer-note">
+            Sleepy Monitor · Local-first · Privacy above all
+        </div>
+    </div>
+</body>
+</html>

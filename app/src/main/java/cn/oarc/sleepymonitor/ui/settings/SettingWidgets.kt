@@ -11,6 +11,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -234,8 +235,15 @@ fun ToggleGroupBlock(
                     selected = o.value == selectedValue,
                     onClick = { onSelect(o.value) },
                     shape = SegmentedButtonDefaults.itemShape(index = index, count = options.size),
+                    modifier = Modifier.heightIn(min = 40.dp),
                 ) {
-                    Text(o.label, fontSize = 13.sp)
+                    Text(
+                        o.label,
+                        fontSize = 12.sp,
+                        lineHeight = 14.sp,
+                        maxLines = 2,
+                        textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+                    )
                 }
             }
         }

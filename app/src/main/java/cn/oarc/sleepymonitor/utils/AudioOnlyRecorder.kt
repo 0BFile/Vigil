@@ -46,7 +46,7 @@ object AudioOnlyRecorder {
         }.getOrDefault(false)
     }
 
-    fun stopAndPublish(context: Context, audioSetting: String = ""): Long? {
+    fun stopAndPublish(context: Context, audioSetting: String = "", sessionStamp: String? = null): Long? {
         val mr = recorder ?: return null
         recorder = null
         val f = tempFile
@@ -54,34 +54,46 @@ object AudioOnlyRecorder {
         runCatching { mr.stop() }
         mr.release()
         if (f == null || !f.exists()) return null
+        val size = f.length()
 
-        if (audioSetting == FileHelper.APP_INTERNAL_AUDIO) {
-            runCatching {
-                val dir = java.io.File(context.getExternalFilesDir(null), "record/audio").apply { mkdirs() }
-                f.copyTo(java.io.File(dir, f.name), overwrite = true)
-                f.delete()
+        when {
+            audioSetting == FileHelper.APP_INTERNAL_AUDIO -> {
+                val base = java.io.File(context.getExternalFilesDir(null), "record/audio")
+                val dir = sessionStamp?.takeIf { it.isNotBlank() }?.let { File(base, it) } ?: base
+                dir.mkdirs()
+                runCatching {
+                    f.copyTo(java.io.File(dir, f.name), overwrite = true)
+                    f.delete()
+                }
             }
-            return f.length()
+            audioSetting.startsWith("content:") -> {
+                FileHelper.publishToTree(context, audioSetting, sessionStamp, f.name, "audio/mp4", f)
+                    ?.let { f.delete() }
+            }
+            else -> {
+                val rel = FileHelper.audioRelativeDir(audioSetting).let {
+                    if (sessionStamp.isNullOrBlank()) it else "$it/$sessionStamp"
+                }
+                runCatching {
+                    val values = ContentValues().apply {
+                        put(MediaStore.Audio.Media.DISPLAY_NAME, f.name)
+                        put(MediaStore.Audio.Media.MIME_TYPE, "audio/mp4")
+                        put(MediaStore.Audio.Media.RELATIVE_PATH, rel)
+                        put(MediaStore.Audio.Media.IS_PENDING, 1)
+                    }
+                    val uri = context.contentResolver.insert(
+                        MediaStore.Audio.Media.getContentUri(MediaStore.VOLUME_EXTERNAL_PRIMARY),
+                        values,
+                    ) ?: return@runCatching
+                    context.contentResolver.openOutputStream(uri)?.use { out ->
+                        f.inputStream().copyTo(out)
+                    }
+                    val done = ContentValues().apply { put(MediaStore.Audio.Media.IS_PENDING, 0) }
+                    context.contentResolver.update(uri, done, null, null)
+                    f.delete()
+                }
+            }
         }
-
-        runCatching {
-            val values = ContentValues().apply {
-                put(MediaStore.Audio.Media.DISPLAY_NAME, f.name)
-                put(MediaStore.Audio.Media.MIME_TYPE, "audio/mp4")
-                put(MediaStore.Audio.Media.RELATIVE_PATH, "Recordings/SleepyMonitor")
-                put(MediaStore.Audio.Media.IS_PENDING, 1)
-            }
-            val uri = context.contentResolver.insert(
-                MediaStore.Audio.Media.getContentUri(MediaStore.VOLUME_EXTERNAL_PRIMARY),
-                values,
-            ) ?: return@runCatching
-            context.contentResolver.openOutputStream(uri)?.use { out ->
-                f.inputStream().copyTo(out)
-            }
-            val done = ContentValues().apply { put(MediaStore.Audio.Media.IS_PENDING, 0) }
-            context.contentResolver.update(uri, done, null, null)
-            f.delete()
-        }
-        return f.length()
+        return size
     }
 }

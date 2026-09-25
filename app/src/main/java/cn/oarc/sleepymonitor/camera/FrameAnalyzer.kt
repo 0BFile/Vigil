@@ -13,6 +13,8 @@ class FrameAnalyzer(
     private val diffPixelDelta: Int = 24,
     private val humanMinPoints: Int = 4,
     private val humanLikelihood: Float = 0.45f,
+    private val frameSkip: Int = 1,
+    private val frameSkipProvider: (() -> Int)? = null,
     private val onMotion: (Float) -> Unit,
     private val onHuman: () -> Unit,
 ) : ImageAnalysis.Analyzer {
@@ -25,8 +27,21 @@ class FrameAnalyzer(
 
     private var prevGray: IntArray? = null
     private var lastMotionAt = 0L
+    private var frameCount = 0L
 
     override fun analyze(proxy: ImageProxy) {
+        // 抽帧：每 X 个画面只取 1 个（X<=1 表示不抽帧；X=0 表示停用分析）
+        val skip = frameSkipProvider?.invoke() ?: frameSkip
+        if (skip <= 0) {
+            proxy.close()
+            prevGray = null
+            return
+        }
+        frameCount++
+        if (skip > 1 && frameCount % skip != 0L) {
+            proxy.close()
+            return
+        }
         val rotation = proxy.imageInfo.rotationDegrees
         val bitmap = try {
             proxy.toBitmap()

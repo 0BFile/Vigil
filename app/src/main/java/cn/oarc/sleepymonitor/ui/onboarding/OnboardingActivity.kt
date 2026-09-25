@@ -368,8 +368,8 @@ private fun PrivacyPage(onOpenDoc: (String) -> Unit, onAgree: () -> Unit) {
                 lineHeight = 21.sp,
             )
             Spacer(Modifier.height(14.dp))
-            DocLink(I18n.t("查看完整《隐私政策》")) { onOpenDoc("privacy.html") }
-            DocLink(I18n.t("查看完整《用户协议》")) { onOpenDoc("terms.html") }
+            DocLink(I18n.t("查看完整《隐私政策》")) { onOpenDoc(localizeDoc("privacy")) }
+            DocLink(I18n.t("查看完整《用户协议》")) { onOpenDoc(localizeDoc("terms")) }
             Spacer(Modifier.height(10.dp))
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Checkbox(checked = consent, onCheckedChange = { consent = it })
@@ -656,7 +656,7 @@ private fun DocViewer(assetName: String, onClose: () -> Unit) {
         Spacer(Modifier.height(12.dp))
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text(
-                text = if (assetName == "privacy.html") I18n.t("隐私政策") else I18n.t("用户协议"),
+                text = if (assetName.startsWith("privacy")) I18n.t("隐私政策") else I18n.t("用户协议"),
                 color = MaterialTheme.colorScheme.onSurface,
                 fontSize = 20.sp,
                 fontWeight = FontWeight.Bold,
@@ -691,3 +691,7 @@ private fun DocViewer(assetName: String, onClose: () -> Unit) {
         Spacer(Modifier.height(12.dp))
     }
 }
+
+
+private fun localizeDoc(base: String): String =
+    if (I18n.current().isEn) "${base}_en.html" else "$base.html"

@@ -285,7 +285,7 @@ private fun SettingsMainList(
         )
 
         Text(
-            text = I18n.t("*受Android限制，系统锁定期间相机不可用"),
+            text = I18n.t("受Android限制，系统锁定期间相机不可用"),
             color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.4f),
             fontSize = 12.sp,
             modifier = Modifier.padding(horizontal = 20.dp),
@@ -633,14 +633,13 @@ private fun SamplingGroupPage(
             DropdownSubRow(
                 I18n.t("分辨率"),
                 listOf(
-                    Opt("640*480", "640×480"),
-                    Opt("1280*960", "1280×960"),
-                    Opt("1920*1440", "1920×1440"),
-                    Opt("2560*1920", "2560×1920"),
-                    Opt("3840*2880", "3840×2880"),
-                    Opt("1080p", "1080p"),
+                    Opt("640*480", "SD"),
+                    Opt("1280*960", "HD"),
+                    Opt("1920*1440", "FHD"),
+                    Opt("2560*1920", "UHD"),
+                    Opt("3840*2880", "UHD+"),
                 ),
-                if (settings.resolution == "1080p") "1080p" else settings.resolution,
+                if (settings.resolution == "1080p") "1920*1440" else settings.resolution,
                 enabled = settings.cameraEnabled,
             ) { v ->
                 scope.launch { repo.setResolution(v) }
@@ -675,8 +674,15 @@ private fun SamplingGroupPage(
             if (settings.advancedEnabled) {
                 DropdownSubRow(
                     I18n.t("监测使用的分辨率"),
-                    listOf(Opt("full", I18n.t("全")), Opt("1080p", "1080p"), Opt("720p", "720p")),
-                    settings.monitorResolution,
+                    listOf(
+                        Opt("full", I18n.t("全")),
+                        Opt("640*480", "SD"),
+                        Opt("1280*960", "HD"),
+                        Opt("1920*1440", "FHD"),
+                        Opt("2560*1920", "UHD"),
+                        Opt("3840*2880", "UHD+"),
+                    ),
+                    settings.monitorResolution.takeIf { it != "1080p" && it != "720p" } ?: "full",
                     enabled = settings.cameraEnabled,
                 ) { v ->
                     scope.launch { repo.setMonitorResolution(v) }
@@ -772,7 +778,7 @@ private fun RecordGroupPage(
     var namingPattern by remember { mutableStateOf(settings.namingPattern) }
     var segmentMinutes by remember { mutableIntStateOf(settings.segmentMinutes) }
     var maxMinutes by remember { mutableIntStateOf(settings.maxRecordMinutes) }
-    var loopGb by remember { mutableStateOf("0") }
+    var loopGb by remember { mutableStateOf("${settings.loopGb}") }
     var splitSizeMb by remember { mutableIntStateOf(settings.splitSizeMb) }
 
     val cameraOff = !settings.cameraEnabled
@@ -808,11 +814,11 @@ private fun RecordGroupPage(
                 title = I18n.t("保存分辨率设置"),
                 options = listOf(
                     Opt("same", I18n.t("同采样画面")),
-                    Opt("640*480", "640*480"),
-                    Opt("1280*960", "1280*960"),
-                    Opt("1920*1440", "1920*1440"),
-                    Opt("2560*1920", "2560*1920"),
-                    Opt("3840*2880", "3840*2880"),
+                    Opt("640*480", "SD"),
+                    Opt("1280*960", "HD"),
+                    Opt("1920*1440", "FHD"),
+                    Opt("2560*1920", "UHD"),
+                    Opt("3840*2880", "UHD+"),
                 ),
                 selectedValue = settings.recordResolution,
             ) { v -> scope.launch { repo.setRecordResolution(v) } }
@@ -832,6 +838,13 @@ private fun RecordGroupPage(
                     placeholder = I18n.t("预设：1"),
                     numericOnly = true,
                     enabled = settings.cameraEnabled,
+                )
+                Text(
+                    text = I18n.t("说明：录制时每 X 个画面只录 1 个（降低录制帧率），值越大存储占用越小；检测触发后 5 秒内使用「触发时抽帧」，其余时间使用「非触发时抽帧」"),
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    fontSize = 12.sp,
+                    lineHeight = 15.sp,
+                    modifier = Modifier.padding(start = 16.dp, end = 16.dp, bottom = 6.dp),
                 )
             }
             DropdownSubRow(
@@ -943,11 +956,12 @@ private fun RecordGroupPage(
             )
             LabeledInputRow(
                 title = I18n.t("循环录制覆盖设置(GB)"),
-                desc = I18n.t("0 表示不分片"),
+                desc = I18n.t("超出后自动删除最旧的分片，0 表示不清理"),
                 value = loopGb,
                 onValueChange = { v ->
                     val n = v.toIntOrNull() ?: 0
                     loopGb = n.coerceIn(0, 9999).toString()
+                    scope.launch { repo.setLoopGb(loopGb.toInt()) }
                 },
                 numericOnly = true,
             )
@@ -1074,6 +1088,31 @@ private fun StorageLocationPage(
                         settings.smbPath,
                         { v -> scope.launch { repo.setSmbPath(v) } },
                         I18n.t("smb://服务器/共享目录"),
+                    )
+                    InputSubBlock(
+                        I18n.t("SMB 用户名"),
+                        settings.smbUser,
+                        { v -> scope.launch { repo.setSmbUser(v) } },
+                        I18n.t("可留空（匿名/来宾）"),
+                    )
+                    InputSubBlock(
+                        I18n.t("SMB 密码"),
+                        settings.smbPassword,
+                        { v -> scope.launch { repo.setSmbPassword(v) } },
+                        I18n.t("可留空"),
+                    )
+                    InputSubBlock(
+                        I18n.t("SMB 域"),
+                        settings.smbDomain,
+                        { v -> scope.launch { repo.setSmbDomain(v) } },
+                        I18n.t("可留空；工作组常填 WORKGROUP"),
+                    )
+                    Text(
+                        text = I18n.t("说明：录制分段结束后在后台将文件上传到共享；目录不存在会自动创建"),
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        fontSize = 12.sp,
+                        lineHeight = 15.sp,
+                        modifier = Modifier.padding(start = 16.dp, end = 16.dp, bottom = 6.dp),
                     )
                 }
             }
@@ -1244,6 +1283,11 @@ private fun AlertsGroupPage(
             )
         }
         Spacer(Modifier.height(6.dp))
+        if (settings.alarmMode == "map") {
+            GroupSection(header = null) {
+                ConfigSetsSection(repo, settings, scope)
+            }
+        }
         when (settings.alarmMode) {
             "off" -> {
                 Spacer(Modifier.height(16.dp))
@@ -1264,22 +1308,7 @@ private fun AlertsGroupPage(
                 }
             }
             "map" -> {
-                Spacer(Modifier.height(16.dp))
-                Box(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 16.dp)
-                        .clip(RoundedCornerShape(10.dp))
-                        .background(MaterialTheme.colorScheme.surfaceContainerHigh)
-                        .padding(horizontal = 12.dp, vertical = 8.dp),
-                ) {
-                    Text(
-                        text = I18n.t("映射模式：请为各触发源配置映射到执行动作的规则"),
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        fontSize = 12.sp,
-                        lineHeight = 15.sp,
-                    )
-                }
+                MappingCardsSection(repo, settings, scope)
             }
             else -> Unit
         }
@@ -1394,6 +1423,13 @@ private fun AlertsGroupPage(
                         scope.launch { repo.setAlertActions(next) }
                     },
                     onEdit = { flashEditing = true },
+                )
+                Text(
+                    text = I18n.t("说明：闪光灯闪耀期间将豁免由此产生的画面变化触发，避免与画面监测形成循环触发"),
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    fontSize = 12.sp,
+                    lineHeight = 15.sp,
+                    modifier = Modifier.padding(start = 16.dp, end = 16.dp, bottom = 6.dp),
                 )
                 var recOpen by remember { mutableStateOf(false) }
                 Box {
@@ -2047,11 +2083,15 @@ private fun PermissionsGroupPage(
 @Composable
 private fun AboutGroupPage() {
     val context = LocalContext.current
-    val versionName = try {
-        context.packageManager.getPackageInfo(context.packageName, 0).versionName ?: "--"
-    } catch (_: Exception) { "--" }
+    val pkgInfo = try {
+        context.packageManager.getPackageInfo(context.packageName, 0)
+    } catch (_: Exception) { null }
+    val versionName = pkgInfo?.versionName ?: "--"
+    val versionCode = pkgInfo?.let {
+        androidx.core.content.pm.PackageInfoCompat.getLongVersionCode(it)
+    } ?: 0L
     val items = listOf(
-        Triple(I18n.t("版本号"), versionName, false),
+        Triple(I18n.t("版本号"), "$versionName ($versionCode)", false),
         Triple(I18n.t("项目地址"), "", false),
         Triple(I18n.t("反馈与建议"), "", false),
         Triple(I18n.t("导出日志"), "", false),
@@ -2059,6 +2099,16 @@ private fun AboutGroupPage() {
         Triple(I18n.t("开源项目使用声明"), "", false),
         Triple(I18n.t("隐私政策/使用条款"), "", false),
     )
+    fun openDoc(base: String, titleZh: String, titleEn: String) {
+        context.startActivity(
+            android.content.Intent(context, cn.oarc.sleepymonitor.ui.docs.DocActivity::class.java).apply {
+                putExtra(cn.oarc.sleepymonitor.ui.docs.DocActivity.EXTRA_BASE, base)
+                putExtra(cn.oarc.sleepymonitor.ui.docs.DocActivity.EXTRA_TITLE_ZH, titleZh)
+                putExtra(cn.oarc.sleepymonitor.ui.docs.DocActivity.EXTRA_TITLE_EN, titleEn)
+            },
+        )
+    }
+    var docChoice by remember { mutableStateOf(false) }
     Column(
         modifier = Modifier
             .fillMaxSize()
@@ -2066,11 +2116,47 @@ private fun AboutGroupPage() {
     ) {
         items.forEach { (title, summary, chevron) ->
             GroupSection(header = null) {
-                SubRow(title, summary = summary.ifEmpty { null }, showChevron = chevron)
+                SubRow(
+                    title,
+                    summary = summary.ifEmpty { null },
+                    showChevron = chevron,
+                    onClick = when (title) {
+                        I18n.t("帮助文档") -> {
+                            {
+                                openDoc("user_manual", I18n.t("用户手册"), I18n.t("User Manual"))
+                            }
+                        }
+                        I18n.t("隐私政策/使用条款") -> {
+                            { docChoice = true }
+                        }
+                        else -> null
+                    },
+                )
             }
             Spacer(Modifier.height(10.dp))
         }
         Spacer(Modifier.height(24.dp))
+    }
+    if (docChoice) {
+        AlertDialog(
+            onDismissRequest = { docChoice = false },
+            title = { Text(I18n.t("隐私政策/使用条款")) },
+            text = {
+                Column {
+                    TextButton(onClick = {
+                        docChoice = false
+                        openDoc("privacy", I18n.t("隐私政策"), I18n.t("Privacy Policy"))
+                    }) { Text(I18n.t("查看完整隐私政策")) }
+                    TextButton(onClick = {
+                        docChoice = false
+                        openDoc("terms", I18n.t("使用条款"), I18n.t("Terms of Service"))
+                    }) { Text(I18n.t("查看完整使用条款")) }
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = { docChoice = false }) { Text(I18n.t("取消")) }
+            },
+        )
     }
 }
 

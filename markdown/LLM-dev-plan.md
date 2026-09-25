@@ -121,3 +121,65 @@
 ## 5. 当前进度
 
 - Change log moved to **LLM-dev-log.md** - append future entries there only.
+
+## 6. 交接说明（v0.9.0 / versionCode 93）
+
+### 6.1 工程与协作约定
+
+| 项 | 值 |
+|----|----|
+| 开发工作树 | `master/`（master 分支）；`curdev/` `elydev/` `predev/` 为他人目录，**不要修改** |
+| 根工作树 | 根目录为 `temp-hold` 分支（为释放 master 而建），`markdown/` 权威副本在此 |
+| 构建 | `master/` 下 `.\gradlew.bat :app:assembleDebug` |
+| adb | `H:\Library\Android\Sdk\platform-tools\adb.exe`（build-tools 36.0.0 提供 zipalign） |
+| 本地配置 | `master/local.properties`（`sdk.dir=H:/Library/Android/Sdk`），不在 git 跟踪 |
+| 版本 | `versionName 0.9.0` / `versionCode 93`（`app/build.gradle.kts`） |
+| 打包约束 | 16KB 页对齐：`useLegacyPackaging=false` + **`ndk { abiFilters.clear(); abiFilters += "arm64-v8a" }`**（AGP 9 下 `+=` 不清除默认全集，会打进 4 个 ABI）；zipalign `-c -P 16 -v 4` 校验 |
+| markdown 目录 | master 工作树对 `markdown/` 是 sparse 排除（`core.sparseCheckout=true`）。要改文档：先 `git sparse-checkout disable`，新增文件需 `git add -f`（根 `.gitignore` 含 `/markdown/`），提交后再 `git sparse-checkout set --no-cone "/*" "!/markdown/"` |
+| 历史 | 0.8.8(91)~0.9.0(93) 已压成单个提交；压缩前版本留有备份 `backup/pre-squash-0a104f5`（分支+tag），确认后可删。本地无远端 |
+
+### 6.2 文档入口
+
+| 文档 | 作用 |
+|------|------|
+| `dev-describe.md` | **UI 规范权威来源**（v2 告警映射卡、组件库、权限清单等以它为准） |
+| `LLM-dev-plan.md` | 本文件：整合决策、路线图、风险、交接与待办 |
+| `LLM-dev-log.md` | 开发日志，后续变更只追加到这里 |
+| `LLM-record-spec-1.2.md` | 录制/事件日志格式规范（v1.2 为终稿） |
+| `user-manual.md` / `user-manual-en.md` | 用户手册（中英），应用内帮助页同源：`app/src/main/assets/user_manual*.html`，入口「关于 → 帮助文档」（`ui/docs/DocActivity.kt`） |
+
+### 6.3 本轮已完成（0.8.8 → 0.9.0 概要）
+
+抽帧动态化（触发 5s 内用 `frameSkipTrigger`；录制侧经 `VideoCapture.setTargetFrameRate(30/skip)` 真正降帧率以省空间）、存储与文件管理全量接线（分片时长/大小、最长录制、循环覆盖、会话文件夹、音视频分离、SAF 自定义目录、`.nomedia`、SMB jcifs-ng 上传）、时间水印（camera-effects `OverlayEffect`）、自动化映射卡 UI + 配置集/配置卡、用户手册与帮助页。详见 `LLM-dev-log.md` 与该提交正文。
+
+### 6.4 待办清单（除计时器、变量外）
+
+**A. 映射卡引擎未接线（最高优先级）**
+- `AlertEngine` 目前只执行「全局」配置；映射卡的 `当 / 若 / 就` **从未被求值，映射卡不会产生任何真实告警**。
+- 需实现 RuleEngine MAPPING：逐卡判定（任一/全部满足）、多卡并行启用、组件参数（`MappingCard.params`）参与判定。
+- 告警动作实现现状：已实现 = 通知、闪光灯、播放指定录音、铃声；**未实现 = curl/wget、发送短信、拨打电话、结束录制、进入/退出黑屏、屏幕亮度、等待X秒**（这 7 项在全局模式同样未实现）。
+- 触发侧现状：已实现 = 画面变化、人形检测、音量超阈、设备移动、监测开始/结束、录制开始/结束。
+
+**B. 规范有、UI 完全没有的触发项**（`dev-describe.md` 触发方式）
+- 物品监测、动作识别、手势识别
+- IP 监测(ping)（需重试次数/重试间隔/每次发送间隔参数）、蓝牙断开、电源监测、电量监测
+- 模拟按键、设备触摸/按键输入、录制时长达到
+- 独立「陀螺仪与加速度计」触发（现仅加速度 = 设备移动）
+- 已有触发缺失的子参数：人形检测的**人脸监测 / 移动距离**、声音识别的**声音类型**
+
+**C. 规范有、UI 没有的告警动作**
+- 除计时器、变量外基本齐全；缺口在上方 A 的「未实现」7 项执行器。
+
+**D. 其他规范项**
+- 「触发项设置 / 监测项设置 / 告警方式设置」三个表头弹窗（点击表头统一配置）未做。
+- 存储位置预设目录缺 `DCIM/SleepyMonitor`、`Pictures/SleepyMonitor`（视频）与 `Music/SleepyMonitor`（音频）。
+- SMB 规范要求「该地址有效/无效」状态提示未做（当前仅实现上传）。
+- 权限页规范列 20 项（附近设备、蓝牙扫描、锁屏显示、媒体音量、电池优化白名单、无障碍、短信/电话权限等），当前未逐项列出与跳转。
+
+### 6.5 建议优先级
+
+1. **A**：映射卡引擎 + 7 个告警动作执行器（否则映射卡是纯 UI 壳）
+2. **B**（低成本先行）：ping / 电源 / 电量 / 触摸输入 / 录制时长达到
+3. **D**：存储预设目录、SMB 有效性、权限页补全
+4. 复杂识别（物品/动作/手势）最后做
+

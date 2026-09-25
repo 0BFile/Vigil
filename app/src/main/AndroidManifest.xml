@@ -68,6 +68,10 @@
             android:configChanges="orientation|screenSize|screenLayout|keyboardHidden|smallestScreenSize|density|uiMode"
             android:exported="false"
             android:screenOrientation="portrait" />
+
+        <activity
+            android:name=".ui.docs.DocActivity"
+            android:exported="false" />
     </application>
 
 </manifest>

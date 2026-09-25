@@ -14,14 +14,15 @@ android {
         applicationId = "cn.oarc.sleepymonitor"
         minSdk = 29
         targetSdk = 37
-        versionCode = 90
-        versionName = "0.8.7"
+        versionCode = 93
+        versionName = "0.9.0"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
 
         // 16KB 页对齐（Android 17 要求）：仅保留 arm64-v8a
         ndk {
-            abiFilters += listOf("arm64-v8a")
+            abiFilters.clear()
+            abiFilters += "arm64-v8a"
         }
     }
 
@@ -35,7 +36,7 @@ android {
     buildFeatures {
         compose = true
     }
-    packaging {
+packaging {
         jniLibs {
             // 16KB 页对齐（Android 15+/17 要求）：必须非传统打包，.so 保持未压缩并由 AGP 16KB 对齐
             useLegacyPackaging = false
@@ -61,6 +62,9 @@ dependencies {
     implementation(libs.androidx.camera.lifecycle)
     implementation(libs.androidx.camera.view)
     implementation(libs.androidx.camera.video)
+    implementation(libs.androidx.camera.effects)
+    implementation(libs.jcifs.ng)
+    implementation(libs.androidx.documentfile)
     implementation(libs.androidx.lifecycle.runtime.compose)
     implementation(libs.androidx.biometric)
     implementation(libs.androidx.compose.material.icons.extended)

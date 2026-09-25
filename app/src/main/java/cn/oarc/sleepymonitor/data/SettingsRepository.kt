@@ -55,6 +55,10 @@ private object Keys {
     val ALERT_TRIGGERS = stringSetPreferencesKey("alert_triggers")
     val ALERT_ACTIONS = stringSetPreferencesKey("alert_actions")
     val ALARM_MODE = stringPreferencesKey("alarm_mode")
+    val MAPPING_CARDS = stringPreferencesKey("mapping_cards")
+    val CONFIG_SETS = stringPreferencesKey("config_sets")
+    val ACTIVE_CONFIG_SET = stringPreferencesKey("active_config_set")
+    val CONFIG_SET_AUTO_SAVE = booleanPreferencesKey("config_set_auto_save")
     val LEGACY_EVENT_COMPAT = booleanPreferencesKey("legacy_event_compat")
     val RECORD_MODE = stringPreferencesKey("record_mode")
     val EVENT_ONLY_LOG = booleanPreferencesKey("event_only_log")
@@ -80,8 +84,12 @@ private object Keys {
 val SIZE_SPLIT_ENABLED = booleanPreferencesKey("size_split_enabled")
 val NOTIFY_MISSING_PERM = booleanPreferencesKey("notify_missing_perm")
 val SPLIT_SIZE_MB = intPreferencesKey("split_size_mb")
-val SMB_ENABLED = booleanPreferencesKey("smb_enabled")
-val SMB_PATH = stringPreferencesKey("smb_path")
+    val LOOP_GB = intPreferencesKey("loop_gb")
+    val SMB_ENABLED = booleanPreferencesKey("smb_enabled")
+    val SMB_PATH = stringPreferencesKey("smb_path")
+    val SMB_USER = stringPreferencesKey("smb_user")
+    val SMB_PASSWORD = stringPreferencesKey("smb_password")
+    val SMB_DOMAIN = stringPreferencesKey("smb_domain")
 }
 
 data class AppSettings(
@@ -127,6 +135,10 @@ data class AppSettings(
     val alertTriggers: Set<String> = setOf("motion", "human", "audio"),
     val alertActions: Set<String> = setOf("notification", "flashlight"),
     val alarmMode: String = "global",
+    val mappingCards: String = "",
+    val configSets: String = "",
+    val activeConfigSet: String = "",
+    val configSetAutoSave: Boolean = false,
     val legacyEventCompat: Boolean = false,
     val recordMode: String = "all",
     val eventOnlyLog: Boolean = false,
@@ -151,8 +163,12 @@ data class AppSettings(
     val storeAudio: Boolean = true,
     val sizeSplitEnabled: Boolean = false,
     val splitSizeMb: Int = 2048,
+    val loopGb: Int = 0,
     val smbEnabled: Boolean = false,
     val smbPath: String = "",
+    val smbUser: String = "",
+    val smbPassword: String = "",
+    val smbDomain: String = "",
     val notifyMissingPerm: Boolean = true,
 )
 
@@ -204,6 +220,10 @@ class SettingsRepository(private val context: Context) {
                 .map { if (it == "sound") "sound_record" else it }
                 .toSet(),
             alarmMode = p[Keys.ALARM_MODE] ?: "global",
+        mappingCards = p[Keys.MAPPING_CARDS] ?: "",
+        configSets = p[Keys.CONFIG_SETS] ?: "",
+        activeConfigSet = p[Keys.ACTIVE_CONFIG_SET] ?: "",
+        configSetAutoSave = p[Keys.CONFIG_SET_AUTO_SAVE] ?: false,
             legacyEventCompat = p[Keys.LEGACY_EVENT_COMPAT] ?: false,
             recordMode = p[Keys.RECORD_MODE] ?: "all",
             eventOnlyLog = p[Keys.EVENT_ONLY_LOG] ?: false,
@@ -227,9 +247,13 @@ class SettingsRepository(private val context: Context) {
             storeVideo = p[Keys.STORE_VIDEO] ?: true,
             storeAudio = p[Keys.STORE_AUDIO] ?: true,
             sizeSplitEnabled = p[Keys.SIZE_SPLIT_ENABLED] ?: false,
-            splitSizeMb = p[Keys.SPLIT_SIZE_MB] ?: 2048,
-            smbEnabled = p[Keys.SMB_ENABLED] ?: false,
-            smbPath = p[Keys.SMB_PATH] ?: "",
+splitSizeMb = p[Keys.SPLIT_SIZE_MB] ?: 2048,
+        loopGb = p[Keys.LOOP_GB] ?: 0,
+        smbEnabled = p[Keys.SMB_ENABLED] ?: false,
+        smbPath = p[Keys.SMB_PATH] ?: "",
+        smbUser = p[Keys.SMB_USER] ?: "",
+        smbPassword = p[Keys.SMB_PASSWORD] ?: "",
+        smbDomain = p[Keys.SMB_DOMAIN] ?: "",
             notifyMissingPerm = p[Keys.NOTIFY_MISSING_PERM] ?: true,
         )
     }
@@ -401,6 +425,22 @@ class SettingsRepository(private val context: Context) {
         context.dataStore.edit { prefs -> prefs[Keys.ALARM_MODE] = v }
     }
 
+    suspend fun setMappingCards(v: String) {
+        context.dataStore.edit { prefs -> prefs[Keys.MAPPING_CARDS] = v }
+    }
+
+    suspend fun setConfigSets(v: String) {
+        context.dataStore.edit { prefs -> prefs[Keys.CONFIG_SETS] = v }
+    }
+
+    suspend fun setActiveConfigSet(v: String) {
+        context.dataStore.edit { prefs -> prefs[Keys.ACTIVE_CONFIG_SET] = v }
+    }
+
+    suspend fun setConfigSetAutoSave(v: Boolean) {
+        context.dataStore.edit { prefs -> prefs[Keys.CONFIG_SET_AUTO_SAVE] = v }
+    }
+
     suspend fun setLegacyEventCompat(v: Boolean) {
         context.dataStore.edit { prefs -> prefs[Keys.LEGACY_EVENT_COMPAT] = v }
     }
@@ -473,6 +513,10 @@ class SettingsRepository(private val context: Context) {
     suspend fun setSizeSplitEnabled(v: Boolean) { context.dataStore.edit { it[Keys.SIZE_SPLIT_ENABLED] = v } }
     suspend fun setNotifyMissingPerm(v: Boolean) { context.dataStore.edit { it[Keys.NOTIFY_MISSING_PERM] = v } }
     suspend fun setSplitSizeMb(v: Int) { context.dataStore.edit { it[Keys.SPLIT_SIZE_MB] = v } }
+    suspend fun setLoopGb(v: Int) { context.dataStore.edit { it[Keys.LOOP_GB] = v } }
     suspend fun setSmbEnabled(v: Boolean) { context.dataStore.edit { it[Keys.SMB_ENABLED] = v } }
     suspend fun setSmbPath(v: String) { context.dataStore.edit { it[Keys.SMB_PATH] = v } }
+    suspend fun setSmbUser(v: String) { context.dataStore.edit { it[Keys.SMB_USER] = v } }
+    suspend fun setSmbPassword(v: String) { context.dataStore.edit { it[Keys.SMB_PASSWORD] = v } }
+    suspend fun setSmbDomain(v: String) { context.dataStore.edit { it[Keys.SMB_DOMAIN] = v } }
 }

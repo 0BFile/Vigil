@@ -22,18 +22,153 @@ object FileHelper {
         val useMediaStore: Boolean,
         val relativeDir: String,
         val fileDir: File? = null,
+        val treeUri: String? = null,
     )
 
-    fun videoTarget(context: Context, setting: String): RecordingTarget = when (setting) {
-        APP_INTERNAL_VIDEO -> RecordingTarget(
-            useMediaStore = false,
-            relativeDir = "",
-            fileDir = File(context.getExternalFilesDir(null), "record/video"),
+    fun videoTarget(context: Context, setting: String, sessionStamp: String? = null): RecordingTarget =
+        target(context, setting, "record/video", DEFAULT_VIDEO_DIR, sessionStamp)
+
+    fun audioTarget(context: Context, setting: String, sessionStamp: String? = null): RecordingTarget =
+        target(context, setting, "record/audio", DEFAULT_AUDIO_DIR, sessionStamp)
+
+    private fun target(
+        context: Context,
+        setting: String,
+        internalSub: String,
+        defaultRelative: String,
+        sessionStamp: String?,
+    ): RecordingTarget {
+        val sub = sessionStamp?.takeIf { it.isNotBlank() }
+        return when {
+            setting == "app://$internalSub" || setting == APP_INTERNAL_VIDEO || setting == APP_INTERNAL_AUDIO -> {
+                val base = File(context.getExternalFilesDir(null), internalSub)
+                RecordingTarget(false, "", if (sub != null) File(base, sub).apply { mkdirs() } else base)
+            }
+            setting.startsWith("content:") ->
+                RecordingTarget(true, "", null, setting)
+            else -> {
+                val base = setting.ifBlank { defaultRelative }
+                RecordingTarget(true, if (sub != null) "$base/$sub" else base)
+            }
+        }
+    }
+
+    /** 将本地文件发布到自定义 SAF 目录（可选会话子目录），返回新文档 Uri。 */
+    fun publishToTree(
+        context: Context,
+        treeUri: String,
+        sessionStamp: String?,
+        fileName: String,
+        mime: String,
+        src: File,
+    ): android.net.Uri? = runCatching {
+        val root = androidx.documentfile.provider.DocumentFile.fromTreeUri(
+            context,
+            android.net.Uri.parse(treeUri),
+        ) ?: return null
+        var dir = root
+        if (!sessionStamp.isNullOrBlank()) {
+            dir = root.findFile(sessionStamp) ?: root.createDirectory(sessionStamp) ?: root
+        }
+        dir.findFile(fileName)?.delete()
+        val doc = dir.createFile(mime, fileName) ?: return null
+        context.contentResolver.openOutputStream(doc.uri)?.use { out ->
+            src.inputStream().use { it.copyTo(out) }
+        } ?: return null
+        if (nomediaWanted) runCatching { dir.createFile("application/octet-stream", NOMEDIA) }
+        doc.uri
+    }.getOrNull()
+
+    /** 目标目录内添加 .nomedia（内部目录 / SAF 目录）。 */
+    fun ensureNoMedia(context: Context, target: RecordingTarget, sessionStamp: String?) {
+        if (!nomediaWanted) return
+        target.fileDir?.let { runCatching { File(it, NOMEDIA).createNewFile() } }
+        target.treeUri?.let { runCatching { writeNoMediaTree(context, it, sessionStamp) } }
+    }
+
+    private fun writeNoMediaTree(context: Context, treeUri: String, sessionStamp: String?) {
+        val root = androidx.documentfile.provider.DocumentFile.fromTreeUri(context, android.net.Uri.parse(treeUri)) ?: return
+        val dir = if (!sessionStamp.isNullOrBlank()) root.findFile(sessionStamp) ?: root else root
+        dir.createFile("application/octet-stream", NOMEDIA)
+    }
+
+    private const val NOMEDIA = ".nomedia"
+    /** 由设置页写入：是否在目标目录放置 .nomedia。 */
+    @Volatile var nomediaWanted: Boolean = false
+
+    /** 统计目标目录内已用字节（视频/音频同用）。 */
+    fun folderUsedBytes(context: Context, target: RecordingTarget): Long {
+        target.fileDir?.let { dir ->
+            return dir.listFiles()?.filter { it.isFile }?.sumOf { it.length() } ?: 0L
+        }
+        val uri = android.provider.MediaStore.Video.Media.getContentUri(
+            android.provider.MediaStore.VOLUME_EXTERNAL_PRIMARY,
         )
-        else -> RecordingTarget(
-            useMediaStore = true,
-            relativeDir = if (setting.isBlank() || setting.startsWith("content:")) DEFAULT_VIDEO_DIR else setting,
+        val rel = if (target.relativeDir.endsWith("/")) target.relativeDir else target.relativeDir + "/"
+        var total = 0L
+        runCatching {
+            context.contentResolver.query(
+                uri,
+                arrayOf(android.provider.MediaStore.Video.Media.SIZE),
+                "${android.provider.MediaStore.Video.Media.RELATIVE_PATH}=?",
+                arrayOf(rel),
+                null,
+            )?.use { c ->
+                while (c.moveToNext()) total += c.getLong(0)
+            }
+        }
+        return total
+    }
+
+    /** 超过 limitBytes 时按最旧优先删除，返回删除数量。 */
+    fun pruneToLimit(context: Context, target: RecordingTarget, limitBytes: Long): Int {
+        if (limitBytes <= 0) return 0
+        var removed = 0
+        target.fileDir?.let { dir ->
+            val files = dir.listFiles()?.filter { it.isFile }?.sortedBy { it.lastModified() }?.toMutableList()
+                ?: return 0
+            var used = files.sumOf { it.length() }
+            for (f in files) {
+                if (used <= limitBytes) break
+                val len = f.length()
+                if (f.delete()) {
+                    used -= len
+                    removed++
+                }
+            }
+            return removed
+        }
+        val uri = android.provider.MediaStore.Video.Media.getContentUri(
+            android.provider.MediaStore.VOLUME_EXTERNAL_PRIMARY,
         )
+        val rel = if (target.relativeDir.endsWith("/")) target.relativeDir else target.relativeDir + "/"
+        data class Row(val id: Long, val size: Long, val added: Long)
+        val rows = mutableListOf<Row>()
+        runCatching {
+            context.contentResolver.query(
+                uri,
+                arrayOf(
+                    android.provider.MediaStore.Video.Media._ID,
+                    android.provider.MediaStore.Video.Media.SIZE,
+                    android.provider.MediaStore.Video.Media.DATE_ADDED,
+                ),
+                "${android.provider.MediaStore.Video.Media.RELATIVE_PATH}=?",
+                arrayOf(rel),
+                "${android.provider.MediaStore.Video.Media.DATE_ADDED} ASC",
+            )?.use { c ->
+                while (c.moveToNext()) rows += Row(c.getLong(0), c.getLong(1), c.getLong(2))
+            }
+        }
+        var used = rows.sumOf { it.size }
+        for (r in rows) {
+            if (used <= limitBytes) break
+            val item = android.content.ContentUris.withAppendedId(uri, r.id)
+            if (context.contentResolver.delete(item, null, null) > 0) {
+                used -= r.size
+                removed++
+            }
+        }
+        return removed
     }
 
     fun importAudioDir(context: Context): File =
@@ -56,6 +191,17 @@ object FileHelper {
         }
         return sanitize(name)
     }
+
+    fun recordFileName(
+        pattern: String,
+        sessionStartAt: Long,
+        lengthMinutes: Int,
+        part: Int,
+        ext: String = "mp4",
+    ): String = previewRecordingName(pattern, sessionStartAt, lengthMinutes, part, ext)
+
+    fun sessionStamp(at: Long = System.currentTimeMillis()): String =
+        SimpleDateFormat("yyyyMMdd_HHmmss", Locale.US).format(Date(at))
 
     private val WEEKDAYS_EN = arrayOf("Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun")
 

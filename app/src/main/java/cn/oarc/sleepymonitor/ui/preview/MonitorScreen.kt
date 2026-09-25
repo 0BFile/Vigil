@@ -119,6 +119,7 @@ import cn.oarc.sleepymonitor.utils.EventSink
 import cn.oarc.sleepymonitor.utils.FileHelper
 import cn.oarc.sleepymonitor.utils.RecordEventLogger
 import cn.oarc.sleepymonitor.utils.AudioOnlyRecorder
+import cn.oarc.sleepymonitor.utils.SmbUploader
 import cn.oarc.sleepymonitor.ui.biometric.awaitBiometric
 import cn.oarc.sleepymonitor.ui.biometric.canUseBiometric
 import cn.oarc.sleepymonitor.ui.biometric.startBiometricPrompt
@@ -153,6 +154,7 @@ private val timeFormat = SimpleDateFormat("HH:mm:ss", Locale.getDefault())
 private const val TORCH_OFF = 0
 private const val TORCH_ON = 1
 private const val TORCH_AUTO = 2
+private const val TRIGGER_WINDOW_MS = 5000L
 
 private const val LOC_TAG = "SM-LOC"
 
@@ -316,37 +318,185 @@ fun MonitorScreen() {
         SettingsRepository(context.applicationContext)
     }.settings.collectAsState(initial = AppSettings())
     val settingsRepo = remember { SettingsRepository(context.applicationContext) }
-    cameraManager.preferredQuality =
+    val triggerUntil = remember { java.util.concurrent.atomic.AtomicLong(0L) }
+    val recordQualitySetting =
         if (appSettings.recordResolution == "same") appSettings.resolution else appSettings.recordResolution
+    cameraManager.preferredQuality = recordQualitySetting
+    LaunchedEffect(appSettings.watermark) {
+        // 仅在模式实际变化时重绑，避免启动时多余重绑
+        if (cameraManager.watermarkMode != appSettings.watermark) {
+            cameraManager.setWatermarkMode(appSettings.watermark)
+            if (cameraGranted && !recording) {
+                val qid = selectedCameraId
+                if (qid != null) {
+                    cameraManager.bindCameraById(qid, previewView, lifecycleOwner)
+                } else {
+                    cameraManager.bindPreview(previewView, lifecycleOwner)
+                }
+            }
+        }
+    }
+    LaunchedEffect(recordQualitySetting, appSettings.frameSkipNormal, appSettings.frameSkipTrigger) {
+        // 质量档位 / 录制抽帧变更需重绑才生效（录制中不重绑）
+        cameraManager.setRecordFrameSkip(
+            if (System.currentTimeMillis() < triggerUntil.get()) {
+                appSettings.frameSkipTrigger
+            } else {
+                appSettings.frameSkipNormal
+            },
+        )
+        if (cameraGranted && !recording) {
+            val qid = selectedCameraId
+            if (qid != null) {
+                cameraManager.bindCameraById(qid, previewView, lifecycleOwner)
+            } else {
+                cameraManager.bindPreview(previewView, lifecycleOwner)
+            }
+        }
+    }
     val overlayEnabled = appSettings.overlayMode != "off"
     val latestSettings by androidx.compose.runtime.rememberUpdatedState(appSettings)
 
-    LaunchedEffect(recordState) {
-        val rs = recordState
-        if (rs is RecordState.Finished) {
-            Toast.makeText(
-                context,
-                cn.oarc.sleepymonitor.ui.i18n.stringsFor(appSettings.language).savedTo,
-                Toast.LENGTH_SHORT,
-            ).show()
-        }
-    }
-
     val lockBehavior = appSettings.lockBehavior
+
+    val sessionStartAt = remember { java.util.concurrent.atomic.AtomicLong(0L) }
+    val partStartAt = remember { java.util.concurrent.atomic.AtomicLong(0L) }
+    val partIndex = remember { java.util.concurrent.atomic.AtomicInteger(1) }
+    val sessionStampRef = remember { java.util.concurrent.atomic.AtomicReference<String?>(null) }
+    val lastNameRef = remember { java.util.concurrent.atomic.AtomicReference<String>("") }
+    var segmentRestart by remember { mutableStateOf(false) }
+
+    fun beginSession() {
+        val now = System.currentTimeMillis()
+        sessionStartAt.set(now)
+        partStartAt.set(now)
+        partIndex.set(1)
+        sessionStampRef.set(FileHelper.sessionStamp(now))
+    }
 
     fun startRecordingNow() {
         val s = latestSettings
-        val target = FileHelper.videoTarget(context, s.videoStoragePath)
+        if (sessionStartAt.get() == 0L) beginSession()
+        FileHelper.nomediaWanted = s.hideGallery
+        // 录制抽帧：触发窗口内用 frameSkipTrigger，否则用 frameSkipNormal（值越大帧率越低）
+        cameraManager.setRecordFrameSkip(
+            if (System.currentTimeMillis() < triggerUntil.get()) s.frameSkipTrigger else s.frameSkipNormal,
+        )
+        val stamp = sessionStampRef.get()
+        val sub = if (s.folderPerStart) stamp else null
+        val audioPerm = hasPermission(context, Manifest.permission.RECORD_AUDIO)
+        if (!s.storeVideo) {
+            // 不保存视频：仅按需保留隐式收音
+            if (s.audioEnabled && s.storeAudio && audioPerm && !AudioOnlyRecorder.isActive) {
+                if (AudioOnlyRecorder.start(context)) {
+                    RecordEventLogger.event("sys", I18n.t("仅录音开始"))
+                }
+            }
+            return
+        }
+        val target = FileHelper.videoTarget(context, s.videoStoragePath, sub)
+        FileHelper.ensureNoMedia(context, target, sub)
+        val length = if (s.segmentMinutes > 0) s.segmentMinutes else s.maxRecordMinutes
+        val baseName = FileHelper.recordFileName(
+            s.namingPattern, sessionStartAt.get(), length, partIndex.get(), "mp4",
+        )
+        val name = if (partIndex.get() > 1 && !s.namingPattern.contains('p')) {
+            baseName.removeSuffix(".mp4") + "_p${partIndex.get()}.mp4"
+        } else {
+            baseName
+        }
+        lastNameRef.set(name)
+        val withAudio = s.audioEnabled && s.storeAudio && audioPerm && !s.separateAV
+        if (s.separateAV && s.audioEnabled && s.storeAudio && audioPerm && !AudioOnlyRecorder.isActive) {
+            if (AudioOnlyRecorder.start(context)) {
+                RecordEventLogger.event("sys", I18n.t("分离录音开始"))
+            }
+        }
         recorder.start(
             RecordRequest(
-                fileName = FileHelper.buildFileName(s.namingPattern),
+                fileName = name,
                 relativeDir = target.relativeDir,
-                withAudio = s.audioEnabled && s.storeAudio && hasPermission(context, Manifest.permission.RECORD_AUDIO),
+                withAudio = withAudio,
                 useMediaStore = target.useMediaStore,
                 outputFilePath = target.fileDir?.absolutePath,
+                treeUri = target.treeUri,
+                sessionStamp = sub,
             )
         )
     }
+
+    // 分片监视：按时长/大小切段，按最长录制时间停止
+    LaunchedEffect(recording) {
+        if (!recording) return@LaunchedEffect
+        val s = latestSettings
+        val limitBytes = s.splitSizeMb.coerceAtLeast(1).toLong() * 1024L * 1024L
+        while (true) {
+            kotlinx.coroutines.delay(1000)
+            if (recorder.state.value !is RecordState.Recording) break
+            val now = System.currentTimeMillis()
+            val partElapsed = now - partStartAt.get()
+            val totalElapsed = now - sessionStartAt.get()
+            val durationSplit = s.segmentMinutes > 0 && partElapsed >= s.segmentMinutes * 60_000L
+            val sizeSplit = cameraManager.recordBytes.value >= limitBytes
+            val maxHit = s.maxRecordMinutes > 0 && totalElapsed >= s.maxRecordMinutes * 60_000L
+            if (maxHit) {
+                segmentRestart = false
+                RecordEventLogger.event("sys", I18n.t("达到最长录制时间"))
+                recorder.stop()
+                break
+            }
+            if (durationSplit || sizeSplit) {
+                segmentRestart = true
+                RecordEventLogger.event(
+                    "sys",
+                    (if (sizeSplit) I18n.t("达到分片大小") else I18n.t("达到分片时长")) +
+                        " p" + partIndex.get(),
+                )
+                recorder.stop()
+                break
+            }
+        }
+    }
+
+    LaunchedEffect(recordState) {
+        when (val rs = recordState) {
+            is RecordState.Finished -> {
+                val s = latestSettings
+                if (s.loopGb > 0) {
+                    val t = FileHelper.videoTarget(context, s.videoStoragePath, null)
+                    FileHelper.pruneToLimit(context, t, s.loopGb.toLong() * 1024L * 1024L * 1024L)
+                }
+                if (s.smbEnabled && s.smbPath.isNotBlank() && rs.uri != null) {
+                    SmbUploader.enqueue(
+                        context,
+                        SmbUploader.Config(s.smbPath, s.smbUser, s.smbPassword, s.smbDomain),
+                        rs.uri,
+                        lastNameRef.get().ifBlank { "rec_" + System.currentTimeMillis() + ".mp4" },
+                        if (s.folderPerStart) sessionStampRef.get() else null,
+                    ) { ok -> if (!ok) Log.w("SM_SMB", "upload failed: ${SmbUploader.lastError}") }
+                }
+                if (segmentRestart) {
+                    segmentRestart = false
+                    partIndex.incrementAndGet()
+                    partStartAt.set(System.currentTimeMillis())
+                    startRecordingNow()
+                } else {
+                    sessionStartAt.set(0L)
+                    Toast.makeText(
+                        context,
+                        cn.oarc.sleepymonitor.ui.i18n.stringsFor(appSettings.language).savedTo,
+                        Toast.LENGTH_SHORT,
+                    ).show()
+                }
+            }
+            is RecordState.Failed -> {
+                sessionStartAt.set(0L)
+                segmentRestart = false
+            }
+            else -> {}
+        }
+    }
+
 
     var audioFallback by remember { mutableStateOf(false) }
 
@@ -604,6 +754,13 @@ fun MonitorScreen() {
     val onSetTorch = { mode: Int ->
         torchMode = mode
         cameraManager.setTorch(mode == TORCH_ON)
+        if (mode == TORCH_AUTO) {
+            Toast.makeText(
+                context,
+                I18n.t("闪光灯开关可能使画面变化，闪耀期间已自动豁免运动触发"),
+                Toast.LENGTH_SHORT,
+            ).show()
+        }
     }
     val onSelectCamera = { id: String ->
         selectedCameraId = id
@@ -636,11 +793,31 @@ fun MonitorScreen() {
             flashTimes = s.flashTimes,
             cameraManager = cameraManager,
         )
+        val mappingEngine = cn.oarc.sleepymonitor.rule.MappingRuleEngine(context, engine)
+        mappingEngine.enabled = latestSettings.alarmMode == "map"
         fun fire(type: String, label: String, durMs: Long, extras: Map<String, Any?> = emptyMap(), alertAllowed: Boolean = true) {
-            if (type !in s.alertTriggers) return
+            val mode = latestSettings.alarmMode
+            if (mode != "map" && type !in s.alertTriggers) return
+            // 进入触发态窗口，抽帧率切到「触发时抽帧」
+            triggerUntil.set(System.currentTimeMillis() + TRIGGER_WINDOW_MS)
             // 无论是否告警，检测到的事件一律记录（历史/事件列表 + Room + 日志）
             EventSink.report(type, label, durMs, extras)
-            if (alertAllowed) engine.onTrigger(type, label)
+            // 条件锁存：供映射卡「若」段求值
+            when (type) {
+                "audio" -> mappingEngine.notifyCondition("audio_level")
+                "motion" -> mappingEngine.notifyCondition("motion_level")
+                "human" -> mappingEngine.notifyCondition("human_points")
+                "accel" -> mappingEngine.notifyCondition("accel_level")
+            }
+            if (!alertAllowed) return
+            if (latestSettings.alarmMode == "map") {
+                mappingEngine.enabled = true
+                val cards = cn.oarc.sleepymonitor.data.MappingCard.decodeCached(latestSettings.mappingCards)
+                mappingEngine.onEvent(type, label, cards)
+            } else {
+                mappingEngine.enabled = false
+                engine.onTrigger(type, label)
+            }
         }
         if (detectActive) {
             if (s.cameraEnabled && hasPermission(context, Manifest.permission.CAMERA)) {
@@ -648,11 +825,23 @@ fun MonitorScreen() {
                     FrameAnalyzer(
                         motionThresholdPct = s.motionSens.toFloat(),
                         humanMinPoints = s.humanSens.coerceAtLeast(1),
+                        frameSkipProvider = {
+                            val st = latestDetection
+                            if (System.currentTimeMillis() < triggerUntil.get()) {
+                                st.frameSkipTrigger
+                            } else if (cn.oarc.sleepymonitor.service.MonitorStateBus.monitoring.value) {
+                                st.monitorFrameSkip
+                            } else {
+                                st.frameSkipNormal
+                            }
+                        },
                         onMotion = { diff ->
-                            fire(
-                                "motion", I18n.t("画面变化"), 0, mapOf("diff" to diff),
-                                alertAllowed = cn.oarc.sleepymonitor.service.MonitorStateBus.monitoring.value,
-                            )
+                            if (!engine.isMotionSuppressed()) {
+                                fire(
+                                    "motion", I18n.t("画面变化"), 0, mapOf("diff" to diff),
+                                    alertAllowed = cn.oarc.sleepymonitor.service.MonitorStateBus.monitoring.value,
+                                )
+                            }
                         },
                         onHuman = {
                             fire(

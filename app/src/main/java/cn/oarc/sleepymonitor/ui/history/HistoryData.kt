@@ -63,13 +63,14 @@ object HistoryRepository {
 
     private val evTokenRegex = Regex("""(\w+)=(?:"([^"]*)"|(\S+))""")
 
-    private val TYPE_LABELS = mapOf(
-        "human" to I18n.t("人形检测"),
-        "motion" to I18n.t("画面变化"),
-        "audio" to I18n.t("音量超阈"),
-        "accel" to I18n.t("加速度计"),
-        "gyro" to I18n.t("陀螺仪"),
-    )
+    private fun typeLabelOf(type: String): String? = when (type) {
+        "human" -> I18n.t("人形检测")
+        "motion" -> I18n.t("画面变化")
+        "audio" -> I18n.t("音量超阈")
+        "accel" -> I18n.t("加速度计")
+        "gyro" -> I18n.t("陀螺仪")
+        else -> null
+    }
 
     private fun logIdFor(path: String): Long =
         -((path.hashCode().toLong() and 0x7FFFFFFFL))
@@ -227,7 +228,8 @@ object HistoryRepository {
             kv[m.groupValues[1]] = raw
             consumed += m.value.length
         }
-        if (consumed != body.trim().length) return null
+        // 忽略 token 间空白后比较，防止尾随垃圾；不再因空格误弃整行
+        if (consumed != body.replace(Regex("\\s+"), "").length) return null
         val t = kv["t"] ?: return null
         val durRaw = kv["dur"] ?: return null
         val type = (kv["type"] ?: "").trim()
@@ -239,7 +241,7 @@ object HistoryRepository {
 
     private fun resolveLabel(type: String, label: String): String {
         if (label.isNotBlank()) return label
-        return TYPE_LABELS[type] ?: type.ifEmpty { I18n.t("未知事件") }
+        return typeLabelOf(type) ?: type.ifEmpty { I18n.t("未知事件") }
     }
 
     fun delete(context: Context, item: HistoryItem): Boolean {

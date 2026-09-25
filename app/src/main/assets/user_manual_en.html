@@ -1,0 +1,202 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=yes">
+    <title>User Manual - Sleepy Monitor</title>
+    <style>
+        * { margin: 0; padding: 0; box-sizing: border-box; }
+        body {
+            font-family: -apple-system, "Roboto", "Segoe UI", sans-serif;
+            background: #f5f5f5; color: #1a1a1a; padding: 16px 20px 40px; line-height: 1.7;
+        }
+        .container {
+            max-width: 720px; margin: 0 auto; background: #fff; border-radius: 16px;
+            padding: 28px 24px 36px; box-shadow: 0 1px 3px rgba(0,0,0,.06);
+        }
+        h1 { font-size: 24px; font-weight: 700; margin-bottom: 6px; }
+        .meta { font-size: 14px; color: #888; margin-bottom: 24px; border-bottom: 1px solid #eee; padding-bottom: 16px; }
+        h2 { font-size: 19px; margin: 28px 0 10px; padding-left: 10px; border-left: 4px solid #2f6fed; }
+        h3 { font-size: 16px; margin: 18px 0 6px; color: #333; }
+        p, li { font-size: 15px; color: #333; }
+        ul, ol { margin: 8px 0 8px 22px; }
+        li { margin: 4px 0; }
+        table { width: 100%; border-collapse: collapse; margin: 10px 0; }
+        th, td { border: 1px solid #e6e6e6; padding: 8px 10px; font-size: 14px; text-align: left; vertical-align: top; }
+        th { background: #f0f4ff; }
+        code { background: #f2f3f5; padding: 1px 5px; border-radius: 4px; font-size: 13px; }
+        pre { background: #f7f8fa; border: 1px solid #e9e9e9; border-radius: 8px; padding: 10px 12px; overflow-x: auto; }
+        pre code { background: none; padding: 0; }
+        .tip { background: #f0f6ff; border-left: 4px solid #2f6fed; padding: 10px 12px; border-radius: 6px; margin: 10px 0; }
+        .warn { background: #fff6f6; border-left: 4px solid #e5484d; padding: 10px 12px; border-radius: 6px; margin: 10px 0; }
+        .q { font-weight: 600; margin-top: 14px; }
+    </style>
+</head>
+<body>
+<div class="container">
+    <h1>Sleepy Monitor User Manual</h1>
+    <div class="meta">Version 0.9.0 (93) ｜ Applies to Sleepy Monitor (cn.oarc.sleepymonitor)</div>
+
+    <p>Sleepy Monitor turns your phone into a watchdog camera: it records continuously while the screen is off or in the background, and alerts you by rule when it detects frame changes, people, sound, or device movement.</p>
+
+    <h2>1. Getting started</h2>
+    <h3>1.1 First launch</h3>
+    <ol>
+        <li>Grant <strong>Camera</strong> and <strong>Microphone</strong> permissions when prompted (without the microphone there is no sound detection or audio recording).</li>
+        <li>For background/lock-screen recording, allow the app to <strong>display over other apps</strong> and exempt it from battery optimisation.</li>
+        <li>Optionally grant <strong>Notifications</strong> (alerts) and <strong>Location</strong> (site information).</li>
+    </ol>
+    <div class="tip">Some Android 15+ devices require &ldquo;background activity / auto-start&rdquo; to be enabled, otherwise the system may kill background recording.</div>
+
+    <h3>1.2 First recording</h3>
+    <ol>
+        <li>Tap the record button in the preview to start; tap again to stop.</li>
+        <li>By default videos are saved to <code>Movies/SleepyMonitor</code> in the system gallery.</li>
+        <li>After stopping, open <strong>History</strong> to browse recordings, events and details.</li>
+    </ol>
+
+    <h2>2. Interface overview</h2>
+    <table>
+        <tr><th>Area</th><th>Description</th></tr>
+        <tr><td>Preview</td><td>Viewfinder, record/monitor toggles, flashlight, camera switching, watermark preview, settings entry</td></tr>
+        <tr><td>History</td><td>Recording list (thumbnail, share, sorting, empty state), player, event details</td></tr>
+        <tr><td>Settings</td><td>General / Sampling / Triggers &amp; Alerts / Recording / Permissions / About / Experimental</td></tr>
+    </table>
+
+    <h2>3. Monitoring &amp; detection</h2>
+    <table>
+        <tr><th>Detection</th><th>Description</th><th>Parameters</th></tr>
+        <tr><td>Frame change</td><td>Grayscale frame comparison above a threshold</td><td>Sensitivity (%), duration (ms)</td></tr>
+        <tr><td>Human detection</td><td>ML Kit body keypoints; more than the threshold means a person is present</td><td>Keypoint count, duration</td></tr>
+        <tr><td>Sound above threshold</td><td>Microphone level above the dB threshold</td><td>Sensitivity (dB), duration (ms)</td></tr>
+        <tr><td>Device moved</td><td>Accelerometer above the threshold</td><td>Sensitivity (m/s&sup2;), duration (ms)</td></tr>
+    </table>
+    <ul>
+        <li><strong>Frame skip for monitoring</strong>: while monitoring (not recording), analyse 1 of every X frames; <code>0</code> disables it.</li>
+        <li><strong>Detection test</strong>: fires a simulated trigger to verify the pipeline.</li>
+        <li>While the flashlight flashes, frame-change triggers it causes are <strong>auto-exempted</strong> to avoid a flash &rarr; frame change &rarr; flash loop.</li>
+    </ul>
+
+    <h2>4. Alerts: Off / Global / Mapping</h2>
+    <h3>4.1 Off</h3>
+    <p>No alerts at all; use it when you only want quiet recording or monitoring.</p>
+
+    <h3>4.2 Global</h3>
+    <p>Any enabled detection that fires runs all enabled alert actions.</p>
+    <ul>
+        <li><strong>WHEN detected</strong>: enable triggers; tap &ldquo;&hellip;&rdquo; on the right to tune thresholds.</li>
+        <li><strong>THEN alert by</strong>: notification, flashlight, play a recorded clip, ringtone, etc.</li>
+    </ul>
+
+    <h3>4.3 Mapping (when &hellip; if &hellip; then &hellip;)</h3>
+    <p>Build independent <em>mapping cards</em> for each combination; several cards can be enabled at once.</p>
+    <pre><code>┌──────────────────────────────┐
+│ [✓] Living room night   − ⛶ ⋯ │
+│ WHEN           any trigger    │
+│ [Frame change] [Human] [+]    │
+│ IF      all conditions  any   │
+│ [Sound above threshold] [+]   │
+│ THEN            in order     │
+│ [Notification] [Flashlight][+]│
+└──────────────────────────────┘</code></pre>
+    <ul>
+        <li>Checkbox: enable/disable the card; name: tap to rename.</li>
+        <li><code>−</code> / <code>+</code>: shrink / enlarge; <code>⛶</code>: open the full-screen editor.</li>
+        <li><code>⋯</code> menu: rename, duplicate, clear &ldquo;when&hellip;&rdquo;/&ldquo;if&hellip;&rdquo;/&ldquo;then&hellip;&rdquo;, delete (clearing asks for confirmation).</li>
+        <li>Component strips scroll horizontally; <code>✕</code> removes a component, <code>+</code> adds one from the library.</li>
+        <li>Enlarge/shrink, create, import and delete are animated.</li>
+    </ul>
+    <h3>Full-screen editor</h3>
+    <ul>
+        <li>WHEN / IF / THEN sections; rows can be <strong>reordered by long-press drag</strong>; tap a row to edit its settings.</li>
+        <li><strong>IF</strong> offers <em>all conditions</em> or <em>any condition</em> (the unselected option is greyed out).</li>
+    </ul>
+    <h3>Component library</h3>
+    <ul>
+        <li>Triggers: frame change, human detection, sound, device moved, monitoring start/end, recording start/end.</li>
+        <li>Conditions: sound above threshold, frame-change level, human keypoints, time range, variable value.</li>
+        <li>Actions: notification, flashlight, play recorded audio, ringtone, curl/wget, send SMS, place call, stop recording, enter/exit black screen, screen brightness, wait X seconds.</li>
+    </ul>
+
+    <h2>5. Presets</h2>
+    <p>Presets let you <strong>switch quickly between multiple trigger/alert configurations</strong> (visible in <strong>Mapping</strong> mode only).</p>
+    <ul>
+        <li><strong>Global (read-only)</strong>: built in and selected by default; it represents the live current configuration and cannot be deleted, renamed, or have its cards edited.</li>
+        <li><strong>Selecting switches immediately</strong>: tapping a preset applies its triggers, actions and thresholds.</li>
+        <li><strong>Changes save immediately</strong>: after selecting a user preset, any later change is written back to it.</li>
+        <li><strong>New from current</strong>: creates a <strong>blank</strong> preset (it does not copy the current configuration).</li>
+        <li><strong>Import mapping cards from presets</strong>: each preset is a colour block with <code>&gt;</code> on the right; tap a block, tick multiple preset cards with checkboxes, then confirm &ldquo;Import (n)&rdquo; to generate mapping cards in bulk.</li>
+    </ul>
+
+    <h2>6. Recording settings</h2>
+    <table>
+        <tr><th>Setting</th><th>Description</th></tr>
+        <tr><td>Store video / Store audio</td><td>With &ldquo;Store video&rdquo; off the app records no video and only keeps implicit audio when needed</td></tr>
+        <tr><td>Save resolution</td><td>Same as sampling, or specify SD / HD / FHD / UHD / UHD+</td></tr>
+        <tr><td>Frame skip when idle</td><td>1 of every X frames is kept while recording (frame rate drops), so larger values use <strong>less storage</strong></td></tr>
+        <tr><td>Frame skip when triggered</td><td>Used for 5 seconds after a detection (default 1 = no skipping)</td></tr>
+        <tr><td>Time watermark</td><td>Off / overlaid / white background black text / black background white text (burned into the file)</td></tr>
+        <tr><td>Storage location</td><td>Choose video and audio separately: default folder, app-internal folder, or a custom folder</td></tr>
+        <tr><td>Hide from gallery</td><td>Writes <code>.nomedia</code> into the target folder</td></tr>
+        <tr><td>New folder per start</td><td>Creates a timestamped subfolder each time recording starts</td></tr>
+        <tr><td>Store audio and video separately</td><td>Video is recorded without audio; audio is saved as a separate file</td></tr>
+        <tr><td>File naming</td><td>Preset <code>YYYY/MM/DD_HH:mm-HH:mm.type</code> or custom placeholders</td></tr>
+        <tr><td>Record event log</td><td>When off, history no longer produces new recording entries</td></tr>
+    </table>
+    <p><strong>Placeholders</strong>: <code>YYYY YY MM M DD D HH H mm m SS S E p Length type</code>; when a split continues and the pattern has no <code>p</code>, <code>_p2</code>, <code>_p3</code> are appended.</p>
+
+    <h3>6.1 Splitting</h3>
+    <table>
+        <tr><th>Setting</th><th>Description</th></tr>
+        <tr><td>Max segment length (min)</td><td>Starts a new segment automatically; <code>0</code> disables it</td></tr>
+        <tr><td>Split at size (MB)</td><td>Default 2048 MB, always active (an oversized file can break the system)</td></tr>
+        <tr><td>Loop overwrite limit (GB)</td><td>Deletes the oldest segments when exceeded; <code>0</code> disables cleanup</td></tr>
+        <tr><td>Max recording time (min)</td><td>Stops recording entirely; <code>0</code> means no limit</td></tr>
+    </table>
+
+    <h3>6.2 Storage locations</h3>
+    <ul>
+        <li><strong>Default folders</strong>: video <code>Movies/SleepyMonitor</code>, audio <code>Recordings/SleepyMonitor</code>.</li>
+        <li><strong>App-internal folder</strong>: <code>Android/data/cn.oarc.sleepymonitor/files/record/...</code> (removed on uninstall).</li>
+        <li><strong>Custom folder</strong>: pick any folder (SAF); the file is moved there after finalisation.</li>
+        <li><strong>SMB network storage</strong>: fill in <code>smb://server/share</code> plus username/password/domain (may be empty for anonymous access); each finished segment is uploaded in the background and missing folders are created automatically.</li>
+    </ul>
+
+    <h2>7. History &amp; events</h2>
+    <ul>
+        <li><strong>List</strong>: grouped by date, shows duration and event count, supports sorting and sharing.</li>
+        <li><strong>Player</strong>: play/pause, seek, &plusmn;3 s skip, delete.</li>
+        <li><strong>Event tags</strong>: below the playback controls only events within <strong>&plusmn;3 seconds</strong> of the current position are shown; the strip scrolls horizontally.</li>
+        <li><strong>Event details</strong>: lists every event of that recording (time, type, duration).</li>
+    </ul>
+
+    <h2>8. Permissions</h2>
+    <table>
+        <tr><th>Permission</th><th>Purpose</th><th>If denied</th></tr>
+        <tr><td>Camera</td><td>Viewfinder and recording</td><td>App unusable</td></tr>
+        <tr><td>Microphone</td><td>Sound detection and audio</td><td>No sound detection or audio</td></tr>
+        <tr><td>Notifications</td><td>Alert push</td><td>No notification alerts</td></tr>
+        <tr><td>File access</td><td>Saving to a chosen location</td><td>Only default/internal folders</td></tr>
+        <tr><td>Display over other apps</td><td>Black-screen overlay, background control</td><td>No black-screen overlay</td></tr>
+        <tr><td>Location</td><td>Site information</td><td>No location recorded</td></tr>
+    </table>
+
+    <h2>9. FAQ</h2>
+    <p class="q">Q: The app is killed while recording with the screen off.</p>
+    <p>A: Allow background activity, disable battery optimisation, and permit auto-start in your device's vendor settings.</p>
+    <p class="q">Q: Where are my videos?</p>
+    <p>A: By default in the gallery under <code>Movies/SleepyMonitor</code>. If you set a custom or app-internal folder, look there.</p>
+    <p class="q">Q: Why does a larger frame-skip value reduce quality?</p>
+    <p>A: Frame skipping lowers the recording frame rate to save storage. Set it back to a small value (<code>1</code> = no skipping) for smooth video.</p>
+    <p class="q">Q: Will the flashlight alert trigger itself repeatedly?</p>
+    <p>A: No. Frame-change triggers are auto-exempted while the flashlight flashes and for a short window afterwards.</p>
+    <p class="q">Q: How do mapping cards relate to Global mode?</p>
+    <p>A: Mapping mode executes alerts through mapping cards; Global mode uses one shared trigger &rarr; action configuration. They do not overwrite each other's data.</p>
+    <p class="q">Q: How do I report a problem?</p>
+    <p>A: Use &ldquo;About &rarr; Export logs&rdquo;; the About page also shows the version and build number.</p>
+
+    <h2>10. Disclaimer</h2>
+    <div class="warn">This app may only be used on premises you own or are authorised to monitor. Covert or privacy-invading recording and any illegal use are prohibited. You are responsible for any legal consequences of misuse.</div>
+</div>
+</body>
+</html>

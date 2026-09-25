@@ -48,11 +48,56 @@ class AlertEngine(
 
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
     private var flashJob: kotlinx.coroutines.Job? = null
+    @Volatile private var flashEndAt = 0L
     private var recordPlayer: MediaPlayer? = null
     private var ringPlayer: MediaPlayer? = null
 
     private val torch: (Boolean) -> Unit = { on ->
         runCatching { cameraManager.setTorch(on) }
+    }
+
+    /**
+     * 按动作 id 执行单个告警动作（映射卡「就」段使用）。
+     * params 为映射卡中该组件的设定（如闪烁次数、录音文件、URL 等）。
+     * 返回是否真正执行了（未实现的动作返回 false 并记录日志，便于后续补齐执行器）。
+     */
+    fun executeAction(
+        actionId: String,
+        label: String,
+        params: Map<String, String> = emptyMap(),
+    ): Boolean {
+        val time = SimpleDateFormat("HH:mm:ss", Locale.getDefault()).format(Date())
+        Log.i(TAG, "executeAction id=$actionId label=$label params=$params")
+        DiagLog.log(context, TAG, "executeAction id=$actionId label=$label params=$params")
+        return when (actionId) {
+            "notification" -> {
+                fireNotification(AlertAction.AppNotification(label, time))
+                true
+            }
+            "flashlight" -> {
+                val times = params["times"]?.toIntOrNull() ?: flashTimes
+                fireFlashlight(AlertAction.Flashlight(times.coerceAtLeast(0)))
+                true
+            }
+            "sound_record" -> {
+                val uri = params["file"]?.takeIf { it.isNotBlank() }?.let { android.net.Uri.parse(it) }
+                    ?: resolveRecordUri()
+                firePlay(CHANNEL_REC, uri)
+                true
+            }
+            "ring" -> {
+                val uri = params["file"]?.takeIf { it.isNotBlank() }?.let { android.net.Uri.parse(it) }
+                    ?: resolveRingUri()
+                firePlay(CHANNEL_RING, uri)
+                true
+            }
+            else -> {
+                // curl / 短信 / 电话 / 结束录制 / 黑屏 / 屏幕亮度 / 等待X秒：执行器待补
+                Log.w(TAG, "action not implemented yet: $actionId")
+                DiagLog.log(context, TAG, "action not implemented yet: $actionId")
+                false
+            }
+        }
     }
 
     fun onTrigger(type: String, label: String): Boolean {
@@ -120,7 +165,7 @@ class AlertEngine(
             )
             val notification = NotificationCompat.Builder(context, CHANNEL_ID)
                 .setSmallIcon(context.applicationInfo.icon)
-                .setContentTitle(I18n.t("SleepyMonitor 告警"))
+                .setContentTitle(I18n.t("Sleepy Monitor 告警"))
                 .setContentText(renderContent(action.label, action.time))
                 .setAutoCancel(true)
                 .build()
@@ -130,7 +175,7 @@ class AlertEngine(
 
     private fun fireFlashlight(action: AlertAction.Flashlight) {
         flashJob?.cancel()
-        flashJob = scope.launch {
+        val job = scope.launch {
             if (action.times <= 0) {
                 while (isActive) {
                     torch(true)
@@ -149,7 +194,13 @@ class AlertEngine(
                 torch(false)
             }
         }
+        flashJob = job
+        job.invokeOnCompletion { flashEndAt = System.currentTimeMillis() + FLASH_MOTION_EXEMPT_MS }
     }
+
+    /** 闪光灯闪耀期间（及结束后短暂窗口）豁免由此导致画面变化触发的运动检测，避免死循环 */
+    fun isMotionSuppressed(): Boolean =
+        flashJob?.isActive == true || System.currentTimeMillis() < flashEndAt
 
     private fun resolveRecordUri(): Uri? = when {
         recordSoundToken.startsWith("file:") -> {
@@ -195,5 +246,6 @@ class AlertEngine(
         private const val NOTIFICATION_ID = 4001
         private const val CHANNEL_REC = "rec"
         private const val CHANNEL_RING = "ring"
+        private const val FLASH_MOTION_EXEMPT_MS = 800L
     }
 }
