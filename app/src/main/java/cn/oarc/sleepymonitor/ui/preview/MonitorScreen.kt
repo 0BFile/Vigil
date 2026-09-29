@@ -52,6 +52,7 @@ import androidx.compose.material.icons.filled.FlipCameraAndroid
 import androidx.compose.material.icons.filled.History
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.ScreenRotation
+import androidx.compose.material.icons.filled.BugReport
 import androidx.compose.material.icons.filled.Sensors
 import androidx.compose.material.icons.filled.SensorsOff
 import androidx.compose.material.icons.filled.Settings
@@ -192,6 +193,7 @@ sealed interface AppScreen {
     data object Preview : AppScreen
     data object History : AppScreen
     data object Settings : AppScreen
+    data object Debug : AppScreen
     data class Detail(val itemId: Long) : AppScreen
 }
 
@@ -199,6 +201,7 @@ private fun navRouteOf(s: AppScreen): String = when (s) {
     is AppScreen.Detail -> "d:" + s.itemId.toString()
     AppScreen.History -> "h"
     AppScreen.Settings -> "s"
+    AppScreen.Debug -> "g"
     else -> "p"
 }
 
@@ -358,22 +361,6 @@ fun MonitorScreen() {
     val latestSettings by androidx.compose.runtime.rememberUpdatedState(appSettings)
 
     val lockBehavior = appSettings.lockBehavior
-
-    // 调试模式：进入预览自动开始监测（每次进入只自动启动一次）
-    var debugAutoStarted by remember { mutableStateOf(false) }
-    LaunchedEffect(appSettings.debugStart) {
-        if (appSettings.debugStart && !debugAutoStarted &&
-            recorder.state.value !is RecordState.Recording &&
-            !cn.oarc.sleepymonitor.service.MonitorStateBus.monitoring.value
-        ) {
-            debugAutoStarted = true
-            runCatching {
-                if (!RecordEventLogger.isActive()) RecordEventLogger.start(context, cacheOnly = true)
-                RecordEventLogger.event("sys", I18n.t("调试模式：自动开始监测"))
-                cn.oarc.sleepymonitor.service.MonitorStateBus.start()
-            }
-        }
-    }
 
     // 告警动作执行器的宿主钩子
     DisposableEffect(Unit) {
@@ -1049,6 +1036,7 @@ fun MonitorScreen() {
                     is AppScreen.Detail -> listOf("d", screenValue.itemId.toString())
                     AppScreen.History -> listOf("h")
                     AppScreen.Settings -> listOf("s")
+                    AppScreen.Debug -> listOf("g")
                     else -> listOf("p")
                 }
             },
@@ -1056,6 +1044,7 @@ fun MonitorScreen() {
                 when (saved[0]) {
                     "h" -> AppScreen.History
                     "s" -> AppScreen.Settings
+                    "g" -> AppScreen.Debug
                     "d" -> AppScreen.Detail(saved[1].toLong())
                     else -> AppScreen.Preview
                 }
@@ -1231,7 +1220,15 @@ fun MonitorScreen() {
                         verticalArrangement = Arrangement.SpaceBetween,
                         horizontalAlignment = Alignment.CenterHorizontally,
                     ) {
-                        if (recording) {
+                        if (appSettings.debugStart) {
+                            // 调试模式：角标固定为 debug 图标，点击回到调试页
+                            CircleIconButton(
+                                icon = Icons.Filled.BugReport,
+                                onClick = { screen = AppScreen.Debug },
+                                background = Color.DarkGray,
+                                foreground = Color(0xFF66BB6A),
+                            )
+                        } else if (recording) {
                             CircleIconButton(
                                 icon = Icons.Filled.Videocam,
                                 onClick = {},
@@ -1327,6 +1324,8 @@ fun MonitorScreen() {
                     onRotateToPortrait = onRotateToPortrait,
                     onOpenHistory = { guardBiometric(AppScreen.History) { screen = AppScreen.History } },
                     onOpenSettings = { guardBiometric(AppScreen.Settings) { screen = AppScreen.Settings } },
+                    debugMode = appSettings.debugStart,
+                    onOpenDebug = { guardBiometric(AppScreen.Debug) { screen = AppScreen.Debug } },
                 )
                 RightPanel(
                     modifier = Modifier
@@ -1372,17 +1371,21 @@ fun MonitorScreen() {
             AppScreen.Settings -> SettingsScreen(
                 onBack = { screen = AppScreen.Preview },
                 onEnterDebug = {
-                    // 调试模式：置调试标记（预览页据此自动进入监测）+ 打开诊断数据源
                     navScope.launch {
                         settingsRepo.setDebugStart(true)
                         settingsRepo.setDiagEnabled(true)
                     }
-                    screen = AppScreen.Preview
-                    android.widget.Toast.makeText(
-                        context,
-                        cn.oarc.sleepymonitor.ui.i18n.I18n.t("已进入调试模式：自动开始监测，可在「关于 → 诊断面板」查看帧率与温度"),
-                        android.widget.Toast.LENGTH_LONG,
-                    ).show()
+                    screen = AppScreen.Debug
+                },
+            )
+            AppScreen.Debug -> DebugScreen(
+                onExit = {
+                    // 退出调试模式时清掉调试标志，避免标准预览残留 debug 角标
+                    navScope.launch {
+                        settingsRepo.setDebugStart(false)
+                        settingsRepo.setDiagEnabled(false)
+                    }
+                    screen = AppScreen.Settings
                 },
             )
             is AppScreen.Detail -> HistoryDetailScreen(
@@ -1453,6 +1456,8 @@ private fun PreviewAndControls(
     onRotateToPortrait: () -> Unit,
     onOpenHistory: () -> Unit,
     onOpenSettings: () -> Unit,
+    debugMode: Boolean,
+    onOpenDebug: () -> Unit,
 ) {
     BoxWithConstraints(modifier = modifier.clipToBounds()) {
         val chromeHeight = 44.dp + 51.dp
@@ -1471,7 +1476,15 @@ private fun PreviewAndControls(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.SpaceBetween,
             ) {
-                if (recording) {
+                if (debugMode) {
+                    // 调试模式：角标固定为 debug 图标，点击回到调试页
+                    CircleIconButton(
+                        icon = Icons.Filled.BugReport,
+                        onClick = onOpenDebug,
+                        background = Color.DarkGray,
+                        foreground = Color(0xFF66BB6A),
+                    )
+                } else if (recording) {
                     CircleIconButton(
                         icon = Icons.Filled.Videocam,
                         onClick = {},
@@ -2065,7 +2078,7 @@ private fun rememberNowMillis(): Long {
 }
 
 @Composable
-private fun rememberBatteryLevel(): Int {
+internal fun rememberBatteryLevel(): Int {
     val context = LocalContext.current
     return remember {
         val manager = context.getSystemService(BatteryManager::class.java)
@@ -2074,7 +2087,7 @@ private fun rememberBatteryLevel(): Int {
 }
 
 @Composable
-private fun rememberCoordinates(requestPermissions: () -> Unit): String {
+internal fun rememberCoordinates(requestPermissions: () -> Unit): String {
     val context = LocalContext.current
     val lifecycleOwner = LocalLifecycleOwner.current
     var text by remember { mutableStateOf("--") }
@@ -2187,7 +2200,7 @@ private fun checkedPermission(context: Context, permission: String): Boolean {
     return granted
 }
 
-private fun isNetworkWifi(context: Context): Boolean {
+internal fun isNetworkWifi(context: Context): Boolean {
     val cm = context.getSystemService(Context.CONNECTIVITY_SERVICE) as? android.net.ConnectivityManager
         ?: return false
     val caps = runCatching { cm.getNetworkCapabilities(cm.activeNetwork) }.getOrNull()
@@ -2198,8 +2211,8 @@ private fun isNetworkWifi(context: Context): Boolean {
 private fun formatDuration(seconds: Long): String =
     String.format(Locale.getDefault(), "%02d:%02d:%02d", seconds / 3600, (seconds % 3600) / 60, seconds % 60)
 
-private fun hasPermission(context: Context, permission: String): Boolean =
+internal fun hasPermission(context: Context, permission: String): Boolean =
     ContextCompat.checkSelfPermission(context, permission) == PackageManager.PERMISSION_GRANTED
 
-private fun missingPermissions(context: Context): List<String> =
+internal fun missingPermissions(context: Context): List<String> =
     REQUIRED_PERMISSIONS.filter { !hasPermission(context, it) }

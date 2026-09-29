@@ -2276,7 +2276,6 @@ private fun AboutGroupPage(settings: AppSettings) {
         Triple(I18n.t("反馈与建议"), "", false),
         Triple(I18n.t("导出日志"), "", false),
         Triple(I18n.t("帮助文档"), "", false),
-        Triple(I18n.t("诊断面板"), "", false),
         Triple(I18n.t("开源项目使用声明"), "", false),
         Triple(I18n.t("隐私政策/使用条款"), "", false),
     )
@@ -2290,7 +2289,6 @@ private fun AboutGroupPage(settings: AppSettings) {
         )
     }
     var docChoice by remember { mutableStateOf(false) }
-    var diagOpen by remember { mutableStateOf(false) }
     Column(
         modifier = Modifier
             .fillMaxSize()
@@ -2311,9 +2309,6 @@ private fun AboutGroupPage(settings: AppSettings) {
                         I18n.t("隐私政策/使用条款") -> {
                             { docChoice = true }
                         }
-                        I18n.t("诊断面板") -> {
-                            { diagOpen = true }
-                        }
                         else -> null
                     },
                 )
@@ -2321,12 +2316,6 @@ private fun AboutGroupPage(settings: AppSettings) {
             Spacer(Modifier.height(10.dp))
         }
         Spacer(Modifier.height(24.dp))
-    }
-    if (diagOpen) {
-        cn.oarc.sleepymonitor.ui.diag.DiagnosticsPage(
-            videoStoragePath = settings.videoStoragePath,
-            onBack = { diagOpen = false },
-        )
     }
     if (docChoice) {
         AlertDialog(
@@ -2421,7 +2410,7 @@ private fun ExperimentalGroupPage(
                     modifier = Modifier.size(18.dp),
                 )
                 Spacer(Modifier.width(8.dp))
-                Text(I18n.t("以调试模式开始"), fontSize = 16.sp)
+                Text(I18n.t("进入调试模式"), fontSize = 16.sp)
             }
         }
         Spacer(Modifier.height(24.dp))
