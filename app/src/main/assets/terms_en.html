@@ -1,110 +1,128 @@
 <!DOCTYPE html>
 <html lang="en">
 <head>
-    <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=yes">
-    <title>Terms of Service - Sleepy Monitor</title>
-    <style>
-        * { margin: 0; padding: 0; box-sizing: border-box; }
-        body {
-            font-family: -apple-system, "Segoe UI", Roboto, sans-serif;
-            background: #f5f5f5; color: #1a1a1a; padding: 16px 20px 40px; line-height: 1.7;
-        }
-        .container { max-width: 720px; margin: 0 auto; background: #ffffff; border-radius: 16px; padding: 28px 24px 36px; box-shadow: 0 1px 3px rgba(0,0,0,0.06); }
-        h1 { font-size: 24px; font-weight: 700; margin-bottom: 6px; color: #0a0a0a; letter-spacing: 0.5px; }
-        .meta { font-size: 14px; color: #888; margin-bottom: 24px; border-bottom: 1px solid #eee; padding-bottom: 16px; }
-        h2 { font-size: 18px; font-weight: 600; margin: 22px 0 10px; color: #0a0a0a; }
-        p { margin: 8px 0 12px; color: #2c2c2c; }
-        ul, ol { padding-left: 22px; margin: 8px 0 12px; }
-        li { margin: 4px 0; }
-        .highlight-box { background: #fff6e5; border-left: 4px solid #e88a1a; padding: 14px 16px; border-radius: 0 8px 8px 0; margin: 16px 0; }
-        .highlight-box strong { color: #8a5a0a; }
-        .warning-box { background: #fef0f0; border-left: 4px solid #d32f2f; padding: 14px 16px; border-radius: 0 8px 8px 0; margin: 16px 0; }
-        .warning-box strong { color: #a02020; }
-        .footer-note { margin-top: 24px; padding-top: 16px; border-top: 1px solid #eee; font-size: 14px; color: #888; text-align: center; }
-        @media (max-width: 480px) { body { padding: 10px 12px 30px; } .container { padding: 20px 16px 28px; } h1 { font-size: 20px; } h2 { font-size: 16px; } }
-    </style>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=yes">
+<meta name="description" content="Sleepy Monitor Terms of Service: acceptable use, recording and alert rules, disclaimer.">
+<title>Terms of Service - Sleepy Monitor</title>
+<style>
+*{margin:0;padding:0;box-sizing:border-box}
+:root{
+  --bg:#f5f5f5; --card:#ffffff; --fg:#1a1a1a; --sub:#5f6368; --line:#e8eaed;
+  --accent:#2f6fed; --chip:#f0f4ff; --warn:#fff6f6; --warn-line:#e5484d;
+}
+@media (prefers-color-scheme: dark){
+  :root{--bg:#121212;--card:#1e1f22;--fg:#e8eaed;--sub:#a8adb3;--line:#2f3136;--chip:#1b2436;--warn:#2a1c1c;--warn-line:#e5484d}
+}
+html{-webkit-text-size-adjust:100%}
+body{font-family:-apple-system,Roboto,"Segoe UI",sans-serif;background:var(--bg);color:var(--fg);line-height:1.75;padding:0 0 40px}
+.top{position:sticky;top:0;z-index:9;background:var(--card);border-bottom:1px solid var(--line);padding:14px 20px}
+.top h1{font-size:19px;font-weight:700}
+.top .meta{font-size:12px;color:var(--sub);margin-top:3px}
+.wrap{max-width:760px;margin:0 auto;padding:16px}
+.card{background:var(--card);border-radius:16px;padding:24px 22px 30px;box-shadow:0 1px 3px rgba(0,0,0,.06)}
+h2{font-size:18px;margin:26px 0 8px;padding-left:10px;border-left:4px solid var(--accent)}
+h3{font-size:15px;margin:16px 0 4px}
+p,li{font-size:15px;color:var(--fg)}
+ul,ol{margin:6px 0 6px 22px}
+li{margin:4px 0}
+.toc{background:var(--chip);border-radius:12px;padding:12px 14px;margin:14px 0 4px}
+.toc p{font-size:13px;font-weight:600;color:var(--accent);margin-bottom:4px}
+.toc a{display:block;font-size:14px;color:var(--fg);text-decoration:none;padding:3px 0;line-height:1.5}
+code{background:var(--chip);padding:1px 5px;border-radius:4px;font-size:13px}
+.note{background:var(--chip);border-left:4px solid var(--accent);padding:10px 12px;border-radius:6px;margin:10px 0;font-size:14px}
+.warn{background:var(--warn);border-left:4px solid var(--warn-line);padding:10px 12px;border-radius:6px;margin:10px 0;font-size:14px}
+table{width:100%;border-collapse:collapse;margin:10px 0}
+th,td{border:1px solid var(--line);padding:8px 10px;font-size:14px;text-align:left;vertical-align:top}
+th{background:var(--chip)}
+footer{max-width:760px;margin:0 auto;padding:0 20px;font-size:12px;color:var(--sub)}
+@media print{.top{position:static}.card{box-shadow:none}.toc{display:none}}
+</style>
 </head>
 <body>
-    <div class="container">
-        <h1>Terms of Service</h1>
-        <div class="meta">
-            Last updated: August 25, 2026<br>
-            Version: v1.0
-        </div>
+<div class="top">
+  <h1>Terms of Service</h1>
+  <div class="meta">Sleepy Monitor v0.10.5 (96) ｜ Last updated: 2026-09-28</div>
+</div>
+<div class="wrap">
+<div class="card">
 
-        <div class="warning-box">
-            <strong>Important:</strong> This app involves video monitoring and audio capture, which may affect the privacy of others. Please read all terms before use. If you do not agree with any term, do not use this app.
-        </div>
+<div class="toc">
+  <p>Contents</p>
+  <a href="#t1">1. Scope</a>
+  <a href="#t2">2. Acceptable use</a>
+  <a href="#t3">3. Recording and audio</a>
+  <a href="#t4">4. Monitoring and alerts</a>
+  <a href="#t5">5. Network and external actions</a>
+  <a href="#t6">6. Storage and loop overwrite</a>
+  <a href="#t7">7. Third-party components</a>
+  <a href="#t8">8. Disclaimer and liability</a>
+  <a href="#t9">9. Privacy policy</a>
+  <a href="#t10">10. Changes</a>
+</div>
 
-        <h2>1. Service Description</h2>
-        <p>Sleepy Monitor is an Android device monitoring tool that turns an idle phone into a smart watchdog: it monitors camera changes, abnormal sound and device movement in real time, and performs alerts and recording when triggers fire.</p>
-        <p>Core features run locally on your device and <strong>do not rely on cloud services</strong>.</p>
+<h2 id="t1">1. Scope</h2>
+<p>These terms apply to Sleepy Monitor (cn.oarc.sleepymonitor) and all of its features. Using the app means you accept these terms and the accompanying Privacy Policy.</p>
 
-        <h2>2. User Responsibilities and Lawful Use</h2>
-        <div class="highlight-box">
-            <strong>By using this app you agree that:</strong>
-        </div>
-        <ol>
-            <li><strong>You have lawful authorization</strong>: you have explicit authorization from the owner or lawful user of the premises where the app is installed and run, or you are that owner/lawful user.</li>
-            <li><strong>You will not invade privacy</strong>: you will not use this app for covert recording or any act that infringes others' privacy, portrait or reputational rights.</li>
-            <li><strong>You will comply with laws</strong>: your use complies with all applicable laws and regulations.</li>
-            <li><strong>No illegal use</strong>: you will not use this app for any illegal activity, including unlawful surveillance, stalking, harassment or extortion.</li>
-        </ol>
-        <div class="highlight-box">
-            <strong>You are solely responsible for any legal liability arising from violating the above.</strong>
-        </div>
+<h2 id="t2">2. Acceptable use</h2>
+<div class="warn">The app may only be used on premises <strong>you own or have explicit permission to monitor</strong>. Covert recording, stalking, privacy invasion or any illegal purpose is forbidden.</div>
+<ul>
+<li>You are responsible for ensuring that people being recorded know and consent.</li>
+<li>Comply with local laws on surveillance, audio recording, image distribution and data retention.</li>
+<li>Do not use recordings for blackmail, dissemination or profit.</li>
+<li>You bear all consequences and legal responsibility for improper use.</li>
+</ul>
 
-        <h2>3. Disclaimer</h2>
-        <div class="warning-box">
-            <strong>Important disclaimers:</strong>
-        </div>
-        <ol>
-            <li><strong>No absolute security</strong>: this app assists monitoring, but due to device performance, network and system limits, it cannot guarantee detection of every event. It <strong>must not be your only security measure</strong>.</li>
-            <li><strong>Device limits</strong>: Android system mechanisms (e.g., camera release after lock, background process recycling) may limit functionality. We are not liable for failures caused by such limits.</li>
-            <li><strong>Data loss risk</strong>: recorded files are stored locally. We are not responsible for recovering data lost due to device damage, storage failure or misoperation.</li>
-            <li><strong>Third parties</strong>: we are not liable for issues caused by third-party ROMs, custom systems or security software conflicting with this app.</li>
-            <li><strong>Emergencies</strong>: this app is not suitable for emergency rescue or life-safety scenarios. In an emergency, call the appropriate emergency number immediately.</li>
-        </ol>
+<h2 id="t3">3. Recording and audio</h2>
+<ul>
+<li>Three trigger/alert modes are provided: <strong>Off</strong>, <strong>Global</strong> and <strong>Mapping</strong>; mapping mode supports multiple “when…if…then…” cards enabled at once.</li>
+<li>Segmentation can be time-based and size-based (2048 MB by default); the loop-overwrite limit <strong>deletes</strong> the oldest files irreversibly. Back up anything important.</li>
+<li>Frame skip lowers the recording frame rate to reduce file size, which reduces motion smoothness.</li>
+<li>The time watermark is burned into the file and cannot be removed afterwards.</li>
+<li>With “store video” off no video file is produced; with “store audio and video separately” audio is saved as its own file.</li>
+</ul>
 
-        <h2>4. Intellectual Property</h2>
-        <ul>
-            <li>Copyright and trademark rights to this app, its source code, UI design and brand marks belong to the development team.</li>
-            <li>This app is built with open-source software and complies with the corresponding licenses. See the "About" page for notices.</li>
-            <li>You may not reverse engineer, decompile, modify or create derivative works without permission.</li>
-        </ul>
+<h2 id="t4">4. Monitoring and alerts</h2>
+<ul>
+<li>Detections include frame change, human, sound, device movement, plus system-state triggers (power, battery, Bluetooth, network, IP monitoring, device input, recording duration).</li>
+<li>Results depend on thresholds, frame skip, device performance and the environment; false positives and misses are possible. Use additional means for critical situations.</li>
+<li>While the flashlight flashes, frame-change triggers it causes are auto-exempted; strong light may still affect other detections.</li>
+<li>Mapping-card “if” conditions use a 3-second condition latch and time ranges; the variable condition is never satisfied in this version.</li>
+<li>When the device is hot (≥55 °C or severe thermal status) and “auto frame-drop when hot” is enabled, the recording frame rate drops — a protective behaviour.</li>
+</ul>
 
-        <h2>5. Changes and Termination</h2>
-        <ul>
-            <li>We reserve the right to modify, suspend or terminate the service at any time without notice.</li>
-            <li>If you violate any term, we may terminate your use of this app.</li>
-            <li>This app is a free/open-source project; we do not guarantee permanent availability.</li>
-        </ul>
+<h2 id="t5">5. Network and external actions</h2>
+<ul>
+<li>No network communication by default.</li>
+<li>IP monitoring (ping) probes only reachability of the host you set.</li>
+<li>The curl/wget action issues an HTTP request to the URL you configure; <strong>do not point it at sensitive internal endpoints</strong> — you assess the risk.</li>
+<li>SMS and phone calls require the matching system permission and a number you supply; do not use them for harassment.</li>
+<li>SMB upload writes files to the share you configure, only after you enable it; use an account with write permission.</li>
+</ul>
 
-        <h2>6. Governing Law and Disputes</h2>
-        <ul>
-            <li>This agreement is governed by applicable local law.</li>
-            <li>Disputes should first be resolved through friendly negotiation; otherwise either party may bring an action before a competent court.</li>
-        </ul>
+<h2 id="t6">6. Storage and loop overwrite</h2>
+<table>
+<tr><th>Behaviour</th><th>Notes</th></tr>
+<tr><td>New folder per start</td><td>Creates a timestamped subfolder each time recording starts</td></tr>
+<tr><td>Loop overwrite</td><td>Deletes oldest first once the limit is exceeded, <strong>not recoverable</strong></td></tr>
+<tr><td>Hide from gallery</td><td>Writes <code>.nomedia</code> so galleries skip the folder</td></tr>
+<tr><td>Uninstall</td><td>Files in <code>Android/data/…</code> are removed with the app</td></tr>
+</table>
 
-        <h2>7. Severability</h2>
-        <p>If any term is held invalid, illegal or unenforceable, the remaining terms remain in full force.</p>
+<h2 id="t7">7. Third-party components</h2>
+<p>The app uses open-source components: Google ML Kit (on-device pose detection), CameraX (camera and recording), jcifs-ng (SMB) and AndroidX Jetpack. All run locally; there are no advertising or analytics SDKs.</p>
 
-        <h2>8. Contact</h2>
-        <p>For questions about these terms, contact us:</p>
-        <ul>
-            <li>Project: <a href="https://github.com/your-repo/sleepy-monitor" style="color: #1a73e8; text-decoration: none;">https://github.com/your-repo/sleepy-monitor</a></li>
-            <li>Issues: <a href="https://github.com/your-repo/sleepy-monitor/issues" style="color: #1a73e8; text-decoration: none;">https://github.com/your-repo/sleepy-monitor/issues</a></li>
-        </ul>
+<h2 id="t8">8. Disclaimer and liability</h2>
+<div class="warn">The app is provided “as is”, without warranties of merchantability or fitness for a particular purpose. To the maximum extent allowed by law, the developers are not liable for any direct, indirect, data-loss or privacy loss arising from use of, or inability to use, the app.</div>
 
-        <div style="margin-top: 20px; padding: 12px 16px; background: #f8f8f8; border-radius: 8px; font-size: 14px; color: #555;">
-            <strong>Acknowledgment</strong><br>
-            By installing or using Sleepy Monitor, you confirm that you have read, understood and agreed to all terms of this agreement.
-        </div>
+<h2 id="t9">9. Privacy policy</h2>
+<p>See the Privacy Policy for data handling and storage. The app is local-first and uploads nothing by default.</p>
 
-        <div class="footer-note">
-            Sleepy Monitor · Lawful use · Your responsibility
-        </div>
-    </div>
+<h2 id="t10">10. Changes</h2>
+<p>These terms are updated with each release; the applicable version and date are shown at the top. Continued use means accepting the updated terms.</p>
+
+</div>
+</div>
+<footer>Sleepy Monitor · The Chinese version of these terms is equally applicable</footer>
 </body>
 </html>

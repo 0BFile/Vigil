@@ -1,6 +1,6 @@
 # Sleepy Monitor User Manual
 
-> Version: 0.9.0 (93) ｜ Applies to: Sleepy Monitor (cn.oarc.sleepymonitor)
+> Version: 0.10.5 (96) ｜ Updated: 2026-09-28 ｜ Applies to: Sleepy Monitor (cn.oarc.sleepymonitor)
 > 中文版：[user-manual.md](user-manual.md)
 
 Sleepy Monitor turns your phone into a "watchdog camera": it records continuously while the screen is off or in the background, and alerts you by rule when it detects frame changes, people, sound, or device movement.

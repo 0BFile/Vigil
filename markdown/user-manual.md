@@ -1,6 +1,6 @@
 # Sleepy Monitor 用户手册
 
-> 版本：0.9.0 (93) ｜ 适用：Sleepy Monitor（cn.oarc.sleepymonitor）
+> 版本：0.10.5 (96) ｜ 更新：2026-09-28 ｜ 适用：Sleepy Monitor（cn.oarc.sleepymonitor）
 > English version: [user-manual-en.md](user-manual-en.md)
 
 Sleepy Monitor 是一款把手机变成「值守看护相机」的监控应用：在锁屏或后台持续录像，并在检测到画面变化、人形、声音或设备移动时按规则告警。
