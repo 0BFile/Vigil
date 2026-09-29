@@ -1519,6 +1519,54 @@ private fun AlertsGroupPage(
                         )
                     }
                 }
+                listOf(
+                    Triple("curl", I18n.t("curl/wget 请求"), I18n.t("向指定地址发起一次请求")),
+                    Triple("sms", I18n.t("发送短信"), I18n.t("需要短信权限")),
+                    Triple("call", I18n.t("拨打电话"), I18n.t("需要电话权限")),
+                    Triple("end_record", I18n.t("结束录制"), I18n.t("立即停止当前录像")),
+                    Triple("overlay", I18n.t("进入/退出黑屏"), I18n.t("需要悬浮窗权限")),
+                    Triple("screen_light", I18n.t("屏幕亮度"), I18n.t("调整为指定亮度")),
+                    Triple("wait", I18n.t("等待X秒"), I18n.t("等待指定秒数")),
+                ).forEach { (id, label, desc) ->
+                    AlertCheckRow(
+                        label = label,
+                        checked = id in settings.alertActions,
+                        summary = desc,
+                        onToggle = { on ->
+                            val next = settings.alertActions.toMutableSet()
+                            if (on) next += id else next -= id
+                            scope.launch { repo.setAlertActions(next) }
+                        },
+                    )
+                }
+                if ("curl" in settings.alertActions) {
+                    InputSubBlock(
+                        I18n.t("curl 地址"),
+                        settings.curlUrl,
+                        { v -> scope.launch { repo.setCurlUrl(v) } },
+                        "https://...",
+                    )
+                }
+                if ("sms" in settings.alertActions || "call" in settings.alertActions) {
+                    InputSubBlock(
+                        I18n.t("号码"),
+                        settings.smsNumber,
+                        { v -> scope.launch { repo.setSmsNumber(v) } },
+                        "10086",
+                    )
+                }
+                if ("wait" in settings.alertActions) {
+                    InputSubBlock(
+                        I18n.t("等待秒数"),
+                        "${settings.alertWaitSeconds}",
+                        { v ->
+                            val n = v.toIntOrNull() ?: 5
+                            scope.launch { repo.setAlertWaitSeconds(n.coerceIn(0, 3600)) }
+                        },
+                        "5",
+                        numericOnly = true,
+                    )
+                }
             }
         }
         Spacer(Modifier.height(24.dp))

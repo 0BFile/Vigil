@@ -59,6 +59,8 @@ private object Keys {
     val CONFIG_SETS = stringPreferencesKey("config_sets")
     val ACTIVE_CONFIG_SET = stringPreferencesKey("active_config_set")
     val CONFIG_SET_AUTO_SAVE = booleanPreferencesKey("config_set_auto_save")
+    val SMS_NUMBER = stringPreferencesKey("sms_number")
+    val ALERT_WAIT_SECONDS = intPreferencesKey("alert_wait_seconds")
     val LEGACY_EVENT_COMPAT = booleanPreferencesKey("legacy_event_compat")
     val RECORD_MODE = stringPreferencesKey("record_mode")
     val EVENT_ONLY_LOG = booleanPreferencesKey("event_only_log")
@@ -139,6 +141,8 @@ data class AppSettings(
     val configSets: String = "",
     val activeConfigSet: String = "",
     val configSetAutoSave: Boolean = false,
+    val smsNumber: String = "",
+    val alertWaitSeconds: Int = 5,
     val legacyEventCompat: Boolean = false,
     val recordMode: String = "all",
     val eventOnlyLog: Boolean = false,
@@ -224,6 +228,8 @@ class SettingsRepository(private val context: Context) {
         configSets = p[Keys.CONFIG_SETS] ?: "",
         activeConfigSet = p[Keys.ACTIVE_CONFIG_SET] ?: "",
         configSetAutoSave = p[Keys.CONFIG_SET_AUTO_SAVE] ?: false,
+        smsNumber = p[Keys.SMS_NUMBER] ?: "",
+        alertWaitSeconds = p[Keys.ALERT_WAIT_SECONDS] ?: 5,
             legacyEventCompat = p[Keys.LEGACY_EVENT_COMPAT] ?: false,
             recordMode = p[Keys.RECORD_MODE] ?: "all",
             eventOnlyLog = p[Keys.EVENT_ONLY_LOG] ?: false,
@@ -439,6 +445,14 @@ splitSizeMb = p[Keys.SPLIT_SIZE_MB] ?: 2048,
 
     suspend fun setConfigSetAutoSave(v: Boolean) {
         context.dataStore.edit { prefs -> prefs[Keys.CONFIG_SET_AUTO_SAVE] = v }
+    }
+
+    suspend fun setSmsNumber(v: String) {
+        context.dataStore.edit { prefs -> prefs[Keys.SMS_NUMBER] = v }
+    }
+
+    suspend fun setAlertWaitSeconds(v: Int) {
+        context.dataStore.edit { prefs -> prefs[Keys.ALERT_WAIT_SECONDS] = v }
     }
 
     suspend fun setLegacyEventCompat(v: Boolean) {

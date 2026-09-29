@@ -33,6 +33,7 @@ sealed interface AlertAction {
     data class Flashlight(val times: Int) : AlertAction
     data object PlayRecordSound : AlertAction
     data object PlayRingSound : AlertAction
+    data class Other(val id: String) : AlertAction
 }
 
 class AlertEngine(
@@ -43,6 +44,9 @@ class AlertEngine(
     private val recordSoundToken: String,
     private val ringSoundToken: String,
     private val flashTimes: Int,
+    private val curlUrl: String = "",
+    private val smsNumber: String = "",
+    private val waitSeconds: Int = 5,
     cameraManager: CameraManager,
 ) {
 
@@ -91,8 +95,23 @@ class AlertEngine(
                 firePlay(CHANNEL_RING, uri)
                 true
             }
+            "curl" -> ActionExecutors.httpRequest(
+                params["url"].orEmpty(),
+                params["method"] ?: "GET",
+            )
+            "sms" -> ActionExecutors.sendSms(
+                context,
+                params["number"].orEmpty(),
+                params["text"].orEmpty(),
+            )
+            "call" -> ActionExecutors.placeCall(context, params["number"].orEmpty())
+            "end_record" -> ActionExecutors.stopRecording()
+            "overlay" -> ActionExecutors.toggleBlackScreen(context, enter = true)
+            "screen_light" -> ActionExecutors.screenBrightness(
+                params["level"]?.toIntOrNull() ?: 80,
+            )
+            "wait" -> ActionExecutors.waitSeconds(params["seconds"]?.toIntOrNull() ?: 5) { }
             else -> {
-                // curl / 短信 / 电话 / 结束录制 / 黑屏 / 屏幕亮度 / 等待X秒：执行器待补
                 Log.w(TAG, "action not implemented yet: $actionId")
                 DiagLog.log(context, TAG, "action not implemented yet: $actionId")
                 false
@@ -132,6 +151,30 @@ class AlertEngine(
         if ("sound_ring" in enabledActions) {
             firePlay(CHANNEL_RING, resolveRingUri())
             fired += AlertAction.PlayRingSound
+        }
+        // 以下动作全局模式同样生效（参数取全局设置）
+        if ("curl" in enabledActions) {
+            if (ActionExecutors.httpRequest(curlUrl, "GET")) fired += AlertAction.Other("curl")
+        }
+        if ("sms" in enabledActions) {
+            if (ActionExecutors.sendSms(context, smsNumber, notificationContent.ifBlank { label })) {
+                fired += AlertAction.Other("sms")
+            }
+        }
+        if ("call" in enabledActions) {
+            if (ActionExecutors.placeCall(context, smsNumber)) fired += AlertAction.Other("call")
+        }
+        if ("end_record" in enabledActions) {
+            if (ActionExecutors.stopRecording()) fired += AlertAction.Other("end_record")
+        }
+        if ("overlay" in enabledActions) {
+            if (ActionExecutors.toggleBlackScreen(context, enter = true)) fired += AlertAction.Other("overlay")
+        }
+        if ("screen_light" in enabledActions) {
+            if (ActionExecutors.screenBrightness(80)) fired += AlertAction.Other("screen_light")
+        }
+        if ("wait" in enabledActions) {
+            if (ActionExecutors.waitSeconds(waitSeconds) { }) fired += AlertAction.Other("wait")
         }
         Log.i(TAG, "fired=${fired.map { it::class.simpleName }}")
         DiagLog.log(context, TAG, "fired=${fired.map { it::class.simpleName }}")

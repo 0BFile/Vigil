@@ -359,6 +359,36 @@ fun MonitorScreen() {
 
     val lockBehavior = appSettings.lockBehavior
 
+    // 告警动作执行器的宿主钩子
+    DisposableEffect(Unit) {
+        val mainActivity = context as? Activity
+        cn.oarc.sleepymonitor.rule.ActionExecutors.stopVideoRecording = {
+            if (recorder.state.value is RecordState.Recording) recorder.stop()
+        }
+        cn.oarc.sleepymonitor.rule.ActionExecutors.applyBrightness = { level ->
+            val act = mainActivity
+            if (act != null) {
+                val lp = act.window.attributes
+                lp.screenBrightness = (level.coerceIn(1, 100)) / 100f
+                act.window.attributes = lp
+            }
+        }
+        cn.oarc.sleepymonitor.rule.ActionExecutors.requestSmsPermission = {
+            permissionLauncher.launch(arrayOf(Manifest.permission.SEND_SMS))
+            false
+        }
+        cn.oarc.sleepymonitor.rule.ActionExecutors.requestCallPermission = {
+            permissionLauncher.launch(arrayOf(Manifest.permission.CALL_PHONE))
+            false
+        }
+        onDispose {
+            cn.oarc.sleepymonitor.rule.ActionExecutors.stopVideoRecording = null
+            cn.oarc.sleepymonitor.rule.ActionExecutors.applyBrightness = null
+            cn.oarc.sleepymonitor.rule.ActionExecutors.requestSmsPermission = null
+            cn.oarc.sleepymonitor.rule.ActionExecutors.requestCallPermission = null
+        }
+    }
+
     val sessionStartAt = remember { java.util.concurrent.atomic.AtomicLong(0L) }
     val partStartAt = remember { java.util.concurrent.atomic.AtomicLong(0L) }
     val partIndex = remember { java.util.concurrent.atomic.AtomicInteger(1) }
@@ -791,6 +821,9 @@ fun MonitorScreen() {
             recordSoundToken = s.soundSelected,
             ringSoundToken = s.ringSelected,
             flashTimes = s.flashTimes,
+            curlUrl = s.curlUrl,
+            smsNumber = s.smsNumber,
+            waitSeconds = s.alertWaitSeconds,
             cameraManager = cameraManager,
         )
         val mappingEngine = cn.oarc.sleepymonitor.rule.MappingRuleEngine(context, engine)
