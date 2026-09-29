@@ -3,6 +3,7 @@ package cn.oarc.sleepymonitor.rule
 import android.content.Context
 import android.os.PowerManager
 import android.util.Log
+import cn.oarc.sleepymonitor.ui.i18n.I18n
 import cn.oarc.sleepymonitor.utils.DiagLog
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -90,13 +91,14 @@ class ThermalMonitor(private val context: Context) {
     fun advice(): List<String> {
         val out = mutableListOf<String>()
         if (highTemperature) {
-            out += "温度偏高：已自动降低录制帧率，建议降低保存分辨率或缩短单片时长"
+            out += I18n.t("温度偏高：已自动降低录制帧率，建议降低保存分辨率或缩短单片时长")
         }
         if (lastCelsius in 1f..<HIGH_CELSIUS && lastCelsius > 45f) {
-            out += "温度偏高（$lastCelsius°C）：可考虑启用高温降帧或关闭不必要检测项"
+            out += I18n.t("温度偏高：可考虑启用高温降帧或关闭不必要检测项") +
+                " (" + lastCelsius + "°C)"
         }
         if (lastCelsius <= 0f && lastStatus == PowerManager.THERMAL_STATUS_NONE) {
-            out += "未读到具体温度（系统未开放 thermal_zone），仅按热状态判断"
+            out += I18n.t("未读到具体温度（系统未开放 thermal_zone），仅按热状态判断")
         }
         return out
     }

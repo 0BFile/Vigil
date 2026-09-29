@@ -38,6 +38,21 @@ data class HistoryItem(
         }
     val durationText: String
         get() = String.format(java.util.Locale.US, "%02d:%02d", durationSec / 60, durationSec % 60)
+
+    /** 搜索用：把文件名、日期、位置、时长、大小、事件类型与标签拼在一起（小写） */
+    val searchText: String by lazy {
+        buildString {
+            append(location).append(' ')
+            append(startText).append(' ')
+            append(durationText).append(' ')
+            append(sizeText).append(' ')
+            append((sizeBytes / 1024 / 1024).toString()).append("MB ")
+            events.forEach {
+                append(it.type).append(' ')
+                append(it.label).append(' ')
+            }
+        }.lowercase()
+    }
 }
 
 object HistoryRepository {

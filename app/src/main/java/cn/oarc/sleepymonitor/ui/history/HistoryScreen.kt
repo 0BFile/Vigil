@@ -129,9 +129,17 @@ fun HistoryScreen(
         selected = emptySet()
     }
 
-    val filtered = items.filter {
-        query.isBlank() || it.startText.contains(query, ignoreCase = true) ||
-            it.location.contains(query, ignoreCase = true)
+    // 搜索：按空格分词，全部命中才算匹配（匹配文件名/日期/位置/时长/大小/事件类型与标签）
+    val searchTokens = query.trim().lowercase()
+        .split(' ', '\t', '\n')
+        .filter { it.isNotBlank() }
+    val filtered = items.filter { item ->
+        if (searchTokens.isEmpty()) {
+            true
+        } else {
+            val hay = item.searchText
+            searchTokens.all { it in hay }
+        }
     }
 
     val displayed = when (sortMode) {
@@ -297,7 +305,11 @@ fun HistoryScreen(
                         contentAlignment = Alignment.Center,
                     ) {
                         Text(
-                            text = LocalStrings.current.noHistory,
+                            text = if (searchTokens.isEmpty()) {
+                                LocalStrings.current.noHistory
+                            } else {
+                                I18n.t("无匹配结果")
+                            },
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                             fontSize = 15.sp,
                         )

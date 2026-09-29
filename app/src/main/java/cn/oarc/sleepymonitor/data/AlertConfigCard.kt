@@ -1,5 +1,6 @@
 package cn.oarc.sleepymonitor.data
 
+import cn.oarc.sleepymonitor.ui.i18n.I18n
 import org.json.JSONArray
 import org.json.JSONObject
 import java.util.UUID
@@ -48,7 +49,7 @@ data class AlertConfigCard(
     }.toString()
 
     fun toMappingCard(fallbackIndex: Int): MappingCard = MappingCard(
-        name = name.ifBlank { "映射卡 $fallbackIndex" },
+        name = name.ifBlank { I18n.t("映射卡") + " $fallbackIndex" },
         triggerIds = triggers,
         actionIds = actions,
         params = buildMap {

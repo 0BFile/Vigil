@@ -1,6 +1,7 @@
 package cn.oarc.sleepymonitor.ui.diag
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -23,6 +24,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import kotlinx.coroutines.launch
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -56,6 +58,8 @@ fun DiagnosticsPage(
     val triggers = RuntimeStats.recentTriggers(30)
     val advice = thermal?.advice().orEmpty()
     val ctx = androidx.compose.ui.platform.LocalContext.current
+    val scope = androidx.compose.runtime.rememberCoroutineScope()
+    val repo = remember { cn.oarc.sleepymonitor.data.SettingsRepository(ctx) }
     val usedBytes = remember(tick) {
         runCatching { FileHelper.folderUsedBytes(ctx, FileHelper.videoTarget(ctx, videoStoragePath)) }
             .getOrDefault(0L)
@@ -84,6 +88,22 @@ fun DiagnosticsPage(
                 I18n.t("诊断面板"),
                 color = MaterialTheme.colorScheme.onSurface,
                 fontSize = 20.sp,
+                modifier = Modifier.weight(1f),
+            )
+            Text(
+                text = I18n.t("退出调试模式"),
+                color = MaterialTheme.colorScheme.primary,
+                fontSize = 13.sp,
+                modifier = Modifier
+                    .clip(RoundedCornerShape(50))
+                    .clickable {
+                        scope.launch {
+                            repo.setDebugStart(false)
+                            repo.setDiagEnabled(false)
+                        }
+                        onBack()
+                    }
+                    .padding(horizontal = 10.dp, vertical = 6.dp),
             )
         }
 

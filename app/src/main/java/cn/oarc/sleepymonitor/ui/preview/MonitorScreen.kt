@@ -359,6 +359,22 @@ fun MonitorScreen() {
 
     val lockBehavior = appSettings.lockBehavior
 
+    // 调试模式：进入预览自动开始监测（每次进入只自动启动一次）
+    var debugAutoStarted by remember { mutableStateOf(false) }
+    LaunchedEffect(appSettings.debugStart) {
+        if (appSettings.debugStart && !debugAutoStarted &&
+            recorder.state.value !is RecordState.Recording &&
+            !cn.oarc.sleepymonitor.service.MonitorStateBus.monitoring.value
+        ) {
+            debugAutoStarted = true
+            runCatching {
+                if (!RecordEventLogger.isActive()) RecordEventLogger.start(context, cacheOnly = true)
+                RecordEventLogger.event("sys", I18n.t("调试模式：自动开始监测"))
+                cn.oarc.sleepymonitor.service.MonitorStateBus.start()
+            }
+        }
+    }
+
     // 告警动作执行器的宿主钩子
     DisposableEffect(Unit) {
         val mainActivity = context as? Activity
@@ -1046,6 +1062,7 @@ fun MonitorScreen() {
             },
         ),
     ) { mutableStateOf(navRouteParse(lastNavRoute)) }
+    val navScope = androidx.compose.runtime.rememberCoroutineScope()
     var routeHydrated by remember { mutableStateOf(false) }
     LaunchedEffect(appSettings) {
         if (!routeHydrated) {
@@ -1354,7 +1371,19 @@ fun MonitorScreen() {
             )
             AppScreen.Settings -> SettingsScreen(
                 onBack = { screen = AppScreen.Preview },
-                onEnterDebug = { screen = AppScreen.Preview },
+                onEnterDebug = {
+                    // 调试模式：置调试标记（预览页据此自动进入监测）+ 打开诊断数据源
+                    navScope.launch {
+                        settingsRepo.setDebugStart(true)
+                        settingsRepo.setDiagEnabled(true)
+                    }
+                    screen = AppScreen.Preview
+                    android.widget.Toast.makeText(
+                        context,
+                        cn.oarc.sleepymonitor.ui.i18n.I18n.t("已进入调试模式：自动开始监测，可在「关于 → 诊断面板」查看帧率与温度"),
+                        android.widget.Toast.LENGTH_LONG,
+                    ).show()
+                },
             )
             is AppScreen.Detail -> HistoryDetailScreen(
                 itemId = sc.itemId,

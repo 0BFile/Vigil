@@ -9,6 +9,7 @@ import android.net.ConnectivityManager
 import android.net.Network
 import android.os.BatteryManager
 import android.util.Log
+import cn.oarc.sleepymonitor.ui.i18n.I18n
 import cn.oarc.sleepymonitor.utils.DiagLog
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -59,9 +60,9 @@ class SystemTriggerMonitor(
         override fun onReceive(ctx: Context?, intent: Intent?) {
             when (intent?.action) {
                 Intent.ACTION_POWER_CONNECTED ->
-                    emit("power_connected", "接入电源", mapOf("state" to "connected"))
+                    emit("power_connected", I18n.t("接入电源"), mapOf("state" to "connected"))
                 Intent.ACTION_POWER_DISCONNECTED ->
-                    emit("power_disconnected", "断开电源", mapOf("state" to "disconnected"))
+                    emit("power_disconnected", I18n.t("断开电源"), mapOf("state" to "disconnected"))
                 Intent.ACTION_BATTERY_CHANGED -> handleBattery(intent)
                 BluetoothAdapter.ACTION_STATE_CHANGED -> handleBluetooth(intent)
             }
@@ -97,7 +98,7 @@ class SystemTriggerMonitor(
 
     /** 录制时长达到（由录制会话循环调用）。 */
     fun notifyRecordDurationReached(minutes: Int) {
-        emit("record_duration", "录制时长达到", mapOf("minutes" to minutes))
+        emit("record_duration", I18n.t("录制时长达到"), mapOf("minutes" to minutes))
     }
 
     /** 设备触摸/按键输入（由界面手势回调调用，带去抖）。 */
@@ -105,7 +106,7 @@ class SystemTriggerMonitor(
         val now = System.currentTimeMillis()
         if (now - lastInputAt < INPUT_DEBOUNCE_MS) return
         lastInputAt = now
-        emit("user_input", "设备有输入", mapOf("source" to source))
+        emit("user_input", I18n.t("设备有输入"), mapOf("source" to source))
     }
 
     private var lastInputAt = 0L
@@ -137,11 +138,11 @@ class SystemTriggerMonitor(
         val cm = context.getSystemService(ConnectivityManager::class.java) ?: return
         val cb = object : ConnectivityManager.NetworkCallback() {
             override fun onAvailable(network: Network) {
-                emit("network_on", "网络已连接", emptyMap())
+                emit("network_on", I18n.t("网络已连接"), emptyMap())
             }
 
             override fun onLost(network: Network) {
-                emit("network_lost", "网络已断开", emptyMap())
+                emit("network_lost", I18n.t("网络已断开"), emptyMap())
             }
         }
         networkCallback = cb
@@ -158,12 +159,12 @@ class SystemTriggerMonitor(
         if (cfg.batteryLowPercent > 0 && lastBatteryPercent >= 0 &&
             lastBatteryPercent > cfg.batteryLowPercent && percent <= cfg.batteryLowPercent
         ) {
-            emit("battery_low", "电量低于阈值", mapOf("percent" to percent))
+            emit("battery_low", I18n.t("电量低于阈值"), mapOf("percent" to percent))
         }
         if (cfg.batteryHighPercent in 1..99 && lastBatteryPercent >= 0 &&
             lastBatteryPercent < cfg.batteryHighPercent && percent >= cfg.batteryHighPercent
         ) {
-            emit("battery_high", "电量高于阈值", mapOf("percent" to percent))
+            emit("battery_high", I18n.t("电量高于阈值"), mapOf("percent" to percent))
         }
         lastBatteryPercent = percent
     }
@@ -173,7 +174,7 @@ class SystemTriggerMonitor(
             ?: return
         val on = state == BluetoothAdapter.STATE_ON
         if (lastBluetoothOn && !on) {
-            emit("bluetooth_off", "蓝牙已断开", emptyMap())
+            emit("bluetooth_off", I18n.t("蓝牙已断开"), emptyMap())
         }
         lastBluetoothOn = on
     }
@@ -190,7 +191,7 @@ class SystemTriggerMonitor(
                         pingFailStreak = 0
                         if (wasOnline == false) {
                             pingOnline = true
-                            emit("ping_online", "IP 恢复在线", mapOf("host" to cfg.pingHost))
+                            emit("ping_online", I18n.t("IP 恢复在线"), mapOf("host" to cfg.pingHost))
                         }
                     } else {
                         pingFailStreak++
@@ -200,7 +201,7 @@ class SystemTriggerMonitor(
                             pingOnline = false
                             emit(
                                 "ping_lost",
-                                "IP 变为离线",
+                                I18n.t("IP 变为离线"),
                                 mapOf("host" to cfg.pingHost, "fails" to pingFailStreak),
                             )
                         }
