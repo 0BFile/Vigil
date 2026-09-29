@@ -389,12 +389,63 @@ fun MonitorScreen() {
         }
     }
 
+    val appScope = androidx.compose.runtime.rememberCoroutineScope()
+    val fireRef = remember {
+        arrayOfNulls<(String, String, Long, Map<String, Any?>) -> Unit>(1)
+    }
+    val systemTriggers = remember {
+        cn.oarc.sleepymonitor.rule.SystemTriggerMonitor(context) { type, label, extras ->
+            appScope.launch { fireRef[0]?.invoke(type, label, 0L, extras) }
+        }
+    }
+    val thermalMonitor = remember { cn.oarc.sleepymonitor.rule.ThermalMonitor(context) }
+    DisposableEffect(Unit) {
+        thermalMonitor.start()
+        cn.oarc.sleepymonitor.utils.RuntimeStats.thermal = thermalMonitor
+        onDispose {
+            thermalMonitor.stop()
+            cn.oarc.sleepymonitor.utils.RuntimeStats.thermal = null
+        }
+    }
+    DisposableEffect(appSettings.highTempReduce) {
+        thermalMonitor.reduceEnabled = appSettings.highTempReduce
+        onDispose { }
+    }
+    // 触摸/按键输入触发
+    DisposableEffect(Unit) {
+        cn.oarc.sleepymonitor.rule.ActionExecutors.notifyUserInput = { src ->
+            systemTriggers.notifyUserInput(src)
+        }
+        onDispose { cn.oarc.sleepymonitor.rule.ActionExecutors.notifyUserInput = null }
+    }
+    val sysTriggerActive = recording || monitoring
+    DisposableEffect(
+        appSettings.pingEnabled, appSettings.pingHost, appSettings.pingIntervalSec,
+        appSettings.pingFailCount, appSettings.batteryLowPercent, appSettings.batteryHighPercent,
+    ) {
+        systemTriggers.updateConfig(
+            cn.oarc.sleepymonitor.rule.SystemTriggerMonitor.Config(
+                pingEnabled = appSettings.pingEnabled,
+                pingHost = appSettings.pingHost,
+                pingIntervalSec = appSettings.pingIntervalSec,
+                pingFailCount = appSettings.pingFailCount,
+                batteryLowPercent = appSettings.batteryLowPercent,
+                batteryHighPercent = appSettings.batteryHighPercent,
+            ),
+        )
+        onDispose { }
+    }
+    DisposableEffect(sysTriggerActive) {
+        if (sysTriggerActive) systemTriggers.start() else systemTriggers.stop()
+        onDispose { systemTriggers.stop() }
+    }
     val sessionStartAt = remember { java.util.concurrent.atomic.AtomicLong(0L) }
     val partStartAt = remember { java.util.concurrent.atomic.AtomicLong(0L) }
     val partIndex = remember { java.util.concurrent.atomic.AtomicInteger(1) }
     val sessionStampRef = remember { java.util.concurrent.atomic.AtomicReference<String?>(null) }
     val lastNameRef = remember { java.util.concurrent.atomic.AtomicReference<String>("") }
     var segmentRestart by remember { mutableStateOf(false) }
+    var recordDurationFired by remember { mutableStateOf(false) }
 
     fun beginSession() {
         val now = System.currentTimeMillis()
@@ -457,6 +508,13 @@ fun MonitorScreen() {
 
     // 分片监视：按时长/大小切段，按最长录制时间停止
     LaunchedEffect(recording) {
+        val bytesJob = launch {
+            while (true) {
+                cn.oarc.sleepymonitor.utils.RuntimeStats.recordBytes = cameraManager.recordBytes.value
+                kotlinx.coroutines.delay(1000)
+            }
+        }
+        try {
         if (!recording) return@LaunchedEffect
         val s = latestSettings
         val limitBytes = s.splitSizeMb.coerceAtLeast(1).toLong() * 1024L * 1024L
@@ -469,6 +527,16 @@ fun MonitorScreen() {
             val durationSplit = s.segmentMinutes > 0 && partElapsed >= s.segmentMinutes * 60_000L
             val sizeSplit = cameraManager.recordBytes.value >= limitBytes
             val maxHit = s.maxRecordMinutes > 0 && totalElapsed >= s.maxRecordMinutes * 60_000L
+            if (s.recordDurationMin > 0) {
+                if (totalElapsed >= s.recordDurationMin * 60_000L) {
+                    if (!recordDurationFired) {
+                        recordDurationFired = true
+                        systemTriggers.notifyRecordDurationReached(s.recordDurationMin)
+                    }
+                } else {
+                    recordDurationFired = false
+                }
+            }
             if (maxHit) {
                 segmentRestart = false
                 RecordEventLogger.event("sys", I18n.t("达到最长录制时间"))
@@ -485,6 +553,9 @@ fun MonitorScreen() {
                 recorder.stop()
                 break
             }
+        }
+        } finally {
+            bytesJob.cancel()
         }
     }
 
@@ -835,6 +906,9 @@ fun MonitorScreen() {
             triggerUntil.set(System.currentTimeMillis() + TRIGGER_WINDOW_MS)
             // 无论是否告警，检测到的事件一律记录（历史/事件列表 + Room + 日志）
             EventSink.report(type, label, durMs, extras)
+            cn.oarc.sleepymonitor.utils.RuntimeStats.noteTrigger(
+                type + " · " + label + " · " + System.currentTimeMillis(),
+            )
             // 条件锁存：供映射卡「若」段求值
             when (type) {
                 "audio" -> mappingEngine.notifyCondition("audio_level")
@@ -852,6 +926,7 @@ fun MonitorScreen() {
                 engine.onTrigger(type, label)
             }
         }
+        fireRef[0] = { type, label, durMs, extras -> fire(type, label, durMs, extras) }
         if (detectActive) {
             if (s.cameraEnabled && hasPermission(context, Manifest.permission.CAMERA)) {
                 cameraManager.setFrameListener(
@@ -860,12 +935,18 @@ fun MonitorScreen() {
                         humanMinPoints = s.humanSens.coerceAtLeast(1),
                         frameSkipProvider = {
                             val st = latestDetection
-                            if (System.currentTimeMillis() < triggerUntil.get()) {
+                            val base = if (System.currentTimeMillis() < triggerUntil.get()) {
                                 st.frameSkipTrigger
                             } else if (cn.oarc.sleepymonitor.service.MonitorStateBus.monitoring.value) {
                                 st.monitorFrameSkip
                             } else {
                                 st.frameSkipNormal
+                            }
+                            // 高温自动降帧（录制侧）
+                            if (thermalMonitor.highTemperature && thermalMonitor.reduceEnabled) {
+                                base * 2
+                            } else {
+                                base
                             }
                         },
                         onMotion = { diff ->

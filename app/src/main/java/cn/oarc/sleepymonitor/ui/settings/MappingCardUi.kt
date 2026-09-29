@@ -102,6 +102,17 @@ private fun triggerCatalog(): List<ComponentDef> = listOf(
     ComponentDef("monitor_end", I18n.t("监测结束")),
     ComponentDef("record_start", I18n.t("录制开始")),
     ComponentDef("record_stop", I18n.t("录制结束")),
+    ComponentDef("ping_lost", I18n.t("IP 变为离线")),
+    ComponentDef("ping_online", I18n.t("IP 恢复在线")),
+    ComponentDef("power_connected", I18n.t("接入电源")),
+    ComponentDef("power_disconnected", I18n.t("断开电源")),
+    ComponentDef("battery_low", I18n.t("电量低于阈值")),
+    ComponentDef("battery_high", I18n.t("电量高于阈值")),
+    ComponentDef("bluetooth_off", I18n.t("蓝牙已断开")),
+    ComponentDef("network_lost", I18n.t("网络已断开")),
+    ComponentDef("network_on", I18n.t("网络已连接")),
+    ComponentDef("user_input", I18n.t("设备有输入")),
+    ComponentDef("record_duration", I18n.t("录制时长达到")),
 )
 
 private fun monitorCatalog(): List<ComponentDef> = listOf(

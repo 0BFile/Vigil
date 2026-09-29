@@ -33,6 +33,9 @@ object ActionExecutors {
     /** 宿主注入：屏幕亮度 0..100（MonitorScreen 应用到窗口） */
     @Volatile var applyBrightness: ((Int) -> Unit)? = null
 
+    /** 宿主注入：设备触摸/按键输入通知（去抖后转成 user_input 触发） */
+    @Volatile var notifyUserInput: ((String) -> Unit)? = null
+
     /** 宿主注入：SMS/CALL 权限请求（返回是否已授权） */
     @Volatile var requestSmsPermission: (() -> Boolean)? = null
     @Volatile var requestCallPermission: (() -> Boolean)? = null

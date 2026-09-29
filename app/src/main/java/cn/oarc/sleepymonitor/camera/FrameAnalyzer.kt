@@ -42,6 +42,7 @@ class FrameAnalyzer(
             proxy.close()
             return
         }
+        cn.oarc.sleepymonitor.utils.RuntimeStats.onAnalyzedFrame()
         val rotation = proxy.imageInfo.rotationDegrees
         val bitmap = try {
             proxy.toBitmap()

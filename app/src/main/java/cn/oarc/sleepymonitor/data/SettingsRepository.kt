@@ -61,6 +61,15 @@ private object Keys {
     val CONFIG_SET_AUTO_SAVE = booleanPreferencesKey("config_set_auto_save")
     val SMS_NUMBER = stringPreferencesKey("sms_number")
     val ALERT_WAIT_SECONDS = intPreferencesKey("alert_wait_seconds")
+    val PING_ENABLED = booleanPreferencesKey("ping_enabled")
+    val PING_HOST = stringPreferencesKey("ping_host")
+    val PING_INTERVAL = intPreferencesKey("ping_interval_sec")
+    val PING_FAIL_COUNT = intPreferencesKey("ping_fail_count")
+    val BATTERY_LOW = intPreferencesKey("battery_low")
+    val BATTERY_HIGH = intPreferencesKey("battery_high")
+    val RECORD_DURATION_MIN = intPreferencesKey("record_duration_min")
+    val HIGH_TEMP_REDUCE = booleanPreferencesKey("high_temp_reduce")
+    val DIAG_ENABLED = booleanPreferencesKey("diag_enabled")
     val LEGACY_EVENT_COMPAT = booleanPreferencesKey("legacy_event_compat")
     val RECORD_MODE = stringPreferencesKey("record_mode")
     val EVENT_ONLY_LOG = booleanPreferencesKey("event_only_log")
@@ -143,6 +152,15 @@ data class AppSettings(
     val configSetAutoSave: Boolean = false,
     val smsNumber: String = "",
     val alertWaitSeconds: Int = 5,
+    val pingEnabled: Boolean = false,
+    val pingHost: String = "",
+    val pingIntervalSec: Int = 30,
+    val pingFailCount: Int = 3,
+    val batteryLowPercent: Int = 20,
+    val batteryHighPercent: Int = 90,
+    val recordDurationMin: Int = 0,
+    val highTempReduce: Boolean = true,
+    val diagEnabled: Boolean = false,
     val legacyEventCompat: Boolean = false,
     val recordMode: String = "all",
     val eventOnlyLog: Boolean = false,
@@ -230,6 +248,15 @@ class SettingsRepository(private val context: Context) {
         configSetAutoSave = p[Keys.CONFIG_SET_AUTO_SAVE] ?: false,
         smsNumber = p[Keys.SMS_NUMBER] ?: "",
         alertWaitSeconds = p[Keys.ALERT_WAIT_SECONDS] ?: 5,
+        pingEnabled = p[Keys.PING_ENABLED] ?: false,
+        pingHost = p[Keys.PING_HOST] ?: "",
+        pingIntervalSec = p[Keys.PING_INTERVAL] ?: 30,
+        pingFailCount = p[Keys.PING_FAIL_COUNT] ?: 3,
+        batteryLowPercent = p[Keys.BATTERY_LOW] ?: 20,
+        batteryHighPercent = p[Keys.BATTERY_HIGH] ?: 90,
+        recordDurationMin = p[Keys.RECORD_DURATION_MIN] ?: 0,
+        highTempReduce = p[Keys.HIGH_TEMP_REDUCE] ?: true,
+        diagEnabled = p[Keys.DIAG_ENABLED] ?: false,
             legacyEventCompat = p[Keys.LEGACY_EVENT_COMPAT] ?: false,
             recordMode = p[Keys.RECORD_MODE] ?: "all",
             eventOnlyLog = p[Keys.EVENT_ONLY_LOG] ?: false,
@@ -454,6 +481,16 @@ splitSizeMb = p[Keys.SPLIT_SIZE_MB] ?: 2048,
     suspend fun setAlertWaitSeconds(v: Int) {
         context.dataStore.edit { prefs -> prefs[Keys.ALERT_WAIT_SECONDS] = v }
     }
+
+    suspend fun setPingEnabled(v: Boolean) { context.dataStore.edit { it[Keys.PING_ENABLED] = v } }
+    suspend fun setPingHost(v: String) { context.dataStore.edit { it[Keys.PING_HOST] = v } }
+    suspend fun setPingIntervalSec(v: Int) { context.dataStore.edit { it[Keys.PING_INTERVAL] = v } }
+    suspend fun setPingFailCount(v: Int) { context.dataStore.edit { it[Keys.PING_FAIL_COUNT] = v } }
+    suspend fun setBatteryLowPercent(v: Int) { context.dataStore.edit { it[Keys.BATTERY_LOW] = v } }
+    suspend fun setBatteryHighPercent(v: Int) { context.dataStore.edit { it[Keys.BATTERY_HIGH] = v } }
+    suspend fun setRecordDurationMin(v: Int) { context.dataStore.edit { it[Keys.RECORD_DURATION_MIN] = v } }
+    suspend fun setHighTempReduce(v: Boolean) { context.dataStore.edit { it[Keys.HIGH_TEMP_REDUCE] = v } }
+    suspend fun setDiagEnabled(v: Boolean) { context.dataStore.edit { it[Keys.DIAG_ENABLED] = v } }
 
     suspend fun setLegacyEventCompat(v: Boolean) {
         context.dataStore.edit { prefs -> prefs[Keys.LEGACY_EVENT_COMPAT] = v }

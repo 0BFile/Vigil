@@ -56,6 +56,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.filled.BugReport
 import androidx.compose.material.icons.filled.ChevronRight
 import androidx.compose.material.icons.filled.Create
@@ -376,7 +377,7 @@ private fun SettingsDetailPage(
                     "record" -> RecordGroupPage(repo, scope, settings, onOpenStorage = { openSub = "storage" })
                     "alerts" -> AlertsGroupPage(repo, scope, settings, pluginsVisible = true, onOpenPlugins = { openSub = "plugins" })
                     "permissions" -> PermissionsGroupPage(repo, scope, settings)
-                    "about" -> AboutGroupPage()
+                    "about" -> AboutGroupPage(settings)
                     "experimental" -> ExperimentalGroupPage(repo, scope, settings, onEnterDebug)
                 }
             }
@@ -728,6 +729,70 @@ private fun SamplingGroupPage(
                 SwitchSubRow("curl", settings.curlEnabled) { v ->
                     scope.launch { repo.setCurlEnabled(v) }
                 }
+                SwitchSubRow(I18n.t("高温自动降帧"), settings.highTempReduce) { v ->
+                    scope.launch { repo.setHighTempReduce(v) }
+                }
+                SwitchSubRow(I18n.t("启用 IP 监测(ping)"), settings.pingEnabled) { v ->
+                    scope.launch { repo.setPingEnabled(v) }
+                }
+                if (settings.pingEnabled) {
+                    InputSubBlock(
+                        I18n.t("监测地址"),
+                        settings.pingHost,
+                        { v -> scope.launch { repo.setPingHost(v) } },
+                        I18n.t("主机名或 IP"),
+                    )
+                    InputSubBlock(
+                        I18n.t("检测间隔(秒)"),
+                        "${settings.pingIntervalSec}",
+                        { v ->
+                            val n = v.toIntOrNull() ?: 30
+                            scope.launch { repo.setPingIntervalSec(n.coerceIn(5, 3600)) }
+                        },
+                        "30",
+                        numericOnly = true,
+                    )
+                    InputSubBlock(
+                        I18n.t("连续失败次数"),
+                        "${settings.pingFailCount}",
+                        { v ->
+                            val n = v.toIntOrNull() ?: 3
+                            scope.launch { repo.setPingFailCount(n.coerceIn(1, 20)) }
+                        },
+                        "3",
+                        numericOnly = true,
+                    )
+                }
+                InputSubBlock(
+                    I18n.t("电量低于(%)"),
+                    "${settings.batteryLowPercent}",
+                    { v ->
+                        val n = v.toIntOrNull() ?: 20
+                        scope.launch { repo.setBatteryLowPercent(n.coerceIn(1, 99)) }
+                    },
+                    "20",
+                    numericOnly = true,
+                )
+                InputSubBlock(
+                    I18n.t("电量高于(%)"),
+                    "${settings.batteryHighPercent}",
+                    { v ->
+                        val n = v.toIntOrNull() ?: 90
+                        scope.launch { repo.setBatteryHighPercent(n.coerceIn(2, 100)) }
+                    },
+                    "90",
+                    numericOnly = true,
+                )
+                InputSubBlock(
+                    I18n.t("录制时长达到(分钟)"),
+                    "${settings.recordDurationMin}",
+                    { v ->
+                        val n = v.toIntOrNull() ?: 0
+                        scope.launch { repo.setRecordDurationMin(n.coerceIn(0, 9999)) }
+                    },
+                    I18n.t("0 表示不触发"),
+                    numericOnly = true,
+                )
                 if (settings.curlEnabled) {
                     InputSubBlock(I18n.t("curl地址"), settings.curlUrl, { v ->
                         scope.launch { repo.setCurlUrl(v) }
@@ -1387,6 +1452,29 @@ private fun AlertsGroupPage(
                         scope.launch { repo.setAlertTriggers(next) }
                     },
                 )
+                listOf(
+                    "ping_lost" to I18n.t("IP 变为离线"),
+                    "ping_online" to I18n.t("IP 恢复在线"),
+                    "power_connected" to I18n.t("接入电源"),
+                    "power_disconnected" to I18n.t("断开电源"),
+                    "battery_low" to I18n.t("电量低于阈值"),
+                    "battery_high" to I18n.t("电量高于阈值"),
+                    "bluetooth_off" to I18n.t("蓝牙已断开"),
+                    "network_lost" to I18n.t("网络已断开"),
+                    "network_on" to I18n.t("网络已连接"),
+                    "user_input" to I18n.t("设备有输入"),
+                    "record_duration" to I18n.t("录制时长达到"),
+                ).forEach { (id, label) ->
+                    AlertCheckRow(
+                        label = label,
+                        checked = id in settings.alertTriggers,
+                        onToggle = { on ->
+                            val next = settings.alertTriggers.toMutableSet()
+                            if (on) next += id else next -= id
+                            scope.launch { repo.setAlertTriggers(next) }
+                        },
+                    )
+                }
                 AlertCheckRow(
                     label = I18n.t("录制结束"),
                     checked = "record_stop" in settings.alertTriggers,
@@ -2076,51 +2164,94 @@ private fun PermissionsGroupPage(
                 )
             }
         }
-        items(permissionItems()) { item ->
-            val granted = ContextCompat.checkSelfPermission(context, item.permission) == PackageManager.PERMISSION_GRANTED
+        item(key = "perm-center-header") {
+            Text(
+                I18n.t("权限中心：逐项查看授权状态，点击可跳转到系统设置"),
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                fontSize = 12.sp,
+                lineHeight = 16.sp,
+                modifier = Modifier.padding(start = 4.dp, top = 4.dp, bottom = 2.dp),
+            )
+        }
+        items(PermissionCenter.items) { item ->
+            val granted = PermissionCenter.granted(context, item)
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
                     .clip(RoundedCornerShape(14.dp))
                     .background(MaterialTheme.colorScheme.surfaceContainerLow)
                     .clickable {
+                        runCatching { PermissionCenter.jump(context, item) }
+                            .onFailure {
+                                Toast.makeText(context, I18n.t("无法打开系统设置"), Toast.LENGTH_SHORT)
+                                    .show()
+                            }
+                    }
+                    .padding(horizontal = 14.dp, vertical = 12.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        item.label,
+                        color = MaterialTheme.colorScheme.onSurface,
+                        fontSize = 15.sp,
+                    )
+                    Text(
+                        text = when {
+                            item.manualCheck && granted -> I18n.t("已开启（需在系统设置确认）")
+                            granted -> I18n.t("已授权")
+                            else -> I18n.t("未授权")
+                        },
+                        color = if (granted) {
+                            MaterialTheme.colorScheme.primary
+                        } else {
+                            MaterialTheme.colorScheme.error
+                        },
+                        fontSize = 12.sp,
+                    )
+                }
+                Icon(
+                    Icons.AutoMirrored.Filled.KeyboardArrowRight,
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+        }
+        item(key = "battery-guide") {
+            val pm = context.getSystemService(android.os.PowerManager::class.java)
+            val whitelisted = pm != null &&
+                pm.isIgnoringBatteryOptimizations(context.packageName)
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(14.dp))
+                    .background(
+                        if (whitelisted) {
+                            MaterialTheme.colorScheme.surfaceContainerLow
+                        } else {
+                            MaterialTheme.colorScheme.errorContainer.copy(alpha = 0.35f)
+                        },
+                    )
+                    .clickable {
                         runCatching {
-                            context.startActivity(
-                                Intent(
-                                    android.provider.Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
-                                    android.net.Uri.fromParts("package", context.packageName, null),
-                                )
-                            )
+                            cn.oarc.sleepymonitor.rule.ActionExecutors
+                                .requestIgnoreBatteryOptimizations(context)
                         }
                     }
                     .padding(horizontal = 14.dp, vertical = 12.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                Box(
-                    modifier = Modifier
-                        .size(38.dp)
-                        .clip(CircleShape)
-                        .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.12f)),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    Icon(item.icon, contentDescription = null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(20.dp))
-                }
-                Spacer(Modifier.width(12.dp))
                 Column(modifier = Modifier.weight(1f)) {
-                    Text(item.label, color = MaterialTheme.colorScheme.onSurface, fontSize = 16.sp)
-                    Text(item.desc, color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 12.sp, lineHeight = 15.sp)
-                }
-                Spacer(Modifier.width(8.dp))
-                Box(
-                    modifier = Modifier
-                        .clip(RoundedCornerShape(50))
-                        .background(if (granted) Color(0xFF43A047) else Color(0xFFE53935))
-                        .padding(horizontal = 10.dp, vertical = 3.dp),
-                ) {
+                    Text(I18n.t("电池优化白名单"), color = MaterialTheme.colorScheme.onSurface, fontSize = 15.sp)
                     Text(
-                        if (granted) I18n.t("已授权") else I18n.t("未授权"),
-                        color = Color.White,
+                        text = if (whitelisted) {
+                            I18n.t("已加入白名单，后台录像更稳定")
+                        } else {
+                            I18n.t("未加入白名单，系统可能中断后台录像，点击加入")
+                        },
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
                         fontSize = 12.sp,
+                        lineHeight = 15.sp,
                     )
                 }
             }
@@ -2128,8 +2259,9 @@ private fun PermissionsGroupPage(
     }
 }
 
+
 @Composable
-private fun AboutGroupPage() {
+private fun AboutGroupPage(settings: AppSettings) {
     val context = LocalContext.current
     val pkgInfo = try {
         context.packageManager.getPackageInfo(context.packageName, 0)
@@ -2144,6 +2276,7 @@ private fun AboutGroupPage() {
         Triple(I18n.t("反馈与建议"), "", false),
         Triple(I18n.t("导出日志"), "", false),
         Triple(I18n.t("帮助文档"), "", false),
+        Triple(I18n.t("诊断面板"), "", false),
         Triple(I18n.t("开源项目使用声明"), "", false),
         Triple(I18n.t("隐私政策/使用条款"), "", false),
     )
@@ -2157,6 +2290,7 @@ private fun AboutGroupPage() {
         )
     }
     var docChoice by remember { mutableStateOf(false) }
+    var diagOpen by remember { mutableStateOf(false) }
     Column(
         modifier = Modifier
             .fillMaxSize()
@@ -2177,6 +2311,9 @@ private fun AboutGroupPage() {
                         I18n.t("隐私政策/使用条款") -> {
                             { docChoice = true }
                         }
+                        I18n.t("诊断面板") -> {
+                            { diagOpen = true }
+                        }
                         else -> null
                     },
                 )
@@ -2184,6 +2321,12 @@ private fun AboutGroupPage() {
             Spacer(Modifier.height(10.dp))
         }
         Spacer(Modifier.height(24.dp))
+    }
+    if (diagOpen) {
+        cn.oarc.sleepymonitor.ui.diag.DiagnosticsPage(
+            videoStoragePath = settings.videoStoragePath,
+            onBack = { diagOpen = false },
+        )
     }
     if (docChoice) {
         AlertDialog(
