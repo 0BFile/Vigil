@@ -1,38 +1,26 @@
 package cn.oarc.sleepymonitor.ui.preview
 
-import android.content.Context
 import android.content.Intent
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxHeight
-import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.BatteryChargingFull
 import androidx.compose.material.icons.filled.BatteryFull
 import androidx.compose.material.icons.filled.Bluetooth
-import androidx.compose.material.icons.filled.PlayArrow
-import androidx.compose.material.icons.filled.Stop
-import androidx.compose.material.icons.filled.MonitorHeart
 import androidx.compose.material.icons.filled.SignalCellularAlt
-import androidx.compose.material.icons.filled.Videocam
 import androidx.compose.material.icons.filled.Wifi
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -40,237 +28,89 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import androidx.camera.view.PreviewView
-import cn.oarc.sleepymonitor.camera.CameraItem
-import cn.oarc.sleepymonitor.camera.RecordState
 import cn.oarc.sleepymonitor.ui.i18n.I18n
 import cn.oarc.sleepymonitor.utils.RuntimeStats
-import java.text.SimpleDateFormat
-import java.util.Date
 import java.util.Locale
 
-/** 调试信息面板：日期/时间/状态 + 三段药丸 + 提示 + 指标行（坐标/FPS/温度/网络/蓝牙/电量） */
+/**
+ * 调试模式附加指标：负载提示 + 坐标 · FPS · SoC 温度 · 网络/蓝牙/电量。
+ *
+ * 调试页的其余部分（日期/时间/状态、录制·综合·监测控制簇、权限提示）直接复用标准
+ * 预览的 [RightPanel]，因此控制区组件大小与位置和普通预览完全一致。
+ */
 @Composable
-internal fun DebugInfoPanel(
-    modifier: Modifier,
-    isLandscape: Boolean,
+internal fun DebugMetrics(
     recording: Boolean,
     monitoring: Boolean,
-    recordSeconds: Long,
-    missingCount: Int,
-    disabledHardware: String,
-    notifyMissing: Boolean,
-    recordState: RecordState,
-    onToggleRecord: () -> Unit,
-    onStartBoth: () -> Unit,
-    onToggleMonitor: () -> Unit,
-    onStopAll: () -> Unit,
 ) {
     val context = LocalContext.current
-    // 面板时钟：每秒刷新，顺带让 FPS/温度等 RuntimeStats 读数重绘
-    var now by remember { mutableLongStateOf(System.currentTimeMillis()) }
-    LaunchedEffect(Unit) {
-        while (true) {
-            kotlinx.coroutines.delay(1000)
-            now = System.currentTimeMillis()
-        }
-    }
     val battery = rememberBatteryLevel()
     val coords = rememberCoordinates { }
     val thermal = RuntimeStats.thermal
     val fps = RuntimeStats.analysisFps
-    val missing = missingCount
     val isWifi = rememberLocalWifi()
     val bluetoothOn = rememberLocalBluetooth()
     val charging = rememberLocalCharging()
-    val thermalHigh = thermal?.highTemperature == true
 
     Column(
-        modifier = modifier
-            .background(Color(0xFF0D0D0D))
-            .padding(horizontal = 12.dp, vertical = 10.dp),
+        modifier = Modifier.fillMaxWidth(),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
-        // 顶部：日期 / 时间 / 状态（固定高度，避免跳动）
-        Column(
-            modifier = Modifier.height(if (isLandscape) 92.dp else 78.dp),
-            horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.Center,
-        ) {
-            Text(
-                text = SimpleDateFormat("yyyy/MM/dd", Locale.getDefault()).format(Date(now)),
-                color = Color.White,
-                fontSize = 15.sp,
-                lineHeight = 18.sp,
-            )
-            Text(
-                text = SimpleDateFormat("HH:mm:ss", Locale.getDefault()).format(Date(now)),
-                color = Color.White,
-                fontSize = 15.sp,
-                lineHeight = 18.sp,
-            )
-            Spacer(Modifier.height(2.dp))
-            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                StatusDot(I18n.t("录制"), recording, Color(0xFFE5484D))
-                StatusDot(I18n.t("监测"), monitoring, Color(0xFF66BB6A))
-                StatusDot(I18n.t("空闲"), !recording && !monitoring, Color(0xFF9E9E9E))
-            }
-        }
-        Spacer(Modifier.height(6.dp))
-
-        // 中部：三段药丸
-        Row(
-            modifier = Modifier
-                .clip(RoundedCornerShape(50))
-                .background(Color(0xFF1F1F1F))
-                .padding(4.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(4.dp),
-        ) {
-            PillCircle(
-                icon = if (recording) Icons.Filled.Stop else Icons.Filled.Videocam,
-                tint = if (recording) Color(0xFFE5484D) else Color.White,
-                desc = if (recording) I18n.t("仅停止录制") else I18n.t("仅开始录制"),
-                onClick = onToggleRecord,
-            )
-            PillCircle(
-                icon = if (recording || monitoring) Icons.Filled.Stop else Icons.Filled.PlayArrow,
-                tint = if (recording || monitoring) Color(0xFFFFC107) else Color.White,
-                primary = true,
-                desc = if (recording || monitoring) {
-                    I18n.t("结束录制与监测")
-                } else {
-                    I18n.t("录制+监测综合开关")
-                },
-                // 已在录制/监测 -> 结束但保持调试模式；否则开始两者
-                onClick = { if (recording || monitoring) onStopAll() else onStartBoth() },
-            )
-            PillCircle(
-                icon = if (monitoring) Icons.Filled.Stop else Icons.Filled.MonitorHeart,
-                tint = if (monitoring) Color(0xFF66BB6A) else Color.White,
-                desc = if (monitoring) I18n.t("仅停止监测") else I18n.t("仅开始监测"),
-                onClick = onToggleMonitor,
-            )
-        }
-        Spacer(Modifier.height(4.dp))
-        Text(
-            text = when {
-                recordState is RecordState.Failed -> I18n.t("录制出错")
-                recording -> {
-                    I18n.t("正在录制") + " " + String.format(
-                        Locale.US,
-                        "%02d:%02d",
-                        recordSeconds / 60,
-                        recordSeconds % 60,
-                    )
-                }
-                else -> I18n.t("未在录制")
-            },
-            color = if (recording) Color(0xFFE5484D) else Color(0xFFBDBDBD),
-            fontSize = 13.sp,
-            modifier = Modifier
-                .clip(RoundedCornerShape(50))
-                .background(if (recording) Color(0x33E5484D) else Color(0x1FBDBDBD))
-                .padding(horizontal = 12.dp, vertical = 3.dp),
-        )
-        Spacer(Modifier.weight(1f))
-
-        // 提示
-        if (thermalHigh) {
+        if (thermal?.highTemperature == true) {
             WarnChip(I18n.t("负载过重"), Color(0xFFFF9800))
         }
-        if (disabledHardware.isNotBlank()) {
-            WarnChip(disabledHardware, Color(0xFFFF9800))
+        if (coords.isNotBlank()) {
+            Text(
+                text = coords,
+                color = pvFg(0.6f),
+                fontSize = 12.sp,
+                lineHeight = 15.sp,
+            )
         }
-        if (missing > 0 && notifyMissing) {
-            WarnChip(I18n.t("缺少权限") + " $missing", Color(0xFFFF9800))
-        }
-
-        // 指标行
-        Column(
+        Row(
             modifier = Modifier.fillMaxWidth(),
-            horizontalAlignment = Alignment.CenterHorizontally,
+            horizontalArrangement = Arrangement.SpaceEvenly,
+            verticalAlignment = Alignment.CenterVertically,
         ) {
-            if (coords.isNotBlank()) {
-                Text(coords, color = Color(0xFFBDBDBD), fontSize = 11.sp, lineHeight = 14.sp)
-            }
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceEvenly,
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                MetricCell(I18n.t("FPS"), String.format(Locale.US, "%.0f", fps))
-                MetricCell(
-                    I18n.t("SoC温度"),
-                    if (thermal != null && thermal.lastCelsius > 0) {
-                        String.format(Locale.US, "%.0f°C", thermal.lastCelsius)
-                    } else {
-                        "--"
-                    },
-                )
-                MetricIconCell(
-                    icon = if (isWifi) Icons.Filled.Wifi else Icons.Filled.SignalCellularAlt,
-                    tint = if (isWifi) Color(0xFF4FC3F7) else Color(0xFF9E9E9E),
-                    value = if (isWifi) "WiFi" else I18n.t("数据"),
-                )
-                MetricIconCell(
-                    icon = Icons.Filled.Bluetooth,
-                    tint = if (bluetoothOn) Color(0xFF4FC3F7) else Color(0xFF555555),
-                    value = if (bluetoothOn) I18n.t("开") else I18n.t("关"),
-                )
-                MetricIconCell(
-                    icon = if (charging) Icons.Filled.BatteryChargingFull else Icons.Filled.BatteryFull,
-                    tint = if (charging) Color(0xFF66BB6A) else Color(0xFF9E9E9E),
-                    value = "$battery%",
-                )
-            }
+            MetricCell(I18n.t("FPS"), String.format(Locale.US, "%.0f", fps))
+            MetricCell(
+                I18n.t("SoC温度"),
+                if (thermal != null && thermal.lastCelsius > 0) {
+                    String.format(Locale.US, "%.0f°C", thermal.lastCelsius)
+                } else {
+                    "--"
+                },
+            )
+            MetricIconCell(
+                icon = if (isWifi) Icons.Filled.Wifi else Icons.Filled.SignalCellularAlt,
+                tint = if (isWifi) Color(0xFF4FC3F7) else Color(0xFF9E9E9E),
+                value = if (isWifi) "WiFi" else I18n.t("数据"),
+            )
+            MetricIconCell(
+                icon = Icons.Filled.Bluetooth,
+                tint = if (bluetoothOn) Color(0xFF4FC3F7) else Color(0xFF555555),
+                value = if (bluetoothOn) I18n.t("开") else I18n.t("关"),
+            )
+            MetricIconCell(
+                icon = if (charging) Icons.Filled.BatteryChargingFull else Icons.Filled.BatteryFull,
+                tint = if (charging) Color(0xFF66BB6A) else Color(0xFF9E9E9E),
+                value = "$battery%",
+            )
         }
-    }
-}
-
-// ---- 状态采集小工具 ----
-
-@Composable
-private fun StatusDot(label: String, on: Boolean, color: Color) {
-    Row(verticalAlignment = Alignment.CenterVertically) {
-        Box(
-            modifier = Modifier
-                .size(7.dp)
-                .clip(RoundedCornerShape(4.dp))
-                .background(if (on) color else Color(0xFF555555)),
-        )
-        Spacer(Modifier.width(3.dp))
-        Text(
-            text = label,
-            color = if (on) Color.White else Color(0xFF777777),
-            fontSize = 12.sp,
-        )
-    }
-}
-
-@Composable
-private fun MetricCell(label: String, value: String) {
-    Column(horizontalAlignment = Alignment.CenterHorizontally) {
-        Text(label, color = Color(0xFF8C8C8C), fontSize = 10.sp, textAlign = TextAlign.Center)
-        Text(value, color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.Medium)
-    }
-}
-
-@Composable
-private fun MetricIconCell(
-    icon: androidx.compose.ui.graphics.vector.ImageVector,
-    tint: Color,
-    value: String,
-) {
-    Column(horizontalAlignment = Alignment.CenterHorizontally) {
-        Icon(icon, contentDescription = null, tint = tint, modifier = Modifier.size(14.dp))
-        Text(value, color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.Medium)
+        if (recording || monitoring) {
+            Text(
+                text = I18n.t("调试模式：录制与监测进行中，点“终止”结束后保持调试模式"),
+                color = pvFg(0.5f),
+                fontSize = 11.sp,
+                lineHeight = 14.sp,
+                textAlign = TextAlign.Center,
+            )
+        }
     }
 }
 
@@ -288,22 +128,22 @@ private fun WarnChip(text: String, tint: Color) {
 }
 
 @Composable
-private fun PillCircle(
+private fun MetricCell(label: String, value: String) {
+    Column(horizontalAlignment = Alignment.CenterHorizontally) {
+        Text(label, color = pvFg(0.55f), fontSize = 10.sp, textAlign = TextAlign.Center)
+        Text(value, color = pvFg(), fontSize = 13.sp, fontWeight = FontWeight.Medium)
+    }
+}
+
+@Composable
+private fun MetricIconCell(
     icon: androidx.compose.ui.graphics.vector.ImageVector,
     tint: Color,
-    desc: String,
-    onClick: () -> Unit,
-    primary: Boolean = false,
+    value: String,
 ) {
-    Box(
-        modifier = Modifier
-            .size(44.dp)
-            .clip(RoundedCornerShape(22.dp))
-            .background(if (primary) Color(0xFF2F6FED) else Color(0xFF2A2A2A))
-            .clickable { onClick() },
-        contentAlignment = Alignment.Center,
-    ) {
-        Icon(icon, contentDescription = desc, tint = tint, modifier = Modifier.size(22.dp))
+    Column(horizontalAlignment = Alignment.CenterHorizontally) {
+        Icon(icon, contentDescription = null, tint = tint, modifier = Modifier.size(14.dp))
+        Text(value, color = pvFg(), fontSize = 13.sp, fontWeight = FontWeight.Medium)
     }
 }
 
@@ -348,10 +188,7 @@ private fun rememberLocalCharging(): Boolean {
     LaunchedEffect(Unit) {
         while (true) {
             charging = runCatching {
-                val status = context.registerReceiver(
-                    null,
-                    IntentFilterHolder,
-                )
+                val status = context.registerReceiver(null, BatteryStatusFilter)
                 (status?.getIntExtra(android.os.BatteryManager.EXTRA_PLUGGED, 0) ?: 0) != 0
             }.getOrDefault(false)
             kotlinx.coroutines.delay(5000)
@@ -360,5 +197,5 @@ private fun rememberLocalCharging(): Boolean {
     return charging
 }
 
-private val IntentFilterHolder =
+private val BatteryStatusFilter =
     android.content.IntentFilter(android.content.Intent.ACTION_BATTERY_CHANGED)

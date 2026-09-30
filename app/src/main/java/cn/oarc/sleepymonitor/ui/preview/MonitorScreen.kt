@@ -229,7 +229,7 @@ private fun pvBg(): Color =
     if (LocalScreenTorch.current) Color(0xFFFFFFFF) else Color.Black
 
 @androidx.compose.runtime.Composable
-private fun pvFg(alpha: Float = 1f): Color =
+internal fun pvFg(alpha: Float = 1f): Color =
     if (LocalScreenTorch.current) Color(0xFF141414).copy(alpha = alpha) else Color.White.copy(alpha = alpha)
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -1118,7 +1118,8 @@ fun MonitorScreen() {
             }
         }
         val insets = WindowCompat.getInsetsController(act!!.window, act.window.decorView)
-        if (screen == AppScreen.Preview) {
+        // 预览与调试都是沉浸式（隐藏状态栏）
+        if (screen == AppScreen.Preview || screen == AppScreen.Debug) {
             insets.hide(WindowInsetsCompat.Type.statusBars())
         } else {
             insets.show(WindowInsetsCompat.Type.statusBars())
@@ -1409,21 +1410,30 @@ fun MonitorScreen() {
             )
             AppScreen.Debug -> previewLayout(
                 { m ->
-                    DebugInfoPanel(
+                    // 调试页直接复用标准预览的 RightPanel，控制区尺寸/位置完全一致，
+                    // 仅在控制区下方追加调试指标
+                    RightPanel(
                         modifier = m,
-                        isLandscape = !isPortrait,
                         recording = recording,
                         monitoring = monitoring,
                         recordSeconds = recordSeconds,
                         missingCount = missingCount,
+                        topPadding = 0.dp,
                         disabledHardware = disabledHardware,
                         notifyMissing = appSettings.notifyMissingPerm,
                         recordState = recordState,
+                        onRequestLocation = onRequestLocation,
                         onToggleRecord = onToggleRecord,
                         onStartBoth = onStartBoth,
                         onToggleMonitor = onToggleMonitor,
                         // 结束后保持调试模式，不跳转页面
                         onStopAll = onStopAll,
+                        debugExtra = {
+                            DebugMetrics(
+                                recording = recording,
+                                monitoring = monitoring,
+                            )
+                        },
                     )
                 },
                 true,
@@ -1836,6 +1846,8 @@ private fun RightPanel(
     onStartBoth: () -> Unit,
     onToggleMonitor: () -> Unit,
     onStopAll: () -> Unit,
+    // 调试模式专用指标（FPS/温度/坐标/网络/蓝牙/电量），预览页为 null
+    debugExtra: (@Composable () -> Unit)? = null,
 ) {
     Column(
         modifier = modifier
@@ -1899,6 +1911,10 @@ private fun RightPanel(
                         fontSize = 16.sp,
                         lineHeight = 18.sp,
                     )
+                }
+                if (debugExtra != null) {
+                    Spacer(Modifier.height(10.dp))
+                    debugExtra()
                 }
             }
         }
