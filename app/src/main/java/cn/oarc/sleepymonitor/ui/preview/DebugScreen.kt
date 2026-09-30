@@ -2,7 +2,6 @@ package cn.oarc.sleepymonitor.ui.preview
 
 import android.content.Context
 import android.content.Intent
-import android.content.pm.ActivityInfo
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -10,7 +9,6 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -25,24 +23,15 @@ import androidx.compose.material.icons.filled.BatteryFull
 import androidx.compose.material.icons.filled.Bluetooth
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Stop
-import androidx.compose.material.icons.filled.BugReport
-import androidx.compose.material.icons.filled.Cameraswitch
-import androidx.compose.material.icons.filled.FlashlightOff
-import androidx.compose.material.icons.filled.FlashlightOn
 import androidx.compose.material.icons.filled.MonitorHeart
-import androidx.compose.material.icons.filled.ScreenRotation
 import androidx.compose.material.icons.filled.SignalCellularAlt
-import androidx.compose.material.icons.filled.Wifi
 import androidx.compose.material.icons.filled.Videocam
+import androidx.compose.material.icons.filled.Wifi
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -57,161 +46,92 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import androidx.compose.ui.viewinterop.AndroidView
 import androidx.camera.view.PreviewView
-import androidx.core.content.ContextCompat
 import cn.oarc.sleepymonitor.camera.CameraItem
-import cn.oarc.sleepymonitor.camera.CameraManager
-import cn.oarc.sleepymonitor.camera.ManagerRecorder
 import cn.oarc.sleepymonitor.camera.RecordState
-import cn.oarc.sleepymonitor.rule.ThermalMonitor
-import cn.oarc.sleepymonitor.service.MonitorStateBus
 import cn.oarc.sleepymonitor.ui.i18n.I18n
-import cn.oarc.sleepymonitor.utils.RecordEventLogger
 import cn.oarc.sleepymonitor.utils.RuntimeStats
-import kotlinx.coroutines.withContext
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
 
 /**
- * 调试模式页（按 dev-describe「调试模式 MainActivity - Debug」设计）：
- * 横屏 = 左侧视频 + 右侧竖排面板；竖屏 = 上方视频 + 下方横排面板。
+ * 调试模式页：**基于标准录制界面**（复用 [PreviewAndControls]，共享同一套相机/录制/监测状态），
+ * 按 dev-describe「调试模式 MainActivity - Debug」把右侧/下方面板换成调试信息面板。
+ *
+ * 横屏 = 标准视频列(左) + 调试面板(右)；竖屏 = 标准视频列(上) + 调试面板(下)。
  * 面板自上而下：日期/时间/状态(固定高度) → 录制·综合·监测 三段药丸 + 录制状态与时长
  * → 压力/权限提示 → 坐标 · FPS · SoC 温度 · 网络/蓝牙/电量。
- * 结束录制或监测只停止对应功能，**保持调试模式**；点 debug 图标才退出。
+ * 结束录制或监测只停止对应功能，**保持调试模式**；点左上/右上 debug 图标才退出。
  */
 @Composable
 fun DebugScreen(
+    cameraGranted: Boolean,
+    cameraDisabled: Boolean,
+    previewView: PreviewView,
+    overlayOn: Boolean,
+    overlayEnabled: Boolean,
+    onRequest: () -> Unit,
+    recording: Boolean,
+    monitoring: Boolean,
+    recordSeconds: Long,
+    missingCount: Int,
+    disabledHardware: String,
+    notifyMissing: Boolean,
+    recordState: RecordState,
+    torchMode: Int,
+    onSetTorch: (Int) -> Unit,
+    cameraItems: List<CameraItem>,
+    selectedCameraId: String?,
+    onSelectCamera: (String) -> Unit,
+    started: Boolean,
+    onToggleOverlay: () -> Unit,
+    onToggleRecord: () -> Unit,
+    onStartBoth: () -> Unit,
+    onToggleMonitor: () -> Unit,
+    onStopAll: () -> Unit,
+    onRequestLocation: () -> Unit,
+    onRotateToPortrait: () -> Unit,
+    onOpenHistory: () -> Unit,
+    onOpenSettings: () -> Unit,
     onExit: () -> Unit,
 ) {
-    val context = LocalContext.current
     val config = LocalConfiguration.current
     val isLandscape = config.screenWidthDp > config.screenHeightDp
 
-    val cameraManager = remember { CameraManager(context) }
-    val recorder = remember { ManagerRecorder(cameraManager) }
-    val recordState by recorder.state.collectAsState()
-    val recording = recordState is RecordState.Recording
-    val monitoring by MonitorStateBus.monitoring.collectAsState()
-
-    var previewView by remember { mutableStateOf<PreviewView?>(null) }
-    var selectedCameraId by remember { mutableStateOf<String?>(null) }
-    var cameraItems by remember { mutableStateOf<List<CameraItem>>(emptyList()) }
-    var torchOn by remember { mutableIntStateOf(0) } // 0 off 1 on 2 auto
-    var recordSeconds by remember { mutableLongStateOf(0L) }
+    // 面板时钟（每秒刷新，顺带让 FPS/温度等 RuntimeStats 读数重绘）
     var tick by remember { mutableLongStateOf(System.currentTimeMillis()) }
-
-    val lifecycleOwner = androidx.lifecycle.compose.LocalLifecycleOwner.current
-    val context2 = context
-
-    DisposableEffect(Unit) {
-        onDispose {
-            runCatching { if (recorder.state.value is RecordState.Recording) recorder.stop() }
-            runCatching { MonitorStateBus.stop() }
-            runCatching { cameraManager.setFrameListener(null) }
-            runCatching { cameraManager.release() }
-        }
-    }
-
-    // 绑定预览（复用主预览的 CameraManager，保证录制/闪光灯/切换摄像头可用）
-    var pvRef by remember { mutableStateOf<PreviewView?>(null) }
-    val bindCamera: (PreviewView) -> Unit = { pv ->
-        val id = selectedCameraId
-        if (id.isNullOrEmpty()) cameraManager.bindPreview(pv, lifecycleOwner)
-        else cameraManager.bindCameraById(id, pv, lifecycleOwner)
-        // 切换摄像头后恢复闪光灯
-        if (torchOn == 1) cameraManager.setTorch(true)
-    }
-
-    LaunchedEffect(Unit) {
-        val pv = PreviewView(context2).apply {
-            implementationMode = PreviewView.ImplementationMode.COMPATIBLE
-            scaleType = PreviewView.ScaleType.FILL_CENTER
-        }
-        pvRef = pv
-        previewView = pv
-        // 分析流仅做帧率统计，让 FPS 面板显示真实数值
-        cameraManager.setFrameListener(
-            object : androidx.camera.core.ImageAnalysis.Analyzer {
-                override fun analyze(proxy: androidx.camera.core.ImageProxy) {
-                    RuntimeStats.onAnalyzedFrame()
-                    proxy.close()
-                }
-            },
-        )
-        cameraItems = withContext(kotlinx.coroutines.Dispatchers.IO) {
-            cameraManager.getCameraItems()
-        }
-        runCatching { bindCamera(pv) }
-        if (!RecordEventLogger.isActive()) {
-            runCatching { RecordEventLogger.start(context2, cacheOnly = true) }
-        }
-    }
-
-    // 秒级刷新
     LaunchedEffect(Unit) {
         while (true) {
             kotlinx.coroutines.delay(1000)
             tick = System.currentTimeMillis()
-            if (recorder.state.value is RecordState.Recording) recordSeconds++
         }
     }
 
-    // 录制/监测时长
-    LaunchedEffect(recording) { if (!recording) recordSeconds = 0L }
-
-    val exitDebug: () -> Unit = {
-        runCatching { if (recorder.state.value is RecordState.Recording) recorder.stop() }
-        runCatching { MonitorStateBus.stop() }
-        onExit()
-    }
-
-    val toggleRecord: () -> Unit = {
-        if (recorder.state.value is RecordState.Recording) {
-            recorder.stop()
-        } else {
-            runCatching {
-                val dir = "debug"
-                recorder.start(
-                    cn.oarc.sleepymonitor.camera.RecordRequest(
-                        fileName = "debug_" + System.currentTimeMillis(),
-                        relativeDir = dir,
-                        withAudio = false,
-                        useMediaStore = true,
-                    ),
-                )
-                RecordEventLogger.event("sys", I18n.t("调试模式：开始调试录制"))
-            }
-        }
-        Unit
-    }
-    val toggleMonitor: () -> Unit = {
-        if (MonitorStateBus.monitoring.value) {
-            MonitorStateBus.stop()
-            RecordEventLogger.event("sys", I18n.t("调试模式：停止监测"))
-        } else {
-            MonitorStateBus.start()
-            RecordEventLogger.event("sys", I18n.t("调试模式：开始监测"))
-        }
-        Unit
-    }
-    val stopAllAndKeepDebug: () -> Unit = {
-        if (recorder.state.value is RecordState.Recording) recorder.stop()
-        if (MonitorStateBus.monitoring.value) MonitorStateBus.stop()
-        RecordEventLogger.event("sys", I18n.t("调试模式：结束录制与监测"))
-        Unit
-    }
-
-    val cycleCamera: () -> Unit = {
-        val items = cameraItems
-        if (items.isNotEmpty()) {
-            val idx = items.indexOfFirst { it.cameraId == selectedCameraId }
-            val next = items[(idx + 1 + items.size) % items.size]
-            selectedCameraId = next.cameraId
-            pvRef?.let { pv -> runCatching { bindCamera(pv) } }
-            RecordEventLogger.event("sys", I18n.t("调试模式：切换摄像头") + " " + next.cameraId)
-        }
+    val video: @Composable (Modifier) -> Unit = { m ->
+        PreviewAndControls(
+            modifier = m,
+            cameraGranted = cameraGranted,
+            cameraDisabled = cameraDisabled,
+            previewView = previewView,
+            overlayOn = overlayOn,
+            overlayEnabled = overlayEnabled,
+            onRequest = onRequest,
+            recording = recording,
+            torchMode = torchMode,
+            onSetTorch = onSetTorch,
+            cameraItems = cameraItems,
+            selectedCameraId = selectedCameraId,
+            onSelectCamera = onSelectCamera,
+            started = started,
+            onToggleOverlay = onToggleOverlay,
+            onRotateToPortrait = onRotateToPortrait,
+            onOpenHistory = onOpenHistory,
+            onOpenSettings = onOpenSettings,
+            // 调试态：左上角换成 debug 图标（标准页保持监测图标不变）
+            debugMode = true,
+            onExitDebug = onExit,
+        )
     }
 
     val panel: @Composable (Modifier) -> Unit = { m ->
@@ -222,201 +142,54 @@ fun DebugScreen(
             monitoring = monitoring,
             recordSeconds = recordSeconds,
             now = tick,
-            onToggleRecord = toggleRecord,
-            onStartBoth = {
-                if (MonitorStateBus.monitoring.value.not()) MonitorStateBus.start()
-                toggleRecord()
-            },
-            onToggleMonitor = toggleMonitor,
-            onStopAll = stopAllAndKeepDebug,
+            missingCount = missingCount,
+            disabledHardware = disabledHardware,
+            notifyMissing = notifyMissing,
+            recordState = recordState,
+            onToggleRecord = onToggleRecord,
+            onStartBoth = onStartBoth,
+            onToggleMonitor = onToggleMonitor,
+            onStopAll = onStopAll,
         )
     }
 
-    Box(
-        modifier = Modifier
-            .fillMaxSize()
-            .background(Color.Black),
-    ) {
-        if (isLandscape) {
-            // 横屏：左视频(4:3) + 右面板
-            Column(
-                modifier = Modifier
-                    .fillMaxHeight()
-                    .width(220.dp)
-                    .align(Alignment.CenterStart),
-                verticalArrangement = Arrangement.SpaceBetween,
-            ) {
-                Row(
-                    modifier = Modifier.fillMaxWidth().padding(6.dp),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                ) {
-                    Box(
-                        modifier = Modifier
-                            .size(40.dp)
-                            .clip(RoundedCornerShape(20.dp))
-                            .background(Color(0xFF2A2A2A))
-                            .clickable { exitDebug() },
-                        contentAlignment = Alignment.Center,
-                    ) {
-                        Icon(
-                            Icons.Filled.BugReport,
-                            contentDescription = I18n.t("退出调试模式"),
-                            tint = Color(0xFF66BB6A),
-                            modifier = Modifier.size(22.dp),
-                        )
-                    }
-                    IconButton(onClick = {
-                        (context as? android.app.Activity)?.requestedOrientation =
-                            ActivityInfo.SCREEN_ORIENTATION_PORTRAIT
-                    }) {
-                        Icon(
-                            Icons.Filled.ScreenRotation,
-                            contentDescription = I18n.t("屏幕旋转至竖屏"),
-                            tint = Color.White,
-                        )
-                    }
-                }
-                Box(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .aspectRatio(4f / 3f)
-                        .padding(horizontal = 8.dp),
-                ) {
-                    CameraPreviewSurface(previewView, Modifier.fillMaxSize())
-                }
-                Row(
-                    modifier = Modifier.fillMaxWidth().padding(6.dp),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    FlashToggle(
-                        mode = torchOn,
-                        onChange = { m ->
-                            torchOn = m
-                            cameraManager.setTorch(m == 1)
-                        },
-                    )
-                    IconButton(onClick = { cycleCamera() }) {
-                        Icon(
-                            Icons.Filled.Cameraswitch,
-                            contentDescription = I18n.t("切换摄像头"),
-                            tint = Color.White,
-                        )
-                    }
-                }
-            }
-            Box(modifier = Modifier.fillMaxHeight()) {
-                panel(
-                    Modifier
-                        .align(Alignment.CenterEnd)
-                        .width(300.dp)
-                        .fillMaxHeight(),
-                )
-            }
-        } else {
-            // 竖屏：上视频(3:4) + 下面板
-            Column(modifier = Modifier.fillMaxSize()) {
-            Row(
-                modifier = Modifier
+    if (isLandscape) {
+        // 横屏：标准视频列(左) + 调试面板(右)
+        Row(
+            modifier = Modifier
+                .fillMaxSize()
+                .background(Color.Black),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            video(Modifier.fillMaxHeight())
+            panel(
+                Modifier
+                    .width(300.dp)
+                    .fillMaxHeight(),
+            )
+        }
+    } else {
+        // 竖屏：标准视频列(上) + 调试面板(下)
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .background(Color.Black),
+        ) {
+            video(
+                Modifier
                     .fillMaxWidth()
-                    .height(230.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Column(
-                    modifier = Modifier
-                        .fillMaxHeight()
-                        .width(96.dp),
-                    verticalArrangement = Arrangement.SpaceBetween,
-                ) {
-                    FlashToggle(
-                        mode = torchOn,
-                        onChange = { m ->
-                            torchOn = m
-                            cameraManager.setTorch(m == 1)
-                        },
-                    )
-                    IconButton(onClick = { cycleCamera() }) {
-                        Icon(
-                            Icons.Filled.Cameraswitch,
-                            contentDescription = I18n.t("切换摄像头"),
-                            tint = Color.White,
-                        )
-                    }
-                }
-                Box(
-                    modifier = Modifier
-                        .weight(1f)
-                        .fillMaxHeight()
-                        .padding(vertical = 8.dp),
-                ) {
-                    CameraPreviewSurface(previewView, Modifier.fillMaxSize())
-                }
-                Column(
-                    modifier = Modifier
-                        .fillMaxHeight()
-                        .width(96.dp),
-                    verticalArrangement = Arrangement.SpaceBetween,
-                ) {
-                    Box(
-                        modifier = Modifier
-                            .padding(top = 6.dp)
-                            .align(Alignment.CenterHorizontally)
-                            .size(40.dp)
-                            .clip(RoundedCornerShape(20.dp))
-                            .background(Color(0xFF2A2A2A))
-                            .clickable { exitDebug() },
-                        contentAlignment = Alignment.Center,
-                    ) {
-                        Icon(
-                            Icons.Filled.BugReport,
-                            contentDescription = I18n.t("退出调试模式"),
-                            tint = Color(0xFF66BB6A),
-                            modifier = Modifier.size(22.dp),
-                        )
-                    }
-                    IconButton(onClick = {
-                        (context as? android.app.Activity)?.requestedOrientation =
-                            ActivityInfo.SCREEN_ORIENTATION_LANDSCAPE
-                    }) {
-                        Icon(
-                            Icons.Filled.ScreenRotation,
-                            contentDescription = I18n.t("屏幕旋转至横屏"),
-                            tint = Color.White,
-                        )
-                    }
-                }
-            }
+                    .weight(1f),
+            )
             panel(
                 Modifier
                     .fillMaxWidth()
                     .weight(1f),
             )
-            }
         }
     }
 }
 
-@Composable
-private fun CameraPreviewSurface(previewView: PreviewView?, modifier: Modifier = Modifier) {
-    if (previewView == null) {
-        Box(modifier.background(Color(0xFF111111)))
-        return
-    }
-    AndroidView(factory = { previewView }, modifier = modifier)
-}
-
-@Composable
-private fun FlashToggle(mode: Int, onChange: (Int) -> Unit) {
-    IconButton(onClick = { onChange((mode + 1) % 3) }) {
-        Icon(
-            imageVector = if (mode == 0) Icons.Filled.FlashlightOff else Icons.Filled.FlashlightOn,
-            contentDescription = I18n.t("闪光灯"),
-            tint = if (mode == 0) Color.White else Color(0xFFFFC107),
-        )
-    }
-}
-
-/** 调试信息面板：日期/时间/状态 + 三段药丸 + 提示 + 指标行（FPS/温度/网络/蓝牙/电量/坐标） */
+/** 调试信息面板：日期/时间/状态 + 三段药丸 + 提示 + 指标行（坐标/FPS/温度/网络/蓝牙/电量） */
 @Composable
 private fun DebugInfoPanel(
     modifier: Modifier,
@@ -425,6 +198,10 @@ private fun DebugInfoPanel(
     monitoring: Boolean,
     recordSeconds: Long,
     now: Long,
+    missingCount: Int,
+    disabledHardware: String,
+    notifyMissing: Boolean,
+    recordState: RecordState,
     onToggleRecord: () -> Unit,
     onStartBoth: () -> Unit,
     onToggleMonitor: () -> Unit,
@@ -435,10 +212,11 @@ private fun DebugInfoPanel(
     val coords = rememberCoordinates { }
     val thermal = RuntimeStats.thermal
     val fps = RuntimeStats.analysisFps
-    val missing = missingPermissions(context).size
+    val missing = missingCount
     val isWifi = rememberLocalWifi()
     val bluetoothOn = rememberLocalBluetooth()
     val charging = rememberLocalCharging()
+    val thermalHigh = thermal?.highTemperature == true
 
     Column(
         modifier = modifier
@@ -473,7 +251,7 @@ private fun DebugInfoPanel(
         }
         Spacer(Modifier.height(6.dp))
 
-        // 中部：药丸
+        // 中部：三段药丸
         Row(
             modifier = Modifier
                 .clip(RoundedCornerShape(50))
@@ -504,10 +282,17 @@ private fun DebugInfoPanel(
         }
         Spacer(Modifier.height(4.dp))
         Text(
-            text = if (recording) {
-                I18n.t("正在录制") + " " + String.format(Locale.US, "%02d:%02d", recordSeconds / 60, recordSeconds % 60)
-            } else {
-                I18n.t("未在录制")
+            text = when {
+                recordState is RecordState.Failed -> I18n.t("录制出错")
+                recording -> {
+                    I18n.t("正在录制") + " " + String.format(
+                        Locale.US,
+                        "%02d:%02d",
+                        recordSeconds / 60,
+                        recordSeconds % 60,
+                    )
+                }
+                else -> I18n.t("未在录制")
             },
             color = if (recording) Color(0xFFE5484D) else Color(0xFFBDBDBD),
             fontSize = 13.sp,
@@ -522,17 +307,21 @@ private fun DebugInfoPanel(
             fontSize = 12.sp,
             modifier = Modifier
                 .clip(RoundedCornerShape(50))
-                .clickable { onStopAll() }
-                .padding(horizontal = 10.dp, vertical = 4.dp),
+                .background(Color(0x1F90CAF9))
+                .padding(horizontal = 10.dp, vertical = 4.dp)
+                .clickable { onStopAll() },
         )
 
         Spacer(Modifier.weight(1f))
 
         // 提示
-        if (thermal?.highTemperature == true) {
+        if (thermalHigh) {
             WarnChip(I18n.t("负载过重"), Color(0xFFFF9800))
         }
-        if (missing > 0) {
+        if (disabledHardware.isNotBlank()) {
+            WarnChip(disabledHardware, Color(0xFFFF9800))
+        }
+        if (missing > 0 && notifyMissing) {
             WarnChip(I18n.t("缺少权限") + " $missing", Color(0xFFFF9800))
         }
 
@@ -578,17 +367,7 @@ private fun DebugInfoPanel(
     }
 }
 
-@Composable
-private fun MetricIconCell(
-    icon: androidx.compose.ui.graphics.vector.ImageVector,
-    tint: Color,
-    value: String,
-) {
-    Column(horizontalAlignment = Alignment.CenterHorizontally) {
-        Icon(icon, contentDescription = null, tint = tint, modifier = Modifier.size(14.dp))
-        Text(value, color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.Medium)
-    }
-}
+// ---- 状态采集小工具 ----
 
 @Composable
 private fun StatusDot(label: String, on: Boolean, color: Color) {
@@ -609,6 +388,39 @@ private fun StatusDot(label: String, on: Boolean, color: Color) {
 }
 
 @Composable
+private fun MetricCell(label: String, value: String) {
+    Column(horizontalAlignment = Alignment.CenterHorizontally) {
+        Text(label, color = Color(0xFF8C8C8C), fontSize = 10.sp, textAlign = TextAlign.Center)
+        Text(value, color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.Medium)
+    }
+}
+
+@Composable
+private fun MetricIconCell(
+    icon: androidx.compose.ui.graphics.vector.ImageVector,
+    tint: Color,
+    value: String,
+) {
+    Column(horizontalAlignment = Alignment.CenterHorizontally) {
+        Icon(icon, contentDescription = null, tint = tint, modifier = Modifier.size(14.dp))
+        Text(value, color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.Medium)
+    }
+}
+
+@Composable
+private fun WarnChip(text: String, tint: Color) {
+    Box(
+        modifier = Modifier
+            .padding(vertical = 2.dp)
+            .clip(RoundedCornerShape(50))
+            .background(tint.copy(alpha = 0.18f))
+            .padding(horizontal = 10.dp, vertical = 3.dp),
+    ) {
+        Text(text, color = tint, fontSize = 12.sp)
+    }
+}
+
+@Composable
 private fun PillCircle(
     icon: androidx.compose.ui.graphics.vector.ImageVector,
     tint: Color,
@@ -618,34 +430,13 @@ private fun PillCircle(
 ) {
     Box(
         modifier = Modifier
-            .size(38.dp)
-            .clip(RoundedCornerShape(50))
-            .background(if (primary) Color(0xFF2F6FED) else Color(0xFF2C2C2C))
+            .size(44.dp)
+            .clip(RoundedCornerShape(22.dp))
+            .background(if (primary) Color(0xFF2F6FED) else Color(0xFF2A2A2A))
             .clickable { onClick() },
         contentAlignment = Alignment.Center,
     ) {
-        Icon(icon, contentDescription = desc, tint = tint, modifier = Modifier.size(20.dp))
-    }
-}
-
-@Composable
-private fun WarnChip(text: String, color: Color) {
-    Text(
-        text = "! " + text,
-        color = color,
-        fontSize = 12.sp,
-        modifier = Modifier
-            .clip(RoundedCornerShape(50))
-            .background(color.copy(alpha = 0.18f))
-            .padding(horizontal = 10.dp, vertical = 3.dp),
-    )
-}
-
-@Composable
-private fun MetricCell(label: String, value: String) {
-    Column(horizontalAlignment = Alignment.CenterHorizontally) {
-        Text(label, color = Color(0xFF8C8C8C), fontSize = 10.sp, textAlign = TextAlign.Center)
-        Text(value, color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.Medium)
+        Icon(icon, contentDescription = desc, tint = tint, modifier = Modifier.size(22.dp))
     }
 }
 
@@ -671,9 +462,9 @@ private fun rememberLocalBluetooth(): Boolean {
     LaunchedEffect(Unit) {
         while (true) {
             on = runCatching {
-                val bm = context.getSystemService(android.bluetooth.BluetoothManager::class.java)
-                val adapter = bm?.adapter
-                adapter != null && hasPermission(context, android.Manifest.permission.BLUETOOTH_CONNECT) &&
+                val adapter = context.getSystemService(android.bluetooth.BluetoothManager::class.java)?.adapter
+                adapter != null &&
+                    hasPermission(context, android.Manifest.permission.BLUETOOTH_CONNECT) &&
                     adapter.isEnabled
             }.getOrDefault(false)
             kotlinx.coroutines.delay(5000)
@@ -692,13 +483,15 @@ private fun rememberLocalCharging(): Boolean {
             charging = runCatching {
                 val status = context.registerReceiver(
                     null,
-                    android.content.IntentFilter(android.content.Intent.ACTION_BATTERY_CHANGED),
+                    IntentFilterHolder,
                 )
-                val plugged = status?.getIntExtra(android.os.BatteryManager.EXTRA_PLUGGED, 0) ?: 0
-                plugged != 0
+                (status?.getIntExtra(android.os.BatteryManager.EXTRA_PLUGGED, 0) ?: 0) != 0
             }.getOrDefault(false)
             kotlinx.coroutines.delay(5000)
         }
     }
     return charging
 }
+
+private val IntentFilterHolder =
+    android.content.IntentFilter(android.content.Intent.ACTION_BATTERY_CHANGED)

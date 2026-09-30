@@ -49,10 +49,10 @@ import androidx.compose.material.icons.filled.FlashAuto
 import androidx.compose.material.icons.filled.FlashOff
 import androidx.compose.material.icons.filled.FlashOn
 import androidx.compose.material.icons.filled.FlipCameraAndroid
+import androidx.compose.material.icons.filled.BugReport
 import androidx.compose.material.icons.filled.History
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.ScreenRotation
-import androidx.compose.material.icons.filled.BugReport
 import androidx.compose.material.icons.filled.Sensors
 import androidx.compose.material.icons.filled.SensorsOff
 import androidx.compose.material.icons.filled.Settings
@@ -1100,7 +1100,8 @@ fun MonitorScreen() {
         val act = context as? Activity
         if (act != null) {
             act.requestedOrientation = when (screen) {
-                AppScreen.Preview -> ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
+                // 调试页按 ASCII 设计默认横屏（依重力）
+                AppScreen.Preview, AppScreen.Debug -> ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
                 else -> ActivityInfo.SCREEN_ORIENTATION_PORTRAIT
             }
         }
@@ -1114,7 +1115,8 @@ fun MonitorScreen() {
 
     LaunchedEffect(screen, cameraGranted) {
         when (screen) {
-            AppScreen.Preview -> {
+            // 调试页基于标准录制界面，继续使用同一套相机与录制状态
+            AppScreen.Preview, AppScreen.Debug -> {
                 if (!cameraGranted) return@LaunchedEffect
                 val id = selectedCameraId
                 if (id != null) {
@@ -1220,15 +1222,7 @@ fun MonitorScreen() {
                         verticalArrangement = Arrangement.SpaceBetween,
                         horizontalAlignment = Alignment.CenterHorizontally,
                     ) {
-                        if (appSettings.debugStart) {
-                            // 调试模式：角标固定为 debug 图标，点击回到调试页
-                            CircleIconButton(
-                                icon = Icons.Filled.BugReport,
-                                onClick = { screen = AppScreen.Debug },
-                                background = Color.DarkGray,
-                                foreground = Color(0xFF66BB6A),
-                            )
-                        } else if (recording) {
+                        if (recording) {
                             CircleIconButton(
                                 icon = Icons.Filled.Videocam,
                                 onClick = {},
@@ -1324,8 +1318,6 @@ fun MonitorScreen() {
                     onRotateToPortrait = onRotateToPortrait,
                     onOpenHistory = { guardBiometric(AppScreen.History) { screen = AppScreen.History } },
                     onOpenSettings = { guardBiometric(AppScreen.Settings) { screen = AppScreen.Settings } },
-                    debugMode = appSettings.debugStart,
-                    onOpenDebug = { guardBiometric(AppScreen.Debug) { screen = AppScreen.Debug } },
                 )
                 RightPanel(
                     modifier = Modifier
@@ -1379,6 +1371,34 @@ fun MonitorScreen() {
                 },
             )
             AppScreen.Debug -> DebugScreen(
+                cameraGranted = cameraGranted,
+                cameraDisabled = !appSettings.cameraEnabled,
+                previewView = previewView,
+                overlayOn = overlayActive,
+                overlayEnabled = overlayEnabled,
+                onRequest = { permissionLauncher.launch(REQUIRED_PERMISSIONS) },
+                recording = recording,
+                monitoring = monitoring,
+                recordSeconds = recordSeconds,
+                missingCount = missingCount,
+                disabledHardware = disabledHardware,
+                notifyMissing = appSettings.notifyMissingPerm,
+                recordState = recordState,
+                torchMode = torchMode,
+                onSetTorch = onSetTorch,
+                cameraItems = cameraItems,
+                selectedCameraId = selectedCameraId,
+                onSelectCamera = onSelectCamera,
+                started = started,
+                onToggleOverlay = onToggleOverlay,
+                onToggleRecord = onToggleRecord,
+                onStartBoth = onStartBoth,
+                onToggleMonitor = onToggleMonitor,
+                onStopAll = onStopAll,
+                onRequestLocation = onRequestLocation,
+                onRotateToPortrait = onRotateToPortrait,
+                onOpenHistory = { guardBiometric(AppScreen.History) { screen = AppScreen.History } },
+                onOpenSettings = { guardBiometric(AppScreen.Settings) { screen = AppScreen.Settings } },
                 onExit = {
                     // 退出调试模式时清掉调试标志，避免标准预览残留 debug 角标
                     navScope.launch {
@@ -1437,7 +1457,7 @@ fun MonitorScreen() {
 }
 
 @Composable
-private fun PreviewAndControls(
+internal fun PreviewAndControls(
     modifier: Modifier = Modifier,
     cameraGranted: Boolean,
     cameraDisabled: Boolean,
@@ -1456,8 +1476,8 @@ private fun PreviewAndControls(
     onRotateToPortrait: () -> Unit,
     onOpenHistory: () -> Unit,
     onOpenSettings: () -> Unit,
-    debugMode: Boolean,
-    onOpenDebug: () -> Unit,
+    debugMode: Boolean = false,
+    onExitDebug: () -> Unit = {},
 ) {
     BoxWithConstraints(modifier = modifier.clipToBounds()) {
         val chromeHeight = 44.dp + 51.dp
@@ -1477,10 +1497,10 @@ private fun PreviewAndControls(
                 horizontalArrangement = Arrangement.SpaceBetween,
             ) {
                 if (debugMode) {
-                    // 调试模式：角标固定为 debug 图标，点击回到调试页
+                    // 调试态：左上角换成 debug 图标（标准页保持监测图标不变）
                     CircleIconButton(
                         icon = Icons.Filled.BugReport,
-                        onClick = onOpenDebug,
+                        onClick = onExitDebug,
                         background = Color.DarkGray,
                         foreground = Color(0xFF66BB6A),
                     )

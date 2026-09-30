@@ -667,4 +667,5 @@ val ZH_EN: Map<String, String> = mapOf(
     "调试模式：停止监测" to "Debug: monitoring stopped",
     "调试模式：切换摄像头" to "Debug: camera switched",
     "调试模式：结束录制与监测" to "Debug: recording & monitoring stopped",
+    "录制出错" to "Recording error",
 )
