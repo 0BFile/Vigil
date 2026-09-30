@@ -50,6 +50,7 @@ import androidx.compose.material.icons.filled.FlashOff
 import androidx.compose.material.icons.filled.FlashOn
 import androidx.compose.material.icons.filled.FlipCameraAndroid
 import androidx.compose.material.icons.filled.BugReport
+import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.History
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.ScreenRotation
@@ -1029,6 +1030,7 @@ fun MonitorScreen() {
         Unit
     }
 
+    var pendingSettingsGroup by remember { mutableStateOf<String?>(null) }
     var screen by rememberSaveable(
         stateSaver = listSaver<AppScreen, String>(
             save = { screenValue ->
@@ -1096,6 +1098,16 @@ fun MonitorScreen() {
         }
     }
 
+    // 返回键：调试模式下退出调试并回到设置-高级页
+    BackHandler(enabled = screen == AppScreen.Debug) {
+        navScope.launch {
+            settingsRepo.setDebugStart(false)
+            settingsRepo.setDiagEnabled(false)
+        }
+        pendingSettingsGroup = "experimental"
+        screen = AppScreen.Settings
+    }
+
     LaunchedEffect(screen) {
         val act = context as? Activity
         if (act != null) {
@@ -1138,6 +1150,204 @@ fun MonitorScreen() {
         cn.oarc.sleepymonitor.ui.i18n.LocalStrings provides
             cn.oarc.sleepymonitor.ui.i18n.stringsFor(appSettings.language),
     ) {
+        /** 标准预览布局：预览页与调试页共用，保证元素宽度一致。 */
+        /** panel = 预览页 RightPanel / 调试页 DebugInfoPanel */
+        val previewLayout: @Composable (
+            panel: @Composable (Modifier) -> Unit,
+            debugMode: Boolean,
+            onExitDebug: () -> Unit,
+        ) -> Unit = { panel, debugMode, onExitDebug ->
+            if (isPortrait) {
+                Box(modifier = Modifier.fillMaxSize()) {
+                Column(
+                    modifier = Modifier
+                        .fillMaxSize()                .background(pvBg()),
+                ) {
+                    Spacer(Modifier.height(CUTOUT_BUFFER))
+                    BoxWithConstraints(modifier = Modifier.fillMaxWidth()) {
+                        val previewWidth = maxWidth - SIDE_COLUMN_WIDTH * 2
+                        val sectionWidth = previewWidth + SIDE_COLUMN_WIDTH * 2
+                        val rowHeight = minOf(maxHeight, previewWidth * 4f / 3f)
+                        Row(
+                            modifier = Modifier
+                                .height(rowHeight)
+                                .width(sectionWidth),
+                        ) {
+                            Column(
+                                modifier = Modifier
+                                    .width(SIDE_COLUMN_WIDTH)
+                                    .fillMaxHeight(),
+                                verticalArrangement = Arrangement.SpaceBetween,
+                                horizontalAlignment = Alignment.CenterHorizontally,
+                            ) {
+                                FlashlightButton(torchMode = torchMode, onSetTorch = onSetTorch)
+                                if (!started) {
+                                    CameraSelectColumn(
+                                        items = cameraItems,
+                                        selectedId = selectedCameraId,
+                                        onSelect = onSelectCamera,
+                                    )
+                                }
+                                when {
+                                    !started ->
+                                        CircleIconButton(
+                                            icon = Icons.Filled.Settings,
+                                            onClick = { guardBiometric(AppScreen.Settings) { screen = AppScreen.Settings } },
+                                        )
+                                    overlayEnabled ->
+                                        CircleIconButton(
+                                            icon = Icons.Filled.Smartphone,
+                                            onClick = onToggleOverlay,
+                                            active = overlayOn,
+                                        )
+                                }
+                            }
+                            PreviewArea(
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .fillMaxHeight(),
+                                cameraGranted = cameraGranted,
+                                cameraDisabled = !appSettings.cameraEnabled,
+                                previewView = previewView,
+                                onRequest = { permissionLauncher.launch(REQUIRED_PERMISSIONS) },
+                                isPortrait = true,
+                            )
+                            Column(
+                                modifier = Modifier
+                                    .width(SIDE_COLUMN_WIDTH)
+                                    .fillMaxHeight(),
+                                verticalArrangement = Arrangement.SpaceBetween,
+                                horizontalAlignment = Alignment.CenterHorizontally,
+                            ) {
+                                if (debugMode) {
+                                    // 调试态：右上角 debug 图标，下方 "×" 退出调试模式
+                                    Column(
+                                        horizontalAlignment = Alignment.CenterHorizontally,
+                                        verticalArrangement = Arrangement.spacedBy(6.dp),
+                                    ) {
+                                        CircleIconButton(
+                                            icon = Icons.Filled.BugReport,
+                                            onClick = onExitDebug,
+                                            background = Color.DarkGray,
+                                            foreground = Color(0xFF66BB6A),
+                                        )
+                                        CircleIconButton(
+                                            icon = Icons.Filled.Close,
+                                            onClick = onExitDebug,
+                                            background = Color.DarkGray,
+                                            foreground = Color.White,
+                                        )
+                                    }
+                                } else if (recording) {
+                                    CircleIconButton(
+                                        icon = Icons.Filled.Videocam,
+                                        onClick = {},
+                                        background = Color.DarkGray,
+                                        foreground = Color.White,
+                                    )
+                                } else if (monitoring) {
+                                    CircleIconButton(
+                                        icon = Icons.Filled.Sensors,
+                                        onClick = {},
+                                        background = Color.DarkGray,
+                                        foreground = Color.White,
+                                    )
+                                } else {
+                                    CircleIconButton(
+                                        icon = Icons.Filled.History,
+                                        onClick = { guardBiometric(AppScreen.History) { screen = AppScreen.History } },
+                                    )
+                                }
+                                if (!started) {
+                                    CircleIconButton(
+                                        icon = Icons.Filled.ScreenRotation,
+                                        onClick = onRotateToLandscape,
+                                    )
+                                }
+                            }
+                        }
+                    }
+                    panel(
+                        Modifier
+                            .fillMaxWidth()
+                            .weight(1f),
+                    )
+                     Spacer(Modifier.height(CUTOUT_BUFFER))
+                }
+                if (overlayActive) {
+                    OverlayScrim(onTap = {
+            if (appSettings.overlayMode == "tap_lock_exit") {
+                runCatching {
+                    val dpm = context.getSystemService(Context.DEVICE_POLICY_SERVICE) as android.app.admin.DevicePolicyManager
+                    dpm.lockNow()
+                }
+                overlayOn = false
+                (context as? Activity)?.finishAffinity()
+            } else {
+                overlayOn = false
+            }
+        })
+                }
+                }
+            } else {
+                Box(modifier = Modifier.fillMaxSize()) {
+                Column(
+                    modifier = Modifier
+                        .fillMaxSize()                .background(pvBg()),
+                ) {
+                    Row(
+                        modifier = Modifier
+                            .weight(1f)
+                            .fillMaxWidth(),
+                    ) {
+                        Spacer(Modifier.width(LONG_SIDE_MARGIN))
+                        PreviewAndControls(
+                            modifier = Modifier
+                                .fillMaxHeight(),
+                            cameraGranted = cameraGranted,
+                            cameraDisabled = !appSettings.cameraEnabled,
+                            previewView = previewView,
+                            overlayOn = overlayActive,
+                            overlayEnabled = overlayEnabled,
+                            onRequest = { permissionLauncher.launch(REQUIRED_PERMISSIONS) },
+                            recording = recording,
+                            torchMode = torchMode,
+                            onSetTorch = onSetTorch,
+                            cameraItems = cameraItems,
+                            selectedCameraId = selectedCameraId,
+                            onSelectCamera = onSelectCamera,
+                            started = started,
+                            onToggleOverlay = onToggleOverlay,
+                            onRotateToPortrait = onRotateToPortrait,
+                            onOpenHistory = { guardBiometric(AppScreen.History) { screen = AppScreen.History } },
+                            onOpenSettings = { guardBiometric(AppScreen.Settings) { screen = AppScreen.Settings } },
+                        )
+                        panel(
+                            Modifier
+                                .weight(1f)
+                                .fillMaxHeight(),
+                        )
+                        Spacer(Modifier.width(CUTOUT_BUFFER))
+                    }
+                }
+                if (overlayActive) {
+                    OverlayScrim(onTap = {
+            if (appSettings.overlayMode == "tap_lock_exit") {
+                runCatching {
+                    val dpm = context.getSystemService(Context.DEVICE_POLICY_SERVICE) as android.app.admin.DevicePolicyManager
+                    dpm.lockNow()
+                }
+                overlayOn = false
+                (context as? Activity)?.finishAffinity()
+            } else {
+                overlayOn = false
+            }
+        })
+                }
+                }
+                }
+        }
+
         AnimatedContent(
             targetState = screen,
             transitionSpec = {
@@ -1160,208 +1370,35 @@ fun MonitorScreen() {
         ) { sc ->
         androidx.compose.runtime.CompositionLocalProvider(LocalScreenTorch provides screenTorch) {
         when (sc) {
-            AppScreen.Preview -> if (isPortrait) {
-        Box(modifier = Modifier.fillMaxSize()) {
-        Column(
-            modifier = Modifier
-                .fillMaxSize()                .background(pvBg()),
-        ) {
-            Spacer(Modifier.height(CUTOUT_BUFFER))
-            BoxWithConstraints(modifier = Modifier.fillMaxWidth()) {
-                val previewWidth = maxWidth - SIDE_COLUMN_WIDTH * 2
-                val sectionWidth = previewWidth + SIDE_COLUMN_WIDTH * 2
-                val rowHeight = minOf(maxHeight, previewWidth * 4f / 3f)
-                Row(
-                    modifier = Modifier
-                        .height(rowHeight)
-                        .width(sectionWidth),
-                ) {
-                    Column(
-                        modifier = Modifier
-                            .width(SIDE_COLUMN_WIDTH)
-                            .fillMaxHeight(),
-                        verticalArrangement = Arrangement.SpaceBetween,
-                        horizontalAlignment = Alignment.CenterHorizontally,
-                    ) {
-                        FlashlightButton(torchMode = torchMode, onSetTorch = onSetTorch)
-                        if (!started) {
-                            CameraSelectColumn(
-                                items = cameraItems,
-                                selectedId = selectedCameraId,
-                                onSelect = onSelectCamera,
-                            )
-                        }
-                        when {
-                            !started ->
-                                CircleIconButton(
-                                    icon = Icons.Filled.Settings,
-                                    onClick = { guardBiometric(AppScreen.Settings) { screen = AppScreen.Settings } },
-                                )
-                            overlayEnabled ->
-                                CircleIconButton(
-                                    icon = Icons.Filled.Smartphone,
-                                    onClick = onToggleOverlay,
-                                    active = overlayOn,
-                                )
-                        }
-                    }
-                    PreviewArea(
-                        modifier = Modifier
-                            .weight(1f)
-                            .fillMaxHeight(),
-                        cameraGranted = cameraGranted,
-                        cameraDisabled = !appSettings.cameraEnabled,
-                        previewView = previewView,
-                        onRequest = { permissionLauncher.launch(REQUIRED_PERMISSIONS) },
-                        isPortrait = true,
+            AppScreen.Preview -> previewLayout(
+                { m ->
+                    RightPanel(
+                        modifier = m,
+                        recording = recording,
+                        monitoring = monitoring,
+                        recordSeconds = recordSeconds,
+                        missingCount = missingCount,
+                        topPadding = 0.dp,
+                        disabledHardware = disabledHardware,
+                        notifyMissing = appSettings.notifyMissingPerm,
+                        recordState = recordState,
+                        onToggleRecord = onToggleRecord,
+                        onStartBoth = onStartBoth,
+                        onToggleMonitor = onToggleMonitor,
+                        onStopAll = onStopAll,
+                        onRequestLocation = onRequestLocation,
                     )
-                    Column(
-                        modifier = Modifier
-                            .width(SIDE_COLUMN_WIDTH)
-                            .fillMaxHeight(),
-                        verticalArrangement = Arrangement.SpaceBetween,
-                        horizontalAlignment = Alignment.CenterHorizontally,
-                    ) {
-                        if (recording) {
-                            CircleIconButton(
-                                icon = Icons.Filled.Videocam,
-                                onClick = {},
-                                background = Color.DarkGray,
-                                foreground = Color.White,
-                            )
-                        } else if (monitoring) {
-                            CircleIconButton(
-                                icon = Icons.Filled.Sensors,
-                                onClick = {},
-                                background = Color.DarkGray,
-                                foreground = Color.White,
-                            )
-                        } else {
-                            CircleIconButton(
-                                icon = Icons.Filled.History,
-                                onClick = { guardBiometric(AppScreen.History) { screen = AppScreen.History } },
-                            )
-                        }
-                        if (!started) {
-                            CircleIconButton(
-                                icon = Icons.Filled.ScreenRotation,
-                                onClick = onRotateToLandscape,
-                            )
-                        }
-                    }
-                }
-            }
-            RightPanel(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .weight(1f),
-                recording = recording,
-                monitoring = monitoring,
-                recordSeconds = recordSeconds,
-                missingCount = missingCount,
-                topPadding = 0.dp,
-                    disabledHardware = disabledHardware,
-                    notifyMissing = appSettings.notifyMissingPerm,
-                recordState = recordState,
-                    onToggleRecord = onToggleRecord,
-                    onStartBoth = onStartBoth,
-                    onToggleMonitor = onToggleMonitor,
-                    onStopAll = onStopAll,
-                     onRequestLocation = onRequestLocation,
-              )
-             Spacer(Modifier.height(CUTOUT_BUFFER))
-        }
-        if (overlayActive) {
-            OverlayScrim(onTap = {
-    if (appSettings.overlayMode == "tap_lock_exit") {
-        runCatching {
-            val dpm = context.getSystemService(Context.DEVICE_POLICY_SERVICE) as android.app.admin.DevicePolicyManager
-            dpm.lockNow()
-        }
-        overlayOn = false
-        (context as? Activity)?.finishAffinity()
-    } else {
-        overlayOn = false
-    }
-})
-        }
-        }
-    } else {
-        Box(modifier = Modifier.fillMaxSize()) {
-        Column(
-            modifier = Modifier
-                .fillMaxSize()                .background(pvBg()),
-        ) {
-            Row(
-                modifier = Modifier
-                    .weight(1f)
-                    .fillMaxWidth(),
-            ) {
-                Spacer(Modifier.width(LONG_SIDE_MARGIN))
-                PreviewAndControls(
-                    modifier = Modifier
-                        .fillMaxHeight(),
-                    cameraGranted = cameraGranted,
-                    cameraDisabled = !appSettings.cameraEnabled,
-                    previewView = previewView,
-                    overlayOn = overlayActive,
-                    overlayEnabled = overlayEnabled,
-                    onRequest = { permissionLauncher.launch(REQUIRED_PERMISSIONS) },
-                    recording = recording,
-                    torchMode = torchMode,
-                    onSetTorch = onSetTorch,
-                    cameraItems = cameraItems,
-                    selectedCameraId = selectedCameraId,
-                    onSelectCamera = onSelectCamera,
-                    started = started,
-                    onToggleOverlay = onToggleOverlay,
-                    onRotateToPortrait = onRotateToPortrait,
-                    onOpenHistory = { guardBiometric(AppScreen.History) { screen = AppScreen.History } },
-                    onOpenSettings = { guardBiometric(AppScreen.Settings) { screen = AppScreen.Settings } },
-                )
-                RightPanel(
-                    modifier = Modifier
-                        .weight(1f)
-                        .fillMaxHeight(),
-                    recording = recording,
-                    monitoring = monitoring,
-                    recordSeconds = recordSeconds,
-                    missingCount = missingCount,
-                    topPadding = 0.dp,
-                    disabledHardware = disabledHardware,
-                    notifyMissing = appSettings.notifyMissingPerm,
-                    recordState = recordState,
-                    onToggleRecord = onToggleRecord,
-                    onStartBoth = onStartBoth,
-                    onToggleMonitor = onToggleMonitor,
-                    onStopAll = onStopAll,
-                    onRequestLocation = onRequestLocation,
-                )
-                Spacer(Modifier.width(CUTOUT_BUFFER))
-            }
-        }
-        if (overlayActive) {
-            OverlayScrim(onTap = {
-    if (appSettings.overlayMode == "tap_lock_exit") {
-        runCatching {
-            val dpm = context.getSystemService(Context.DEVICE_POLICY_SERVICE) as android.app.admin.DevicePolicyManager
-            dpm.lockNow()
-        }
-        overlayOn = false
-        (context as? Activity)?.finishAffinity()
-    } else {
-        overlayOn = false
-    }
-})
-        }
-        }
-        }
+                },
+                false,
+                {},
+            )
             is AppScreen.History -> HistoryScreen(
                 onBack = { screen = AppScreen.Preview },
                 onOpenDetail = { s2 -> screen = AppScreen.Detail(s2) },
             )
             AppScreen.Settings -> SettingsScreen(
                 onBack = { screen = AppScreen.Preview },
+                settingsGroup = pendingSettingsGroup,
                 onEnterDebug = {
                     navScope.launch {
                         settingsRepo.setDebugStart(true)
@@ -1370,49 +1407,44 @@ fun MonitorScreen() {
                     screen = AppScreen.Debug
                 },
             )
-            AppScreen.Debug -> DebugScreen(
-                cameraGranted = cameraGranted,
-                cameraDisabled = !appSettings.cameraEnabled,
-                previewView = previewView,
-                overlayOn = overlayActive,
-                overlayEnabled = overlayEnabled,
-                onRequest = { permissionLauncher.launch(REQUIRED_PERMISSIONS) },
-                recording = recording,
-                monitoring = monitoring,
-                recordSeconds = recordSeconds,
-                missingCount = missingCount,
-                disabledHardware = disabledHardware,
-                notifyMissing = appSettings.notifyMissingPerm,
-                recordState = recordState,
-                torchMode = torchMode,
-                onSetTorch = onSetTorch,
-                cameraItems = cameraItems,
-                selectedCameraId = selectedCameraId,
-                onSelectCamera = onSelectCamera,
-                started = started,
-                onToggleOverlay = onToggleOverlay,
-                onToggleRecord = onToggleRecord,
-                onStartBoth = onStartBoth,
-                onToggleMonitor = onToggleMonitor,
-                onStopAll = onStopAll,
-                onRequestLocation = onRequestLocation,
-                onRotateToPortrait = onRotateToPortrait,
-                onOpenHistory = { guardBiometric(AppScreen.History) { screen = AppScreen.History } },
-                onOpenSettings = { guardBiometric(AppScreen.Settings) { screen = AppScreen.Settings } },
-                onExit = {
-                    // 退出调试模式时清掉调试标志，避免标准预览残留 debug 角标
+            AppScreen.Debug -> previewLayout(
+                { m ->
+                    DebugInfoPanel(
+                        modifier = m,
+                        isLandscape = !isPortrait,
+                        recording = recording,
+                        monitoring = monitoring,
+                        recordSeconds = recordSeconds,
+                        missingCount = missingCount,
+                        disabledHardware = disabledHardware,
+                        notifyMissing = appSettings.notifyMissingPerm,
+                        recordState = recordState,
+                        onToggleRecord = onToggleRecord,
+                        onStartBoth = onStartBoth,
+                        onToggleMonitor = onToggleMonitor,
+                        // 结束后保持调试模式，不跳转页面
+                        onStopAll = onStopAll,
+                    )
+                },
+                true,
+                {
+                    // 退出调试模式：清掉调试标志并回到设置-高级页
                     navScope.launch {
                         settingsRepo.setDebugStart(false)
                         settingsRepo.setDiagEnabled(false)
                     }
+                    pendingSettingsGroup = "experimental"
                     screen = AppScreen.Settings
                 },
             )
+
             is AppScreen.Detail -> HistoryDetailScreen(
                 itemId = sc.itemId,
                 onBack = { screen = AppScreen.History },
             )
         }
+        // 一次性标记：设置页组合后清空，避免下次进设置又被跳到高级页
+        LaunchedEffect(Unit) { pendingSettingsGroup = null }
         }
         }
         if (showOverlayConfirm) {
@@ -1497,13 +1529,22 @@ internal fun PreviewAndControls(
                 horizontalArrangement = Arrangement.SpaceBetween,
             ) {
                 if (debugMode) {
-                    // 调试态：左上角换成 debug 图标（标准页保持监测图标不变）
-                    CircleIconButton(
-                        icon = Icons.Filled.BugReport,
-                        onClick = onExitDebug,
-                        background = Color.DarkGray,
-                        foreground = Color(0xFF66BB6A),
-                    )
+                    // 调试态：左上角 debug 图标，其右方为 "×"（退出调试模式）
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        CircleIconButton(
+                            icon = Icons.Filled.BugReport,
+                            onClick = onExitDebug,
+                            background = Color.DarkGray,
+                            foreground = Color(0xFF66BB6A),
+                        )
+                        Spacer(Modifier.width(8.dp))
+                        CircleIconButton(
+                            icon = Icons.Filled.Close,
+                            onClick = onExitDebug,
+                            background = Color.DarkGray,
+                            foreground = Color.White,
+                        )
+                    }
                 } else if (recording) {
                     CircleIconButton(
                         icon = Icons.Filled.Videocam,

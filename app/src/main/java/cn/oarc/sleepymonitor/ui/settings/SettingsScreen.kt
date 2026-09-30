@@ -175,13 +175,20 @@ private fun SamplingNotice(cameraOff: Boolean, audioOff: Boolean) {
 }
 
 @Composable
-fun SettingsScreen(onBack: () -> Unit, onEnterDebug: () -> Unit) {
+fun SettingsScreen(
+    onBack: () -> Unit,
+    onEnterDebug: () -> Unit,
+    settingsGroup: String? = null,
+) {
     val context = LocalContext.current
     val repo = remember { SettingsRepository(context.applicationContext) }
     val scope = rememberCoroutineScope()
     val settings by repo.settings.collectAsState(initial = AppSettings())
     var query by remember { mutableStateOf("") }
-    var openGroup by remember { mutableStateOf<String?>(null) }
+    var openGroup by remember { mutableStateOf<String?>(settingsGroup) }
+    LaunchedEffect(settingsGroup) {
+        if (settingsGroup != null) openGroup = settingsGroup
+    }
 
     val strings = LocalStrings.current
     val filtered = settingsGroups().filter { g ->

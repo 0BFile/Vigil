@@ -55,149 +55,14 @@ import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
 
-/**
- * 调试模式页：**基于标准录制界面**（复用 [PreviewAndControls]，共享同一套相机/录制/监测状态），
- * 按 dev-describe「调试模式 MainActivity - Debug」把右侧/下方面板换成调试信息面板。
- *
- * 横屏 = 标准视频列(左) + 调试面板(右)；竖屏 = 标准视频列(上) + 调试面板(下)。
- * 面板自上而下：日期/时间/状态(固定高度) → 录制·综合·监测 三段药丸 + 录制状态与时长
- * → 压力/权限提示 → 坐标 · FPS · SoC 温度 · 网络/蓝牙/电量。
- * 结束录制或监测只停止对应功能，**保持调试模式**；点左上/右上 debug 图标才退出。
- */
-@Composable
-fun DebugScreen(
-    cameraGranted: Boolean,
-    cameraDisabled: Boolean,
-    previewView: PreviewView,
-    overlayOn: Boolean,
-    overlayEnabled: Boolean,
-    onRequest: () -> Unit,
-    recording: Boolean,
-    monitoring: Boolean,
-    recordSeconds: Long,
-    missingCount: Int,
-    disabledHardware: String,
-    notifyMissing: Boolean,
-    recordState: RecordState,
-    torchMode: Int,
-    onSetTorch: (Int) -> Unit,
-    cameraItems: List<CameraItem>,
-    selectedCameraId: String?,
-    onSelectCamera: (String) -> Unit,
-    started: Boolean,
-    onToggleOverlay: () -> Unit,
-    onToggleRecord: () -> Unit,
-    onStartBoth: () -> Unit,
-    onToggleMonitor: () -> Unit,
-    onStopAll: () -> Unit,
-    onRequestLocation: () -> Unit,
-    onRotateToPortrait: () -> Unit,
-    onOpenHistory: () -> Unit,
-    onOpenSettings: () -> Unit,
-    onExit: () -> Unit,
-) {
-    val config = LocalConfiguration.current
-    val isLandscape = config.screenWidthDp > config.screenHeightDp
-
-    // 面板时钟（每秒刷新，顺带让 FPS/温度等 RuntimeStats 读数重绘）
-    var tick by remember { mutableLongStateOf(System.currentTimeMillis()) }
-    LaunchedEffect(Unit) {
-        while (true) {
-            kotlinx.coroutines.delay(1000)
-            tick = System.currentTimeMillis()
-        }
-    }
-
-    val video: @Composable (Modifier) -> Unit = { m ->
-        PreviewAndControls(
-            modifier = m,
-            cameraGranted = cameraGranted,
-            cameraDisabled = cameraDisabled,
-            previewView = previewView,
-            overlayOn = overlayOn,
-            overlayEnabled = overlayEnabled,
-            onRequest = onRequest,
-            recording = recording,
-            torchMode = torchMode,
-            onSetTorch = onSetTorch,
-            cameraItems = cameraItems,
-            selectedCameraId = selectedCameraId,
-            onSelectCamera = onSelectCamera,
-            started = started,
-            onToggleOverlay = onToggleOverlay,
-            onRotateToPortrait = onRotateToPortrait,
-            onOpenHistory = onOpenHistory,
-            onOpenSettings = onOpenSettings,
-            // 调试态：左上角换成 debug 图标（标准页保持监测图标不变）
-            debugMode = true,
-            onExitDebug = onExit,
-        )
-    }
-
-    val panel: @Composable (Modifier) -> Unit = { m ->
-        DebugInfoPanel(
-            modifier = m,
-            isLandscape = isLandscape,
-            recording = recording,
-            monitoring = monitoring,
-            recordSeconds = recordSeconds,
-            now = tick,
-            missingCount = missingCount,
-            disabledHardware = disabledHardware,
-            notifyMissing = notifyMissing,
-            recordState = recordState,
-            onToggleRecord = onToggleRecord,
-            onStartBoth = onStartBoth,
-            onToggleMonitor = onToggleMonitor,
-            onStopAll = onStopAll,
-        )
-    }
-
-    if (isLandscape) {
-        // 横屏：标准视频列(左) + 调试面板(右)
-        Row(
-            modifier = Modifier
-                .fillMaxSize()
-                .background(Color.Black),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            video(Modifier.fillMaxHeight())
-            panel(
-                Modifier
-                    .width(300.dp)
-                    .fillMaxHeight(),
-            )
-        }
-    } else {
-        // 竖屏：标准视频列(上) + 调试面板(下)
-        Column(
-            modifier = Modifier
-                .fillMaxSize()
-                .background(Color.Black),
-        ) {
-            video(
-                Modifier
-                    .fillMaxWidth()
-                    .weight(1f),
-            )
-            panel(
-                Modifier
-                    .fillMaxWidth()
-                    .weight(1f),
-            )
-        }
-    }
-}
-
 /** 调试信息面板：日期/时间/状态 + 三段药丸 + 提示 + 指标行（坐标/FPS/温度/网络/蓝牙/电量） */
 @Composable
-private fun DebugInfoPanel(
+internal fun DebugInfoPanel(
     modifier: Modifier,
     isLandscape: Boolean,
     recording: Boolean,
     monitoring: Boolean,
     recordSeconds: Long,
-    now: Long,
     missingCount: Int,
     disabledHardware: String,
     notifyMissing: Boolean,
@@ -208,6 +73,14 @@ private fun DebugInfoPanel(
     onStopAll: () -> Unit,
 ) {
     val context = LocalContext.current
+    // 面板时钟：每秒刷新，顺带让 FPS/温度等 RuntimeStats 读数重绘
+    var now by remember { mutableLongStateOf(System.currentTimeMillis()) }
+    LaunchedEffect(Unit) {
+        while (true) {
+            kotlinx.coroutines.delay(1000)
+            now = System.currentTimeMillis()
+        }
+    }
     val battery = rememberBatteryLevel()
     val coords = rememberCoordinates { }
     val thermal = RuntimeStats.thermal
@@ -267,11 +140,16 @@ private fun DebugInfoPanel(
                 onClick = onToggleRecord,
             )
             PillCircle(
-                icon = Icons.Filled.PlayArrow,
-                tint = Color.White,
+                icon = if (recording || monitoring) Icons.Filled.Stop else Icons.Filled.PlayArrow,
+                tint = if (recording || monitoring) Color(0xFFFFC107) else Color.White,
                 primary = true,
-                desc = I18n.t("录制+监测综合开关"),
-                onClick = onStartBoth,
+                desc = if (recording || monitoring) {
+                    I18n.t("结束录制与监测")
+                } else {
+                    I18n.t("录制+监测综合开关")
+                },
+                // 已在录制/监测 -> 结束但保持调试模式；否则开始两者
+                onClick = { if (recording || monitoring) onStopAll() else onStartBoth() },
             )
             PillCircle(
                 icon = if (monitoring) Icons.Filled.Stop else Icons.Filled.MonitorHeart,
@@ -301,17 +179,6 @@ private fun DebugInfoPanel(
                 .background(if (recording) Color(0x33E5484D) else Color(0x1FBDBDBD))
                 .padding(horizontal = 12.dp, vertical = 3.dp),
         )
-        Text(
-            text = I18n.t("结束录制与监测"),
-            color = Color(0xFF90CAF9),
-            fontSize = 12.sp,
-            modifier = Modifier
-                .clip(RoundedCornerShape(50))
-                .background(Color(0x1F90CAF9))
-                .padding(horizontal = 10.dp, vertical = 4.dp)
-                .clickable { onStopAll() },
-        )
-
         Spacer(Modifier.weight(1f))
 
         // 提示
