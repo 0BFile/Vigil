@@ -784,19 +784,6 @@ fun MonitorScreen() {
         I18n.t("麦克风").takeIf { !appSettings.audioEnabled },
     ).joinToString("、")
 
-    LaunchedEffect(appSettings.cameraEnabled) {
-        if (!appSettings.cameraEnabled) {
-            cameraManager.release()
-        } else if (!recording) {
-            val id = selectedCameraId
-            if (id != null) {
-                cameraManager.bindCameraById(id, previewView, lifecycleOwner)
-            } else {
-                cameraManager.bindPreview(previewView, lifecycleOwner)
-            }
-        }
-    }
-
     val onToggleRecord = {
         if (recording) {
             RecordEventLogger.event("sys", I18n.t("录制结束"))
@@ -1126,19 +1113,18 @@ fun MonitorScreen() {
         }
     }
 
-    LaunchedEffect(screen, cameraGranted) {
-        when (screen) {
-            // 调试页基于标准录制界面，继续使用同一套相机与录制状态
-            AppScreen.Preview, AppScreen.Debug -> {
-                if (!cameraGranted) return@LaunchedEffect
-                val id = selectedCameraId
-                if (id != null) {
-                    cameraManager.bindCameraById(id, previewView, lifecycleOwner)
-                } else {
-                    cameraManager.bindPreview(previewView, lifecycleOwner)
-                }
-            }
-            else -> cameraManager.release()
+    // 只有预览/调试页才占用相机；进入设置、历史等页面立即释放
+    LaunchedEffect(screen, cameraGranted, appSettings.cameraEnabled) {
+        val cameraScreen = screen == AppScreen.Preview || screen == AppScreen.Debug
+        if (!cameraScreen || !cameraGranted || !appSettings.cameraEnabled) {
+            cameraManager.release()
+            return@LaunchedEffect
+        }
+        val id = selectedCameraId
+        if (id != null) {
+            cameraManager.bindCameraById(id, previewView, lifecycleOwner)
+        } else {
+            cameraManager.bindPreview(previewView, lifecycleOwner)
         }
     }
 

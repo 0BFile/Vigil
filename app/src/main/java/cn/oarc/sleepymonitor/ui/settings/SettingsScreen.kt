@@ -2141,6 +2141,16 @@ private fun PermissionsGroupPage(
     settings: AppSettings,
 ) {
     val context = LocalContext.current
+    // 从系统设置返回时刷新授权状态，避免「未授权/未加入白名单」提示残留
+    var refreshTick by remember { mutableIntStateOf(0) }
+    val lifecycleOwner = androidx.lifecycle.compose.LocalLifecycleOwner.current
+    androidx.compose.runtime.DisposableEffect(lifecycleOwner) {
+        val observer = androidx.lifecycle.LifecycleEventObserver { _, event ->
+            if (event == androidx.lifecycle.Lifecycle.Event.ON_RESUME) refreshTick++
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
+    }
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
         contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 12.dp, vertical = 8.dp),
@@ -2181,7 +2191,7 @@ private fun PermissionsGroupPage(
             )
         }
         items(PermissionCenter.items) { item ->
-            val granted = PermissionCenter.granted(context, item)
+            val granted = remember(item, refreshTick) { PermissionCenter.granted(context, item) }
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -2225,9 +2235,10 @@ private fun PermissionsGroupPage(
             }
         }
         item(key = "battery-guide") {
-            val pm = context.getSystemService(android.os.PowerManager::class.java)
-            val whitelisted = pm != null &&
-                pm.isIgnoringBatteryOptimizations(context.packageName)
+            val whitelisted = remember(refreshTick) {
+                val pm = context.getSystemService(android.os.PowerManager::class.java)
+                pm != null && pm.isIgnoringBatteryOptimizations(context.packageName)
+            }
             Row(
                 modifier = Modifier
                     .fillMaxWidth()

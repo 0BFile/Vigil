@@ -83,7 +83,6 @@ object PermissionCenter {
         ),
         Item("sms", I18n.t("发送短信权限"), android.Manifest.permission.SEND_SMS),
         Item("call", I18n.t("拨打电话权限"), android.Manifest.permission.CALL_PHONE),
-        Item("battery", I18n.t("电池优化白名单"), null),
         Item("accessibility", I18n.t("无障碍"), null, manualCheck = true),
     )
 

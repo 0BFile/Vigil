@@ -68,6 +68,8 @@ class CameraManager(private val context: Context) {
     private var activeRecording: Recording? = null
 
     private val analysisExecutor = Executors.newSingleThreadExecutor()
+    /** 绑定代号：release() 后自增，用于忽略已过期的异步绑定回调 */
+    private val bindGeneration = java.util.concurrent.atomic.AtomicInteger(0)
     private var analysis: ImageAnalysis? = null
     private var frameListener: ImageAnalysis.Analyzer? = null
     private var pendingFrameListener: ImageAnalysis.Analyzer? = null
@@ -128,6 +130,8 @@ class CameraManager(private val context: Context) {
     }
 
     fun release() {
+        // 作废尚未回调的异步绑定
+        bindGeneration.incrementAndGet()
         if (activeRecording != null) {
             stopRecording()
         }
@@ -297,7 +301,10 @@ class CameraManager(private val context: Context) {
             rebind(current, previewView, lifecycleOwner)
             return
         }
+        val generation = bindGeneration.get()
         providerFuture.addListener({
+            // release() 已发生：不要再把相机拉起来，否则设置/历史页会继续占用相机
+            if (bindGeneration.get() != generation) return@addListener
             provider = providerFuture.get().also { rebind(it, previewView, lifecycleOwner) }
         }, ContextCompat.getMainExecutor(context))
     }
