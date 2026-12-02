@@ -44,7 +44,6 @@ import androidx.compose.material.icons.filled.Share
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Slider
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -58,6 +57,14 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.buildAnnotatedString
+import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.withStyle
+import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.unit.dp
@@ -209,10 +216,16 @@ fun HistoryDetailScreen(
         )
     }
     val chips: @Composable (Modifier) -> Unit = { m ->
-        val currentSec = (positionFraction * duration).toInt()
+        // 当前状态：只显示播放点 ±0.5 秒内仍处于有效区间的事件
+        val posMs = (positionFraction * duration * 1000f).toLong()
         val nearLabels = item.events
-            .filter { it.startSec >= currentSec - 3 && it.startSec <= currentSec + 3 }
+            .filter { e ->
+                val startMs = e.startSec * 1000L
+                val endMs = (e.endSec ?: e.startSec) * 1000L
+                posMs >= startMs - 500L && posMs <= endMs + 500L
+            }
             .map { it.label }
+            .distinct()
         ChipsRow(modifier = m, labels = nearLabels)
     }
     val eventsSection: @Composable (Modifier) -> Unit = { m ->
@@ -243,14 +256,12 @@ fun HistoryDetailScreen(
                     .fillMaxWidth()
                     .aspectRatio(16f / 9f),
             )
-            Slider(
-                value = positionFraction,
-                onValueChange = { f ->
-                    seekTo((f * duration).toInt())
-                },
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 12.dp),
+            SegmentSeekBar(
+                positionFraction = positionFraction,
+                durationSec = duration,
+                events = item.events,
+                onSeek = { f -> seekTo((f * duration).toInt()) },
+                modifier = Modifier.fillMaxWidth(),
             )
             controls(Modifier.fillMaxWidth())
             chips(Modifier.padding(horizontal = 12.dp))
@@ -282,14 +293,12 @@ fun HistoryDetailScreen(
                     .padding(end = 4.dp),
             ) {
                 TopMenu(onBack = onBack, onShare = onShareItem, onDelete = onDeleteItem)
-                Slider(
-                    value = positionFraction,
-                    onValueChange = { f ->
-                        seekTo((f * duration).toInt())
-                    },
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 8.dp),
+                SegmentSeekBar(
+                    positionFraction = positionFraction,
+                    durationSec = duration,
+                    events = item.events,
+                    onSeek = { f -> seekTo((f * duration).toInt()) },
+                    modifier = Modifier.fillMaxWidth(),
                 )
                 controls(Modifier.fillMaxWidth())
                 chips(Modifier.padding(horizontal = 8.dp))
@@ -386,6 +395,81 @@ private fun ControlsRow(
             Icon(Icons.Filled.Fullscreen, contentDescription = null, tint = MaterialTheme.colorScheme.onSurface)
         }
     }
+}
+
+/**
+ * 分段进度条：用字符模拟进度条，
+ * 选中区间（事件覆盖的时段）用 "=" 表示，其余用 "+" 表示，
+ * 每段选中区间两端用括号包裹，整体两端也用括号，例如：
+ * (+++++(=====)+++++)
+ */
+@Composable
+private fun SegmentSeekBar(
+    modifier: Modifier = Modifier,
+    positionFraction: Float,
+    durationSec: Int,
+    events: List<HistoryEvent>,
+    onSeek: (Float) -> Unit,
+) {
+    val cellCount = 32
+    val marks = remember(events, durationSec) {
+        val selected = BooleanArray(cellCount)
+        val dur = durationSec.coerceAtLeast(1)
+        for (i in 0 until cellCount) {
+            val centerMs = ((i + 0.5f) / cellCount * dur * 1000f).toLong()
+            selected[i] = events.any { e ->
+                val startMs = e.startSec * 1000L - 500L
+                val endMs = (e.endSec ?: e.startSec) * 1000L + 500L
+                centerMs in startMs..endMs
+            }
+        }
+        selected
+    }
+    val bar = remember(marks) {
+        val plain = SpanStyle(color = Color(0xFF9E9E9E))
+        val equal = SpanStyle(color = Color(0xFF64B5F6), fontWeight = FontWeight.Bold)
+        buildAnnotatedString {
+            withStyle(plain) { append('(') }
+            var i = 0
+            while (i < cellCount) {
+                if (marks[i]) {
+                    withStyle(plain) { append('(') }
+                    while (i < cellCount && marks[i]) {
+                        withStyle(equal) { append('=') }
+                        i++
+                    }
+                    withStyle(plain) { append(')') }
+                } else {
+                    withStyle(plain) { append('+') }
+                    i++
+                }
+            }
+            withStyle(plain) { append(')') }
+        }
+    }
+    Text(
+        text = bar,
+        fontFamily = FontFamily.Monospace,
+        fontSize = 13.sp,
+        maxLines = 1,
+        softWrap = false,
+        modifier = modifier
+            .padding(horizontal = 8.dp, vertical = 6.dp)
+            .pointerInput(durationSec) {
+                detectTapGestures { off ->
+                    if (size.width > 0) {
+                        onSeek((off.x / size.width).coerceIn(0f, 1f))
+                    }
+                }
+            }
+            .pointerInput(durationSec) {
+                detectHorizontalDragGestures { change, _ ->
+                    if (size.width > 0) {
+                        onSeek((change.position.x / size.width).coerceIn(0f, 1f))
+                    }
+                }
+            },
+    )
 }
 
 @Composable
