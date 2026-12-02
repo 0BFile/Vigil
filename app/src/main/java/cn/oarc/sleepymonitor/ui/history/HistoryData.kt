@@ -78,6 +78,34 @@ object HistoryRepository {
 
     private val evTokenRegex = Regex("""(\w+)=(?:"([^"]*)"|(\S+))""")
 
+    /**
+     * 同一类型事件的最小分段间隔：只有距上一段结束 >= 2 秒才算新的一段。
+     * 间隔更短的相邻同类事件在展示时合并为一段（例如 00:01-00:02 与 00:03-00:04 -> 00:01-00:04）。
+     */
+    private const val EVENT_MERGE_GAP_MS = 2_000L
+
+    /** 合并同类型、间隔小于 [EVENT_MERGE_GAP_MS] 的相邻事件 */
+    private fun mergeAdjacent(
+        list: List<Triple<Long, Long, Pair<String, String>>>,
+    ): List<Triple<Long, Long, Pair<String, String>>> {
+        val out = ArrayList<Triple<Long, Long, Pair<String, String>>>(list.size)
+        list.forEach { ev ->
+            val last = out.lastOrNull()
+            val prevEnd = last?.let { ClockFmt.endMs(it.first, it.second) }
+            if (last != null && prevEnd != null &&
+                last.third.first == ev.third.first &&
+                last.third.second == ev.third.second &&
+                ev.first - prevEnd < EVENT_MERGE_GAP_MS
+            ) {
+                val newEnd = maxOf(prevEnd, ClockFmt.endMs(ev.first, ev.second))
+                out[out.lastIndex] = Triple(last.first, newEnd - last.first, last.third)
+            } else {
+                out.add(ev)
+            }
+        }
+        return out
+    }
+
     private fun typeLabelOf(type: String): String? = when (type) {
         "human" -> I18n.t("人形检测")
         "motion" -> I18n.t("画面变化")
@@ -195,6 +223,7 @@ object HistoryRepository {
             }
         }
         real.sortBy { it.first }
+        val merged = mergeAdjacent(real)
 
         val endLine = lines.lastOrNull { it.startsWith("END ") }
         if (endLine != null) {
@@ -204,11 +233,11 @@ object HistoryRepository {
                 ?: -1L
         }
         if (durationMs < 0) {
-            durationMs = real.lastOrNull()?.let { ClockFmt.endMs(it.second, it.first) } ?: 0L
+            durationMs = merged.lastOrNull()?.let { ClockFmt.endMs(it.second, it.first) } ?: 0L
         }
 
         val events = buildList {
-            real.forEach { (tMs, durMs, meta) ->
+            merged.forEach { (tMs, durMs, meta) ->
                 add(
                     HistoryEvent(
                         label = resolveLabel(meta.first, meta.second),
@@ -218,7 +247,7 @@ object HistoryRepository {
                     ),
                 )
             }
-            var cursorSec = real.lastOrNull()
+            var cursorSec = merged.lastOrNull()
                 ?.let { (ClockFmt.endMs(it.second, it.first) / 1000L).toInt() }
                 ?: 0
             legacyLabels.forEach { lbl ->
