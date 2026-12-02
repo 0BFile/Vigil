@@ -105,6 +105,22 @@ class CameraManager(private val context: Context) {
         recordFrameSkip = v
     }
 
+    /** 用户设定的录制帧率范围（设置-画面-帧率范围） */
+    private var targetFpsMin: Int = 15
+    private var targetFpsMax: Int = DEFAULT_RECORD_FPS
+
+    fun setTargetFpsRange(min: Int, max: Int) {
+        val hi = max.coerceIn(1, 60)
+        val lo = min.coerceIn(1, hi)
+        if (lo == targetFpsMin && hi == targetFpsMax) return
+        targetFpsMin = lo
+        targetFpsMax = hi
+        // 帧率是 VideoCapture 构建参数，需重新绑定才生效（录制中不打断）
+        val pv = lastPreviewView ?: return
+        val owner = lastLifecycleOwner ?: return
+        provider?.let { runCatching { rebind(it, pv, owner) } }
+    }
+
     private fun fpsForSkip(skip: Int): Int =
         (DEFAULT_RECORD_FPS / skip.coerceAtLeast(1)).coerceIn(1, DEFAULT_RECORD_FPS)
 
@@ -328,9 +344,12 @@ class CameraManager(private val context: Context) {
             )
             .build()
         val captureBuilder = VideoCapture.Builder(recorder)
-        val targetFps = fpsForSkip(recordFrameSkip)
-        if (targetFps < DEFAULT_RECORD_FPS) {
-            captureBuilder.setTargetFrameRate(android.util.Range(targetFps, targetFps))
+        // 抽帧上限与用户帧率范围取交集
+        val skipCap = fpsForSkip(recordFrameSkip)
+        val maxFps = minOf(targetFpsMax, skipCap).coerceIn(1, 60)
+        val minFps = minOf(targetFpsMin, maxFps).coerceIn(1, maxFps)
+        if (minFps != DEFAULT_RECORD_FPS || maxFps != DEFAULT_RECORD_FPS) {
+            captureBuilder.setTargetFrameRate(android.util.Range(minFps, maxFps))
         }
         videoCapture = captureBuilder.build()
         analysis = ImageAnalysis.Builder()

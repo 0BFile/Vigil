@@ -1113,6 +1113,11 @@ fun MonitorScreen() {
         }
     }
 
+    // 帧率范围设置变化时同步到相机（会触发一次重绑）
+    LaunchedEffect(appSettings.fpsMin, appSettings.fpsMax) {
+        cameraManager.setTargetFpsRange(appSettings.fpsMin, appSettings.fpsMax)
+    }
+
     // 只有预览/调试页才占用相机；进入设置、历史等页面立即释放
     LaunchedEffect(screen, cameraGranted, appSettings.cameraEnabled) {
         val cameraScreen = screen == AppScreen.Preview || screen == AppScreen.Debug

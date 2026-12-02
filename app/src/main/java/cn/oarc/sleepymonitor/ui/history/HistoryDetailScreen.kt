@@ -56,7 +56,10 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.foundation.Canvas
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.buildAnnotatedString
@@ -447,12 +450,7 @@ private fun SegmentSeekBar(
             withStyle(plain) { append(')') }
         }
     }
-    Text(
-        text = bar,
-        fontFamily = FontFamily.Monospace,
-        fontSize = 13.sp,
-        maxLines = 1,
-        softWrap = false,
+    Box(
         modifier = modifier
             .padding(horizontal = 8.dp, vertical = 6.dp)
             .pointerInput(durationSec) {
@@ -469,7 +467,31 @@ private fun SegmentSeekBar(
                     }
                 }
             },
-    )
+        contentAlignment = Alignment.CenterStart,
+    ) {
+        Text(
+            text = bar,
+            fontFamily = FontFamily.Monospace,
+            fontSize = 13.sp,
+            maxLines = 1,
+            softWrap = false,
+        )
+        // 游标用半圆（不是竖线 |），落在当前播放位置
+        Canvas(modifier = Modifier.matchParentSize()) {
+            val r = 6.dp.toPx()
+            val x = (size.width * positionFraction.coerceIn(0f, 1f))
+                .coerceIn(r, (size.width - r).coerceAtLeast(r))
+            val cy = size.height - 1.dp.toPx()
+            drawArc(
+                color = Color(0xFF64B5F6),
+                startAngle = 180f,
+                sweepAngle = 180f,
+                useCenter = true,
+                topLeft = androidx.compose.ui.geometry.Offset(x - r, cy - r),
+                size = androidx.compose.ui.geometry.Size(r * 2, r * 2),
+            )
+        }
+    }
 }
 
 @Composable
