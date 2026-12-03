@@ -22,6 +22,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.lazy.LazyColumn
@@ -235,16 +236,24 @@ fun HistoryDetailScreen(
             Text(item.location, color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 14.sp)
         }
     }
-    val timeRow: @Composable (Modifier) -> Unit = { m ->
+    val seekRow: @Composable (Modifier) -> Unit = { m ->
         Row(
-            modifier = m.padding(horizontal = 12.dp, vertical = 2.dp),
-            horizontalArrangement = Arrangement.SpaceBetween,
+            modifier = m.padding(horizontal = 12.dp),
+            verticalAlignment = Alignment.CenterVertically,
         ) {
             Text(
                 fmt((positionFraction * duration).toInt()),
                 color = MaterialTheme.colorScheme.onSurface,
                 fontSize = 12.sp,
             )
+            Spacer(Modifier.width(8.dp))
+            SegmentSeekBar(
+                positionFraction = positionFraction,
+                durationSec = duration,
+                onSeek = { f -> seekTo((f * duration).toInt()) },
+                modifier = Modifier.weight(1f),
+            )
+            Spacer(Modifier.width(8.dp))
             Text(
                 fmt(duration),
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -316,13 +325,7 @@ fun HistoryDetailScreen(
                         .aspectRatio(16f / 9f)
                 },
             )
-            SegmentSeekBar(
-                positionFraction = positionFraction,
-                durationSec = duration,
-                onSeek = { f -> seekTo((f * duration).toInt()) },
-                modifier = Modifier.fillMaxWidth(),
-            )
-            timeRow(Modifier.fillMaxWidth())
+            seekRow(Modifier.fillMaxWidth())
             if (!fullscreen) {
                 controls(Modifier.fillMaxWidth())
                 chips(Modifier.padding(horizontal = 12.dp))
@@ -349,13 +352,7 @@ fun HistoryDetailScreen(
                 if (!fullscreen) {
                     timeLocationRow(Modifier.fillMaxWidth())
                 } else {
-                    SegmentSeekBar(
-                        positionFraction = positionFraction,
-                        durationSec = duration,
-                        onSeek = { f -> seekTo((f * duration).toInt()) },
-                        modifier = Modifier.fillMaxWidth(),
-                    )
-                    timeRow(Modifier.fillMaxWidth())
+                    seekRow(Modifier.fillMaxWidth())
                 }
             }
             if (!fullscreen) {
@@ -366,13 +363,7 @@ fun HistoryDetailScreen(
                         .padding(end = 4.dp),
                 ) {
                     TopMenu(onBack = onBack, onShare = onShareItem, onDelete = onDeleteItem)
-                    SegmentSeekBar(
-                        positionFraction = positionFraction,
-                        durationSec = duration,
-                        onSeek = { f -> seekTo((f * duration).toInt()) },
-                        modifier = Modifier.fillMaxWidth(),
-                    )
-                    timeRow(Modifier.fillMaxWidth())
+                    seekRow(Modifier.fillMaxWidth())
                     controls(Modifier.fillMaxWidth())
                     chips(Modifier.padding(horizontal = 8.dp))
                     eventsSection(
@@ -496,7 +487,6 @@ private fun SegmentSeekBar(
         modifier = modifier
             .fillMaxWidth()
             .height(28.dp)
-            .padding(horizontal = 8.dp)
             .pointerInput(durationSec) {
                 detectTapGestures { off ->
                     if (size.width > 0) onSeek((off.x / size.width).coerceIn(0f, 1f))
