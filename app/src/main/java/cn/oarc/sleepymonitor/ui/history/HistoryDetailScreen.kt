@@ -37,6 +37,7 @@ import androidx.compose.material.icons.filled.FastForward
 import androidx.compose.material.icons.filled.FilterAlt
 import androidx.compose.material.icons.filled.FastRewind
 import androidx.compose.material.icons.filled.Fullscreen
+import androidx.compose.material.icons.filled.FullscreenExit
 import androidx.compose.material.icons.filled.Pause
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Search
@@ -90,6 +91,7 @@ fun HistoryDetailScreen(
     var playing by remember { mutableStateOf(false) }
     var muted by remember { mutableStateOf(false) }
     var speedIndex by remember { mutableIntStateOf(0) }
+    var fullscreen by remember { mutableStateOf(false) }
     val speeds = listOf("1.0x", "1.5x", "2.0x", "0.5x")
 
     val isVideoRecord = (item?.videoId ?: -1L) > 0
@@ -122,6 +124,18 @@ fun HistoryDetailScreen(
         while (playing && prepared && videoView.duration > 0) {
             positionFraction = videoView.currentPosition.toFloat() / videoView.duration.toFloat()
             delay(300)
+        }
+    }
+    // 全屏时返回键先退出全屏
+    androidx.activity.compose.BackHandler(enabled = fullscreen) { fullscreen = false }
+    // 全屏时隐藏系统栏，退出时恢复
+    LaunchedEffect(fullscreen) {
+        val act = context as? android.app.Activity ?: return@LaunchedEffect
+        val insets = androidx.core.view.WindowCompat.getInsetsController(act.window, act.window.decorView)
+        if (fullscreen) {
+            insets.hide(androidx.core.view.WindowInsetsCompat.Type.systemBars())
+        } else {
+            insets.show(androidx.core.view.WindowInsetsCompat.Type.statusBars())
         }
     }
 
@@ -195,6 +209,21 @@ fun HistoryDetailScreen(
                     factory = { videoView },
                 )
             }
+            // 全屏时控件被隐藏，这里提供退出入口
+            if (fullscreen) {
+                IconButton(
+                    onClick = { fullscreen = false },
+                    modifier = Modifier
+                        .align(Alignment.TopEnd)
+                        .padding(8.dp),
+                ) {
+                    Icon(
+                        Icons.Filled.FullscreenExit,
+                        contentDescription = I18n.t("退出全屏"),
+                        tint = Color.White,
+                    )
+                }
+            }
         }
     }
     val timeLocationRow: @Composable (Modifier) -> Unit = { m ->
@@ -202,8 +231,25 @@ fun HistoryDetailScreen(
             modifier = m.padding(horizontal = 12.dp, vertical = 6.dp),
             horizontalArrangement = Arrangement.SpaceBetween,
         ) {
-            Text(fmt((positionFraction * duration).toInt()), color = MaterialTheme.colorScheme.onSurface, fontSize = 14.sp)
+            Text(item.startText, color = MaterialTheme.colorScheme.onSurface, fontSize = 14.sp)
             Text(item.location, color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 14.sp)
+        }
+    }
+    val timeRow: @Composable (Modifier) -> Unit = { m ->
+        Row(
+            modifier = m.padding(horizontal = 12.dp, vertical = 2.dp),
+            horizontalArrangement = Arrangement.SpaceBetween,
+        ) {
+            Text(
+                fmt((positionFraction * duration).toInt()),
+                color = MaterialTheme.colorScheme.onSurface,
+                fontSize = 12.sp,
+            )
+            Text(
+                fmt(duration),
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                fontSize = 12.sp,
+            )
         }
     }
     val controls: @Composable (Modifier) -> Unit = { m ->
@@ -212,11 +258,13 @@ fun HistoryDetailScreen(
             playing = playing,
             muted = muted,
             speed = speeds[speedIndex],
+            fullscreen = fullscreen,
             onTogglePlay = { playing = !playing },
             onToggleMute = { muted = !muted },
             onCycleSpeed = { speedIndex = (speedIndex + 1) % speeds.size },
             onSeekBack = { seekBy(-5) },
             onSeekForward = { seekBy(5) },
+            onToggleFullscreen = { fullscreen = !fullscreen },
         )
     }
     val chips: @Composable (Modifier) -> Unit = { m ->
@@ -251,14 +299,22 @@ fun HistoryDetailScreen(
             modifier = Modifier
                 .fillMaxSize()
                 .background(MaterialTheme.colorScheme.background)
-                .statusBarsPadding(),
+                .then(if (fullscreen) Modifier else Modifier.statusBarsPadding()),
         ) {
-            TopMenu(onBack = onBack, onShare = onShareItem, onDelete = onDeleteItem)
-            timeLocationRow(Modifier.fillMaxWidth())
+            if (!fullscreen) {
+                TopMenu(onBack = onBack, onShare = onShareItem, onDelete = onDeleteItem)
+                timeLocationRow(Modifier.fillMaxWidth())
+            }
             videoBox(
-                Modifier
-                    .fillMaxWidth()
-                    .aspectRatio(16f / 9f),
+                if (fullscreen) {
+                    Modifier
+                        .fillMaxWidth()
+                        .weight(1f)
+                } else {
+                    Modifier
+                        .fillMaxWidth()
+                        .aspectRatio(16f / 9f)
+                },
             )
             SegmentSeekBar(
                 positionFraction = positionFraction,
@@ -266,49 +322,65 @@ fun HistoryDetailScreen(
                 onSeek = { f -> seekTo((f * duration).toInt()) },
                 modifier = Modifier.fillMaxWidth(),
             )
-            controls(Modifier.fillMaxWidth())
-            chips(Modifier.padding(horizontal = 12.dp))
-            eventsSection(
-                Modifier
-                    .weight(1f)
-                    .fillMaxWidth(),
-            )
+            timeRow(Modifier.fillMaxWidth())
+            if (!fullscreen) {
+                controls(Modifier.fillMaxWidth())
+                chips(Modifier.padding(horizontal = 12.dp))
+                eventsSection(
+                    Modifier
+                        .weight(1f)
+                        .fillMaxWidth(),
+                )
+            }
         }
     } else {
         Row(
             modifier = Modifier
                 .fillMaxSize()
                 .background(MaterialTheme.colorScheme.background)
-                .statusBarsPadding(),
+                .then(if (fullscreen) Modifier else Modifier.statusBarsPadding()),
         ) {
-            Column(modifier = Modifier.weight(1.2f)) {
+            Column(modifier = Modifier.weight(if (fullscreen) 1f else 1.2f)) {
                 videoBox(
                     Modifier
                         .weight(1f)
                         .fillMaxWidth(),
                 )
-                timeLocationRow(Modifier.fillMaxWidth())
+                if (!fullscreen) {
+                    timeLocationRow(Modifier.fillMaxWidth())
+                } else {
+                    SegmentSeekBar(
+                        positionFraction = positionFraction,
+                        durationSec = duration,
+                        onSeek = { f -> seekTo((f * duration).toInt()) },
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                    timeRow(Modifier.fillMaxWidth())
+                }
             }
-            Column(
-                modifier = Modifier
-                    .weight(1f)
-                    .fillMaxHeight()
-                    .padding(end = 4.dp),
-            ) {
-                TopMenu(onBack = onBack, onShare = onShareItem, onDelete = onDeleteItem)
-                SegmentSeekBar(
-                    positionFraction = positionFraction,
-                    durationSec = duration,
-                    onSeek = { f -> seekTo((f * duration).toInt()) },
-                    modifier = Modifier.fillMaxWidth(),
-                )
-                controls(Modifier.fillMaxWidth())
-                chips(Modifier.padding(horizontal = 8.dp))
-                eventsSection(
-                    Modifier
+            if (!fullscreen) {
+                Column(
+                    modifier = Modifier
                         .weight(1f)
-                        .fillMaxWidth(),
-                )
+                        .fillMaxHeight()
+                        .padding(end = 4.dp),
+                ) {
+                    TopMenu(onBack = onBack, onShare = onShareItem, onDelete = onDeleteItem)
+                    SegmentSeekBar(
+                        positionFraction = positionFraction,
+                        durationSec = duration,
+                        onSeek = { f -> seekTo((f * duration).toInt()) },
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                    timeRow(Modifier.fillMaxWidth())
+                    controls(Modifier.fillMaxWidth())
+                    chips(Modifier.padding(horizontal = 8.dp))
+                    eventsSection(
+                        Modifier
+                            .weight(1f)
+                            .fillMaxWidth(),
+                    )
+                }
             }
         }
     }
@@ -358,11 +430,13 @@ private fun ControlsRow(
     playing: Boolean,
     muted: Boolean,
     speed: String,
+    fullscreen: Boolean,
     onTogglePlay: () -> Unit,
     onToggleMute: () -> Unit,
     onCycleSpeed: () -> Unit,
     onSeekBack: () -> Unit,
     onSeekForward: () -> Unit,
+    onToggleFullscreen: () -> Unit,
 ) {
     Row(
         modifier = modifier.padding(horizontal = 8.dp),
@@ -393,8 +467,12 @@ private fun ControlsRow(
         IconButton(onClick = onSeekForward) {
             Icon(Icons.Filled.FastForward, contentDescription = null, tint = MaterialTheme.colorScheme.onSurface)
         }
-        IconButton(onClick = { /* 全屏占位 */ }) {
-            Icon(Icons.Filled.Fullscreen, contentDescription = null, tint = MaterialTheme.colorScheme.onSurface)
+        IconButton(onClick = onToggleFullscreen) {
+            Icon(
+                imageVector = if (fullscreen) Icons.Filled.FullscreenExit else Icons.Filled.Fullscreen,
+                contentDescription = null,
+                tint = MaterialTheme.colorScheme.onSurface,
+            )
         }
     }
 }
