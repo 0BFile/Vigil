@@ -7,6 +7,7 @@ import android.content.res.Configuration
 import android.provider.MediaStore
 import android.widget.Toast
 import android.widget.VideoView
+import androidx.compose.animation.animateContentSize
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
@@ -129,9 +130,35 @@ fun HistoryDetailScreen(
     }
     // 全屏时返回键先退出全屏
     androidx.activity.compose.BackHandler(enabled = fullscreen) { fullscreen = false }
-    // 全屏时隐藏系统栏，退出时恢复
-    LaunchedEffect(fullscreen) {
+
+    // 判断视频是否为横向（宽 > 高），决定全屏时是否切到横屏播放
+    val videoLandscape by androidx.compose.runtime.produceState(
+        initialValue = false,
+        key1 = videoUri,
+    ) {
+        value = if (videoUri == null) false else kotlinx.coroutines.withContext(
+            kotlinx.coroutines.Dispatchers.IO,
+        ) {
+            runCatching {
+                val mmr = android.media.MediaMetadataRetriever()
+                mmr.setDataSource(context, videoUri)
+                val w = mmr.extractMetadata(android.media.MediaMetadataRetriever.METADATA_KEY_VIDEO_WIDTH)
+                    ?.toIntOrNull() ?: 0
+                val h = mmr.extractMetadata(android.media.MediaMetadataRetriever.METADATA_KEY_VIDEO_HEIGHT)
+                    ?.toIntOrNull() ?: 0
+                mmr.release()
+                w > h
+            }.getOrDefault(false)
+        }
+    }
+    // 全屏：横向视频转横屏播放；退出全屏回到竖屏，并处理系统栏
+    LaunchedEffect(fullscreen, videoLandscape) {
         val act = context as? android.app.Activity ?: return@LaunchedEffect
+        act.requestedOrientation = when {
+            !fullscreen -> android.content.pm.ActivityInfo.SCREEN_ORIENTATION_PORTRAIT
+            videoLandscape -> android.content.pm.ActivityInfo.SCREEN_ORIENTATION_LANDSCAPE
+            else -> android.content.pm.ActivityInfo.SCREEN_ORIENTATION_PORTRAIT
+        }
         val insets = androidx.core.view.WindowCompat.getInsetsController(act.window, act.window.decorView)
         if (fullscreen) {
             insets.hide(androidx.core.view.WindowInsetsCompat.Type.systemBars())
@@ -199,7 +226,9 @@ fun HistoryDetailScreen(
 
     val videoBox: @Composable (Modifier) -> Unit = { m ->
         Box(
-            modifier = m.background(Color.Black),
+            modifier = m
+                .animateContentSize(animationSpec = androidx.compose.animation.core.tween(220))
+                .background(Color.Black),
             contentAlignment = Alignment.Center,
         ) {
             if (videoUri == null) {
@@ -445,18 +474,18 @@ private fun ControlsRow(
                 modifier = Modifier.size(30.dp),
             )
         }
+        IconButton(onClick = onSeekForward) {
+            Icon(Icons.Filled.FastForward, contentDescription = null, tint = MaterialTheme.colorScheme.onSurface)
+        }
+        TextButton(onClick = onCycleSpeed) {
+            Text(speed, color = MaterialTheme.colorScheme.onSurface, fontSize = 15.sp)
+        }
         IconButton(onClick = onToggleMute) {
             Icon(
                 imageVector = if (muted) Icons.AutoMirrored.Filled.VolumeOff else Icons.AutoMirrored.Filled.VolumeUp,
                 contentDescription = null,
                 tint = MaterialTheme.colorScheme.onSurface,
             )
-        }
-        TextButton(onClick = onCycleSpeed) {
-            Text(speed, color = MaterialTheme.colorScheme.onSurface, fontSize = 15.sp)
-        }
-        IconButton(onClick = onSeekForward) {
-            Icon(Icons.Filled.FastForward, contentDescription = null, tint = MaterialTheme.colorScheme.onSurface)
         }
         IconButton(onClick = onToggleFullscreen) {
             Icon(
@@ -471,7 +500,7 @@ private fun ControlsRow(
 /**
  * 历史播放进度条（标准播放器样式）：
  * - 底层：整条圆角轨道（完整进度）
- * - 前景：宽度 = 当前位置的圆角条（当前进度）
+ * - 前景：宽度 = 当前位置的圆角条（当前进度），右端即游标
  */
 @Composable
 private fun SegmentSeekBar(
@@ -500,20 +529,18 @@ private fun SegmentSeekBar(
     ) {
         val w = size.width
         if (w <= 0f) return@Canvas
-        val barH = 10.dp.toPx()               // 轨道高度
+        val barH = 10.dp.toPx()
         val cy = size.height / 2f
         val top = cy - barH / 2f
-        val radius = CornerRadius(barH / 2f)  // rx = 高度的一半 -> 全圆角
+        val radius = CornerRadius(barH / 2f)
         val f = positionFraction.coerceIn(0f, 1f)
 
-        // 底层：完整进度
         drawRoundRect(
             color = trackColor,
             topLeft = Offset(0f, top),
             size = Size(w, barH),
             cornerRadius = radius,
         )
-        // 前景：当前进度
         if (f > 0f) {
             drawRoundRect(
                 color = accent,
