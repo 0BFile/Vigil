@@ -450,21 +450,21 @@ private fun SegmentSeekBar(
             withStyle(plain) { append(')') }
         }
     }
+    // 文字条的实际宽度（容器可能更宽），游标与点击都按它换算
+    var barWidthPx by remember { mutableStateOf(0f) }
     Box(
         modifier = modifier
             .padding(horizontal = 8.dp, vertical = 6.dp)
-            .pointerInput(durationSec) {
+            .pointerInput(durationSec, barWidthPx) {
+                val w = if (barWidthPx > 0f) barWidthPx else size.width.toFloat()
                 detectTapGestures { off ->
-                    if (size.width > 0) {
-                        onSeek((off.x / size.width).coerceIn(0f, 1f))
-                    }
+                    if (w > 0f) onSeek((off.x / w).coerceIn(0f, 1f))
                 }
             }
-            .pointerInput(durationSec) {
+            .pointerInput(durationSec, barWidthPx) {
+                val w = if (barWidthPx > 0f) barWidthPx else size.width.toFloat()
                 detectHorizontalDragGestures { change, _ ->
-                    if (size.width > 0) {
-                        onSeek((change.position.x / size.width).coerceIn(0f, 1f))
-                    }
+                    if (w > 0f) onSeek((change.position.x / w).coerceIn(0f, 1f))
                 }
             },
         contentAlignment = Alignment.CenterStart,
@@ -475,19 +475,21 @@ private fun SegmentSeekBar(
             fontSize = 13.sp,
             maxLines = 1,
             softWrap = false,
+            onTextLayout = { barWidthPx = it.size.width.toFloat() },
         )
         // 游标用半圆（不是竖线 |），落在当前播放位置
         Canvas(modifier = Modifier.matchParentSize()) {
             val r = 6.dp.toPx()
-            val x = (size.width * positionFraction.coerceIn(0f, 1f))
-                .coerceIn(r, (size.width - r).coerceAtLeast(r))
-            val cy = size.height - 1.dp.toPx()
+            val w = if (barWidthPx > 0f) barWidthPx else size.width
+            val x = (w * positionFraction.coerceIn(0f, 1f)).coerceIn(r, (w - r).coerceAtLeast(r))
+            // 半圆平边压在中线，弧朝上
+            val baseY = size.height * 0.5f + r * 0.5f
             drawArc(
                 color = Color(0xFF64B5F6),
                 startAngle = 180f,
                 sweepAngle = 180f,
                 useCenter = true,
-                topLeft = androidx.compose.ui.geometry.Offset(x - r, cy - r),
+                topLeft = androidx.compose.ui.geometry.Offset(x - r, baseY - r),
                 size = androidx.compose.ui.geometry.Size(r * 2, r * 2),
             )
         }

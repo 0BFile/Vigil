@@ -681,7 +681,7 @@ private fun SamplingGroupPage(
                 RangeSlider(
                     value = fpsRange,
                     onValueChange = { fpsRange = it },
-                    valueRange = 5f..60f,
+                    valueRange = 5f..30f,
                     enabled = settings.cameraEnabled,
                     onValueChangeFinished = {
                         scope.launch {

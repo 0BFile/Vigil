@@ -21,6 +21,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -51,8 +52,16 @@ internal fun DebugMetrics(
     val context = LocalContext.current
     val battery = rememberBatteryLevel()
     val coords = rememberCoordinates { }
-    val thermal = RuntimeStats.thermal
-    val fps = RuntimeStats.analysisFps
+    // FPS / 温度是普通 volatile 变量，需要每秒重绘一次才能刷新显示
+    var tick by remember { mutableIntStateOf(0) }
+    LaunchedEffect(Unit) {
+        while (true) {
+            kotlinx.coroutines.delay(1000)
+            tick++
+        }
+    }
+    val thermal = androidx.compose.runtime.key(tick) { RuntimeStats.thermal }
+    val fps = androidx.compose.runtime.key(tick) { RuntimeStats.analysisFps }
     val isWifi = rememberLocalWifi()
     val bluetoothOn = rememberLocalBluetooth()
     val charging = rememberLocalCharging()

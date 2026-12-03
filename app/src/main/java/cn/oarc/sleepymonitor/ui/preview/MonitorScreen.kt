@@ -334,19 +334,6 @@ fun MonitorScreen() {
     val overlayEnabled = appSettings.overlayMode != "off"
     val latestSettings by androidx.compose.runtime.rememberUpdatedState(appSettings)
 
-    LaunchedEffect(appSettings.defaultCamera, cameraItems, recording) {
-        if (recording) return@LaunchedEffect
-        val items = cameraItems
-        if (items.isEmpty()) return@LaunchedEffect
-        val want = if (appSettings.defaultCamera == "front") CameraSelector.LENS_FACING_FRONT
-        else CameraSelector.LENS_FACING_BACK
-        val target = items.firstOrNull { it.lensFacing == want } ?: return@LaunchedEffect
-        if (target.cameraId != selectedCameraId) {
-            selectedCameraId = target.cameraId
-            cameraManager.bindCameraById(target.cameraId, previewView, lifecycleOwner)
-        }
-    }
-
     LaunchedEffect(cameraGranted) {
         if (!cameraGranted) return@LaunchedEffect
         val items = withContext(Dispatchers.IO) { cameraManager.getCameraItems() }
@@ -1081,6 +1068,21 @@ fun MonitorScreen() {
         }
     }
 
+    LaunchedEffect(appSettings.defaultCamera, cameraItems, recording, screen, cameraGranted) {
+        // 只在预览/调试页生效，避免在设置页修改时重新占用相机
+        if (screen != AppScreen.Preview && screen != AppScreen.Debug) return@LaunchedEffect
+        if (recording || !cameraGranted || !appSettings.cameraEnabled) return@LaunchedEffect
+        val items = cameraItems
+        if (items.isEmpty()) return@LaunchedEffect
+        val want = if (appSettings.defaultCamera == "front") CameraSelector.LENS_FACING_FRONT
+        else CameraSelector.LENS_FACING_BACK
+        val target = items.firstOrNull { it.lensFacing == want } ?: return@LaunchedEffect
+        if (target.cameraId != selectedCameraId) {
+            selectedCameraId = target.cameraId
+            cameraManager.bindCameraById(target.cameraId, previewView, lifecycleOwner)
+        }
+    }
+
     val uiScope = androidx.compose.runtime.rememberCoroutineScope()
     val guardBiometric: (AppScreen, () -> Unit) -> Unit = { target, go ->
         val needsGate = appSettings.biometric == "sh" &&
@@ -1332,6 +1334,9 @@ fun MonitorScreen() {
                             onRotateToPortrait = onRotateToPortrait,
                             onOpenHistory = { guardBiometric(AppScreen.History) { screen = AppScreen.History } },
                             onOpenSettings = { guardBiometric(AppScreen.Settings) { screen = AppScreen.Settings } },
+                            // 调试态：左上角 debug 图标 + 右方关闭按钮
+                            debugMode = debugMode,
+                            onExitDebug = onExitDebug,
                         )
                         panel(
                             Modifier

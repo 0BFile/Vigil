@@ -210,8 +210,9 @@ class SettingsRepository(private val context: Context) {
             cameraEnabled = p[Keys.CAMERA_ENABLED] ?: true,
             resolution = p[Keys.RESOLUTION] ?: "1080p",
             defaultCamera = p[Keys.DEFAULT_CAMERA] ?: "back",
-            fpsMin = p[Keys.FPS_MIN] ?: 30,
-            fpsMax = p[Keys.FPS_MAX] ?: 30,
+            // 历史版本可能存过 >30 的值，统一收敛到录制上限内
+            fpsMin = (p[Keys.FPS_MIN] ?: 30).coerceIn(1, 30),
+            fpsMax = (p[Keys.FPS_MAX] ?: 30).coerceIn(1, 30),
             audioEnabled = p[Keys.AUDIO_ENABLED] ?: true,
             audioSampleRate = p[Keys.AUDIO_SAMPLE_RATE] ?: 44100,
             alertMode = p[Keys.ALERT_MODE] ?: "global",
@@ -335,9 +336,11 @@ splitSizeMb = p[Keys.SPLIT_SIZE_MB] ?: 2048,
     }
 
     suspend fun setFpsRange(min: Int, max: Int) {
+        val hi = max.coerceIn(1, 30)
+        val lo = min.coerceIn(1, hi)
         context.dataStore.edit { prefs ->
-            prefs[Keys.FPS_MIN] = min
-            prefs[Keys.FPS_MAX] = max
+            prefs[Keys.FPS_MIN] = lo
+            prefs[Keys.FPS_MAX] = hi
         }
     }
 

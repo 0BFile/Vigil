@@ -372,11 +372,14 @@ class CameraManager(private val context: Context) {
             .build()
         val captureBuilder = VideoCapture.Builder(recorder)
         // 抽帧只在录制会话中生效；空闲预览保持用户设定帧率（默认 30fps）
-        val maxFps = if (sessionUseRecordFps) minOf(targetFpsMax, fpsForSkip(recordFrameSkip))
-        else targetFpsMax
-        val minFps = minOf(targetFpsMin, maxFps).coerceIn(1, 60)
+        val maxFps = (if (sessionUseRecordFps) minOf(targetFpsMax, fpsForSkip(recordFrameSkip))
+        else targetFpsMax).coerceIn(1, DEFAULT_RECORD_FPS)
+        val minFps = minOf(targetFpsMin, maxFps).coerceIn(1, maxFps)
         if (minFps != DEFAULT_RECORD_FPS || maxFps != DEFAULT_RECORD_FPS) {
-            captureBuilder.setTargetFrameRate(android.util.Range(minFps, maxFps.coerceIn(minFps, 60)))
+            // 个别机型不支持某些区间：设置失败时退回不限制，避免整个绑定失败导致黑屏
+            runCatching {
+                captureBuilder.setTargetFrameRate(android.util.Range(minFps, maxFps))
+            }
         }
         videoCapture = captureBuilder.build()
         analysis = ImageAnalysis.Builder()
