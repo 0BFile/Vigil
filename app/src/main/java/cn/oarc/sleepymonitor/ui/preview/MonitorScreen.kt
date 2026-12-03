@@ -1136,7 +1136,9 @@ fun MonitorScreen() {
     }
 
     // 只有预览/调试页才占用相机；进入设置、历史等页面立即释放
-    LaunchedEffect(screen, cameraGranted, appSettings.cameraEnabled) {
+    // isPortrait 作为 key：Activity 声明了 configChanges=orientation，旋转不会重建，
+    // PreviewView 被换到新的布局树后必须重新绑定，否则画面停在最后一帧/黑屏
+    LaunchedEffect(screen, cameraGranted, appSettings.cameraEnabled, isPortrait) {
         val cameraScreen = screen == AppScreen.Preview || screen == AppScreen.Debug
         if (!cameraScreen || !cameraGranted || !appSettings.cameraEnabled) {
             cameraManager.release()
