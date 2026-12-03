@@ -58,6 +58,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.foundation.Canvas
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.input.pointer.pointerInput
@@ -262,7 +263,6 @@ fun HistoryDetailScreen(
             SegmentSeekBar(
                 positionFraction = positionFraction,
                 durationSec = duration,
-                events = item.events,
                 onSeek = { f -> seekTo((f * duration).toInt()) },
                 modifier = Modifier.fillMaxWidth(),
             )
@@ -299,7 +299,6 @@ fun HistoryDetailScreen(
                 SegmentSeekBar(
                     positionFraction = positionFraction,
                     durationSec = duration,
-                    events = item.events,
                     onSeek = { f -> seekTo((f * duration).toInt()) },
                     modifier = Modifier.fillMaxWidth(),
                 )
@@ -401,96 +400,58 @@ private fun ControlsRow(
 }
 
 /**
- * 分段进度条：用字符模拟进度条，
- * 选中区间（事件覆盖的时段）用 "=" 表示，其余用 "+" 表示，
- * 每段选中区间两端用括号包裹，整体两端也用括号，例如：
- * (+++++(=====)+++++)
+ * 历史播放进度条（标准播放器样式）：
+ * - 底层：整条圆角轨道（完整进度）
+ * - 前景：宽度 = 当前位置的圆角条（当前进度）
  */
 @Composable
 private fun SegmentSeekBar(
     modifier: Modifier = Modifier,
     positionFraction: Float,
     durationSec: Int,
-    events: List<HistoryEvent>,
     onSeek: (Float) -> Unit,
 ) {
-    val cellCount = 32
-    val marks = remember(events, durationSec) {
-        val selected = BooleanArray(cellCount)
-        val dur = durationSec.coerceAtLeast(1)
-        for (i in 0 until cellCount) {
-            val centerMs = ((i + 0.5f) / cellCount * dur * 1000f).toLong()
-            selected[i] = events.any { e ->
-                val startMs = e.startSec * 1000L - 500L
-                val endMs = (e.endSec ?: e.startSec) * 1000L + 500L
-                centerMs in startMs..endMs
-            }
-        }
-        selected
-    }
-    val bar = remember(marks) {
-        val plain = SpanStyle(color = Color(0xFF9E9E9E))
-        val equal = SpanStyle(color = Color(0xFF64B5F6), fontWeight = FontWeight.Bold)
-        buildAnnotatedString {
-            withStyle(plain) { append('(') }
-            var i = 0
-            while (i < cellCount) {
-                if (marks[i]) {
-                    withStyle(plain) { append('(') }
-                    while (i < cellCount && marks[i]) {
-                        withStyle(equal) { append('=') }
-                        i++
-                    }
-                    withStyle(plain) { append(')') }
-                } else {
-                    withStyle(plain) { append('+') }
-                    i++
-                }
-            }
-            withStyle(plain) { append(')') }
-        }
-    }
-    // 文字条的实际宽度（容器可能更宽），游标与点击都按它换算
-    var barWidthPx by remember { mutableStateOf(0f) }
-    Box(
+    val trackColor = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.35f)
+    val accent = MaterialTheme.colorScheme.primary
+
+    Canvas(
         modifier = modifier
-            .padding(horizontal = 8.dp, vertical = 6.dp)
-            .pointerInput(durationSec, barWidthPx) {
-                val w = if (barWidthPx > 0f) barWidthPx else size.width.toFloat()
+            .fillMaxWidth()
+            .height(28.dp)
+            .padding(horizontal = 8.dp)
+            .pointerInput(durationSec) {
                 detectTapGestures { off ->
-                    if (w > 0f) onSeek((off.x / w).coerceIn(0f, 1f))
+                    if (size.width > 0) onSeek((off.x / size.width).coerceIn(0f, 1f))
                 }
             }
-            .pointerInput(durationSec, barWidthPx) {
-                val w = if (barWidthPx > 0f) barWidthPx else size.width.toFloat()
+            .pointerInput(durationSec) {
                 detectHorizontalDragGestures { change, _ ->
-                    if (w > 0f) onSeek((change.position.x / w).coerceIn(0f, 1f))
+                    if (size.width > 0) onSeek((change.position.x / size.width).coerceIn(0f, 1f))
                 }
             },
-        contentAlignment = Alignment.CenterStart,
     ) {
-        Text(
-            text = bar,
-            fontFamily = FontFamily.Monospace,
-            fontSize = 13.sp,
-            maxLines = 1,
-            softWrap = false,
-            onTextLayout = { barWidthPx = it.size.width.toFloat() },
+        val w = size.width
+        if (w <= 0f) return@Canvas
+        val barH = 10.dp.toPx()               // 轨道高度
+        val cy = size.height / 2f
+        val top = cy - barH / 2f
+        val radius = CornerRadius(barH / 2f)  // rx = 高度的一半 -> 全圆角
+        val f = positionFraction.coerceIn(0f, 1f)
+
+        // 底层：完整进度
+        drawRoundRect(
+            color = trackColor,
+            topLeft = Offset(0f, top),
+            size = Size(w, barH),
+            cornerRadius = radius,
         )
-        // 游标用半圆（不是竖线 |），落在当前播放位置
-        Canvas(modifier = Modifier.matchParentSize()) {
-            val r = 6.dp.toPx()
-            val w = if (barWidthPx > 0f) barWidthPx else size.width
-            val x = (w * positionFraction.coerceIn(0f, 1f)).coerceIn(r, (w - r).coerceAtLeast(r))
-            // 半圆平边压在中线，弧朝上
-            val baseY = size.height * 0.5f + r * 0.5f
-            drawArc(
-                color = Color(0xFF64B5F6),
-                startAngle = 180f,
-                sweepAngle = 180f,
-                useCenter = true,
-                topLeft = androidx.compose.ui.geometry.Offset(x - r, baseY - r),
-                size = androidx.compose.ui.geometry.Size(r * 2, r * 2),
+        // 前景：当前进度
+        if (f > 0f) {
+            drawRoundRect(
+                color = accent,
+                topLeft = Offset(0f, top),
+                size = Size(w * f, barH),
+                cornerRadius = radius,
             )
         }
     }
