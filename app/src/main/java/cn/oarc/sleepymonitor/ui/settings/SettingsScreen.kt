@@ -618,6 +618,16 @@ private fun SamplingGroupPage(
     var fpsRange by remember(settings.fpsMin, settings.fpsMax) {
         mutableStateOf(settings.fpsMin.toFloat()..settings.fpsMax.toFloat())
     }
+    // 拖动后未触发 onValueChangeFinished 就离开页面时兜底保存
+    androidx.compose.runtime.DisposableEffect(Unit) {
+        onDispose {
+            val lo = fpsRange.start.roundToInt()
+            val hi = fpsRange.endInclusive.roundToInt()
+            if (lo != settings.fpsMin || hi != settings.fpsMax) {
+                scope.launch { repo.setFpsRange(lo, hi) }
+            }
+        }
+    }
     var testDialog by remember { mutableStateOf<String?>(null) }
     val cameraOff = !settings.cameraEnabled
     val audioOff = !settings.audioEnabled
@@ -678,6 +688,24 @@ private fun SamplingGroupPage(
                             repo.setFpsRange(fpsRange.start.roundToInt(), fpsRange.endInclusive.roundToInt())
                         }
                     },
+                )
+                // 显示「实际生效」帧率：抽帧会把录制帧率压到 30 / 抽帧数，避免配置值与实际不符
+                val previewFps = settings.fpsMax.coerceIn(1, 60)
+                val recordFps = minOf(
+                    previewFps,
+                    (30 / settings.frameSkipNormal.coerceAtLeast(1)).coerceAtLeast(1),
+                )
+                val triggerFps = minOf(
+                    previewFps,
+                    (30 / settings.frameSkipTrigger.coerceAtLeast(1)).coerceAtLeast(1),
+                )
+                Text(
+                    text = I18n.t("实际：预览 %d FPS · 录制 %d FPS（触发时 %d FPS）")
+                        .format(previewFps, recordFps, triggerFps),
+                    color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = fpsAlpha),
+                    fontSize = 11.sp,
+                    lineHeight = 14.sp,
+                    modifier = Modifier.padding(top = 2.dp),
                 )
             }
             SubRow(I18n.t("监测画面范围"), summary = I18n.t("全（预览界面框划）"), enabled = settings.cameraEnabled)

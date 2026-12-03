@@ -97,6 +97,8 @@ val ZH_EN: Map<String, String> = mapOf(
     "全（预览界面缩放）" to "All (zoom on preview)",
     "分辨率" to "Resolution",
     "帧率范围" to "Frame rate range",
+    "实际：预览 %d FPS · 录制 %d FPS（触发时 %d FPS）" to
+        "Actual: preview %d FPS · recording %d FPS (trigger %d FPS)",
     "监测画面范围" to "Monitoring area",
     "全（预览界面框划）" to "All (drag on preview)",
     "全" to "All",
