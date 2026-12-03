@@ -130,6 +130,9 @@ class CameraManager(private val context: Context) {
     private fun fpsForSkip(skip: Int): Int =
         (DEFAULT_RECORD_FPS / skip.coerceAtLeast(1)).coerceIn(1, DEFAULT_RECORD_FPS)
 
+    /** 最近一次录制事件时间：用于识别「状态卡在 Recording 但实际已停止」 */
+    @Volatile private var lastRecordEventAt = 0L
+
     private val _recordState = MutableStateFlow<RecordState>(RecordState.Idle)
     val recordState: StateFlow<RecordState> = _recordState.asStateFlow()
 
@@ -238,12 +241,18 @@ class CameraManager(private val context: Context) {
             _recordState.value = RecordState.Failed(I18n.t("无法开始录制: ") + "${e.message}")
             return
         }
+        lastRecordEventAt = System.currentTimeMillis()
         _recordState.value = RecordState.Recording
         activeRecording = pending.start(ContextCompat.getMainExecutor(context)) { event ->
             when (event) {
-                is VideoRecordEvent.Start -> _recordState.value = RecordState.Recording
-                is VideoRecordEvent.Status ->
+                is VideoRecordEvent.Start -> {
+                    lastRecordEventAt = System.currentTimeMillis()
+                    _recordState.value = RecordState.Recording
+                }
+                is VideoRecordEvent.Status -> {
+                    lastRecordEventAt = System.currentTimeMillis()
                     _recordBytes.value = event.recordingStats.numBytesRecorded
+                }
                 is VideoRecordEvent.Finalize -> {
                     activeRecording = null
                     // 录制结束恢复空闲预览帧率
@@ -294,7 +303,29 @@ class CameraManager(private val context: Context) {
     }
 
     fun stopRecording() {
-        activeRecording?.stop()
+        val pending = activeRecording
+        activeRecording = null
+        pending?.stop()
+        // 主动停止后立即退出「录制中」，不依赖 Finalize 回调是否送达
+        if (_recordState.value is RecordState.Recording) {
+            _recordState.value = RecordState.Idle
+        }
+    }
+
+    /**
+     * 校准录制状态：从桌面/后台返回时调用。
+     * 若状态仍是 Recording，但底层录制对象已不存在，或长时间没有收到任何录制事件，
+     * 则判定为已停止，避免界面一直显示「录制中」而实际没有在录。
+     */
+    fun reconcileRecordState() {
+        if (_recordState.value !is RecordState.Recording) return
+        val now = System.currentTimeMillis()
+        val orphan = activeRecording == null
+        val stale = lastRecordEventAt > 0 && now - lastRecordEventAt > 6000L
+        if (orphan || stale) {
+            activeRecording = null
+            _recordState.value = RecordState.Idle
+        }
     }
 
     private fun mediaStoreOptions(request: RecordRequest): MediaStoreOutputOptions {

@@ -29,6 +29,8 @@ data class HistoryItem(
     val sizeBytes: Long,
     val durationSec: Int,
     val events: List<HistoryEvent>,
+    /** 录制起点（epoch 秒），用于在视频窗显示「当时时间」 */
+    val startEpochSec: Long = 0L,
 ) {
     val sizeText: String
         get() {
@@ -182,6 +184,7 @@ object HistoryRepository {
                 sizeBytes = matched?.sizeBytes ?: log.file.length(),
                 durationSec = matched?.durationSec ?: ((log.durationMs.coerceAtLeast(0L)) / 1000L).toInt(),
                 events = log.events,
+                startEpochSec = log.epochStart,
             )
         }
 

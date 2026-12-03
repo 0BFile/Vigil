@@ -665,6 +665,8 @@ fun MonitorScreen() {
                 val camNow = hasPermission(context, Manifest.permission.CAMERA)
                 if (camNow != cameraGranted) cameraGranted = camNow
                 missingCount = missingPermissions(context).size
+                // 从后台返回：若状态卡在「录制中」但实际已停止，立即纠正
+                cameraManager.reconcileRecordState()
                 if (audioFallback) {
                     endAudioFallbackAndResumeFull()
                 }
