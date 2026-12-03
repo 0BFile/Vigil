@@ -22,6 +22,7 @@ private object Keys {
     val LOCK_BEHAVIOR = stringPreferencesKey("lock_behavior")
     val CAMERA_ENABLED = booleanPreferencesKey("camera_enabled")
     val RESOLUTION = stringPreferencesKey("resolution")
+    val DEFAULT_CAMERA = stringPreferencesKey("default_camera")
     val FPS_MIN = intPreferencesKey("fps_min")
     val FPS_MAX = intPreferencesKey("fps_max")
     val AUDIO_ENABLED = booleanPreferencesKey("audio_enabled")
@@ -113,7 +114,8 @@ data class AppSettings(
     val lockBehavior: String = "background",
     val cameraEnabled: Boolean = true,
     val resolution: String = "1080p",
-    val fpsMin: Int = 15,
+    val defaultCamera: String = "back",
+    val fpsMin: Int = 30,
     val fpsMax: Int = 30,
     val audioEnabled: Boolean = true,
     val audioSampleRate: Int = 44100,
@@ -207,7 +209,8 @@ class SettingsRepository(private val context: Context) {
             lockBehavior = p[Keys.LOCK_BEHAVIOR] ?: "background",
             cameraEnabled = p[Keys.CAMERA_ENABLED] ?: true,
             resolution = p[Keys.RESOLUTION] ?: "1080p",
-            fpsMin = p[Keys.FPS_MIN] ?: 15,
+            defaultCamera = p[Keys.DEFAULT_CAMERA] ?: "back",
+            fpsMin = p[Keys.FPS_MIN] ?: 30,
             fpsMax = p[Keys.FPS_MAX] ?: 30,
             audioEnabled = p[Keys.AUDIO_ENABLED] ?: true,
             audioSampleRate = p[Keys.AUDIO_SAMPLE_RATE] ?: 44100,
@@ -325,6 +328,10 @@ splitSizeMb = p[Keys.SPLIT_SIZE_MB] ?: 2048,
 
     suspend fun setResolution(v: String) {
         context.dataStore.edit { prefs -> prefs[Keys.RESOLUTION] = v }
+    }
+
+    suspend fun setDefaultCamera(v: String) {
+        context.dataStore.edit { prefs -> prefs[Keys.DEFAULT_CAMERA] = v }
     }
 
     suspend fun setFpsRange(min: Int, max: Int) {

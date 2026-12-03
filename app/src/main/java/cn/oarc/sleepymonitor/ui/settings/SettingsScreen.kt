@@ -634,9 +634,11 @@ private fun SamplingGroupPage(
             DropdownSubRow(
                 I18n.t("默认摄像头"),
                 listOf(Opt("back", I18n.t("后置")), Opt("front", I18n.t("前置"))),
-                if (settings.cameraEnabled) "back" else "front",
+                settings.defaultCamera,
                 enabled = settings.cameraEnabled,
-            ) { _ -> }
+            ) { v ->
+                scope.launch { repo.setDefaultCamera(v) }
+            }
             SubRow(I18n.t("采样画面范围"), summary = I18n.t("全（预览界面缩放）"), enabled = settings.cameraEnabled)
             DropdownSubRow(
                 I18n.t("分辨率"),

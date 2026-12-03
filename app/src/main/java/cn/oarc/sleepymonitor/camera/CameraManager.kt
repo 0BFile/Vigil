@@ -105,6 +105,12 @@ class CameraManager(private val context: Context) {
         recordFrameSkip = v
     }
 
+    /**
+     * 当前会话是否按「录制抽帧」降帧。
+     * 只有真正录制时才降帧，避免空闲预览被抽帧设置拖到极低帧率。
+     */
+    @Volatile private var sessionUseRecordFps = false
+
     /** 用户设定的录制帧率范围（设置-画面-帧率范围） */
     private var targetFpsMin: Int = 15
     private var targetFpsMax: Int = DEFAULT_RECORD_FPS
@@ -146,6 +152,7 @@ class CameraManager(private val context: Context) {
     }
 
     fun release() {
+        sessionUseRecordFps = false
         // 作废尚未回调的异步绑定
         bindGeneration.incrementAndGet()
         if (activeRecording != null) {
@@ -185,6 +192,16 @@ class CameraManager(private val context: Context) {
     }
 
     fun startRecording(request: RecordRequest) {
+        // 录制前按抽帧重建会话（仅当确实需要降帧），空闲预览不受影响
+        if (recordFrameSkip > 1 && !sessionUseRecordFps) {
+            val pv = lastPreviewView
+            val owner = lastLifecycleOwner
+            val p = provider
+            if (pv != null && owner != null && p != null) {
+                sessionUseRecordFps = true
+                runCatching { rebind(p, pv, owner) }
+            }
+        }
         val vc = videoCapture
         if (vc == null || provider == null) {
             _recordState.value = RecordState.Failed(I18n.t("相机未就绪"))
@@ -229,6 +246,16 @@ class CameraManager(private val context: Context) {
                     _recordBytes.value = event.recordingStats.numBytesRecorded
                 is VideoRecordEvent.Finalize -> {
                     activeRecording = null
+                    // 录制结束恢复空闲预览帧率
+                    if (sessionUseRecordFps) {
+                        sessionUseRecordFps = false
+                        val pv = lastPreviewView
+                        val owner = lastLifecycleOwner
+                        val p = provider
+                        if (pv != null && owner != null && p != null) {
+                            runCatching { rebind(p, pv, owner) }
+                        }
+                    }
                     val stats = event.recordingStats
                     val uri = event.outputResults.outputUri
                     if (event.hasError()) {
@@ -344,12 +371,12 @@ class CameraManager(private val context: Context) {
             )
             .build()
         val captureBuilder = VideoCapture.Builder(recorder)
-        // 抽帧上限与用户帧率范围取交集
-        val skipCap = fpsForSkip(recordFrameSkip)
-        val maxFps = minOf(targetFpsMax, skipCap).coerceIn(1, 60)
-        val minFps = minOf(targetFpsMin, maxFps).coerceIn(1, maxFps)
+        // 抽帧只在录制会话中生效；空闲预览保持用户设定帧率（默认 30fps）
+        val maxFps = if (sessionUseRecordFps) minOf(targetFpsMax, fpsForSkip(recordFrameSkip))
+        else targetFpsMax
+        val minFps = minOf(targetFpsMin, maxFps).coerceIn(1, 60)
         if (minFps != DEFAULT_RECORD_FPS || maxFps != DEFAULT_RECORD_FPS) {
-            captureBuilder.setTargetFrameRate(android.util.Range(minFps, maxFps))
+            captureBuilder.setTargetFrameRate(android.util.Range(minFps, maxFps.coerceIn(minFps, 60)))
         }
         videoCapture = captureBuilder.build()
         analysis = ImageAnalysis.Builder()

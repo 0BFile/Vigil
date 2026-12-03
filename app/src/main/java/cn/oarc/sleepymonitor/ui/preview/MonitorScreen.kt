@@ -291,33 +291,6 @@ fun MonitorScreen() {
         onDispose { cameraManager.release() }
     }
 
-    LaunchedEffect(cameraGranted) {
-        if (!cameraGranted) return@LaunchedEffect
-        val items = withContext(Dispatchers.IO) { cameraManager.getCameraItems() }
-        cameraItems = items
-        if (selectedCameraId == null) {
-            selectedCameraId = items.firstOrNull { it.lensFacing == CameraSelector.LENS_FACING_BACK }?.cameraId
-                ?: items.firstOrNull()?.cameraId
-            val id = selectedCameraId
-            if (id != null) {
-                cameraManager.bindCameraById(id, previewView, lifecycleOwner)
-            } else {
-                cameraManager.bindPreview(previewView, lifecycleOwner)
-            }
-        }
-    }
-
-    LaunchedEffect(recording) {
-        if (recording) {
-            while (true) {
-                delay(1000)
-                recordSeconds++
-            }
-        } else {
-            recordSeconds = 0
-        }
-    }
-
     val appSettings by remember {
         SettingsRepository(context.applicationContext)
     }.settings.collectAsState(initial = AppSettings())
@@ -360,6 +333,50 @@ fun MonitorScreen() {
     }
     val overlayEnabled = appSettings.overlayMode != "off"
     val latestSettings by androidx.compose.runtime.rememberUpdatedState(appSettings)
+
+    LaunchedEffect(appSettings.defaultCamera, cameraItems, recording) {
+        if (recording) return@LaunchedEffect
+        val items = cameraItems
+        if (items.isEmpty()) return@LaunchedEffect
+        val want = if (appSettings.defaultCamera == "front") CameraSelector.LENS_FACING_FRONT
+        else CameraSelector.LENS_FACING_BACK
+        val target = items.firstOrNull { it.lensFacing == want } ?: return@LaunchedEffect
+        if (target.cameraId != selectedCameraId) {
+            selectedCameraId = target.cameraId
+            cameraManager.bindCameraById(target.cameraId, previewView, lifecycleOwner)
+        }
+    }
+
+    LaunchedEffect(cameraGranted) {
+        if (!cameraGranted) return@LaunchedEffect
+        val items = withContext(Dispatchers.IO) { cameraManager.getCameraItems() }
+        cameraItems = items
+        if (selectedCameraId == null) {
+            // 依据「默认摄像头」选择初始镜头
+            val wantFront = appSettings.defaultCamera == "front"
+            val want = if (wantFront) CameraSelector.LENS_FACING_FRONT else CameraSelector.LENS_FACING_BACK
+            selectedCameraId = items.firstOrNull { it.lensFacing == want }?.cameraId
+                ?: items.firstOrNull { it.lensFacing == CameraSelector.LENS_FACING_BACK }?.cameraId
+                ?: items.firstOrNull()?.cameraId
+            val id = selectedCameraId
+            if (id != null) {
+                cameraManager.bindCameraById(id, previewView, lifecycleOwner)
+            } else {
+                cameraManager.bindPreview(previewView, lifecycleOwner)
+            }
+        }
+    }
+
+    LaunchedEffect(recording) {
+        if (recording) {
+            while (true) {
+                delay(1000)
+                recordSeconds++
+            }
+        } else {
+            recordSeconds = 0
+        }
+    }
 
     val lockBehavior = appSettings.lockBehavior
 
