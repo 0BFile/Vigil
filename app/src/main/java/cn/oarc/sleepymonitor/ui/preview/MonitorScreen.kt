@@ -1001,11 +1001,12 @@ fun MonitorScreen() {
 
     val activity = context as? Activity
     val onRotateToPortrait = {
-        activity?.requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_PORTRAIT
+        // 录制中禁止旋转
+        if (!recording) activity?.requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_PORTRAIT
         Unit
     }
     val onRotateToLandscape = {
-        activity?.requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
+        if (!recording) activity?.requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
         Unit
     }
     val locationPermissionLauncher = rememberLauncherForActivityResult(
@@ -1114,12 +1115,15 @@ fun MonitorScreen() {
         screen = AppScreen.Settings
     }
 
-    LaunchedEffect(screen) {
+    LaunchedEffect(screen, recording) {
         val act = context as? Activity
         if (act != null) {
-            act.requestedOrientation = when (screen) {
+            val cameraScreen = screen == AppScreen.Preview || screen == AppScreen.Debug
+            act.requestedOrientation = when {
+                // 录制中锁定当前方向，禁止旋转（SENSOR_LANDSCAPE 下仍可 180° 翻转）
+                recording && cameraScreen -> ActivityInfo.SCREEN_ORIENTATION_LOCKED
                 // 调试页按 ASCII 设计默认横屏（依重力）
-                AppScreen.Preview, AppScreen.Debug -> ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
+                cameraScreen -> ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
                 else -> ActivityInfo.SCREEN_ORIENTATION_PORTRAIT
             }
         }

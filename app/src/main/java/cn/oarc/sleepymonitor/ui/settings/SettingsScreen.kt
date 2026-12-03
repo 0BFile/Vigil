@@ -935,6 +935,21 @@ private fun RecordGroupPage(
                     numericOnly = true,
                     enabled = settings.cameraEnabled,
                 )
+                // 抽帧大于 1 时的副作用提醒：录制期间预览也会降帧
+                if (settings.frameSkipNormal > 1 || settings.frameSkipTrigger > 1) {
+                    val recordingFps = minOf(
+                        (30 / settings.frameSkipNormal.coerceAtLeast(1)).coerceAtLeast(1),
+                        (30 / settings.frameSkipTrigger.coerceAtLeast(1)).coerceAtLeast(1),
+                    )
+                    Text(
+                        text = I18n.t("注意：抽帧大于 1 时，录制期间的预览帧率会降到约 %d FPS（30 ÷ 抽帧数）；空闲预览不受影响")
+                            .format(recordingFps),
+                        color = Color(0xFFFFB74D),
+                        fontSize = 12.sp,
+                        lineHeight = 15.sp,
+                        modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 2.dp, bottom = 6.dp),
+                    )
+                }
                 Text(
                     text = I18n.t("说明：录制时每 X 个画面只录 1 个（降低录制帧率），值越大存储占用越小；检测触发后 5 秒内使用「触发时抽帧」，其余时间使用「非触发时抽帧」"),
                     color = MaterialTheme.colorScheme.onSurfaceVariant,

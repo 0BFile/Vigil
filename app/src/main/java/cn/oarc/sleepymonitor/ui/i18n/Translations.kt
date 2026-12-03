@@ -97,6 +97,8 @@ val ZH_EN: Map<String, String> = mapOf(
     "全（预览界面缩放）" to "All (zoom on preview)",
     "分辨率" to "Resolution",
     "帧率范围" to "Frame rate range",
+    "注意：抽帧大于 1 时，录制期间的预览帧率会降到约 %d FPS（30 ÷ 抽帧数）；空闲预览不受影响" to
+        "Note: when frame skipping is above 1, preview drops to about %d FPS while recording (30 ÷ skip); idle preview is unaffected",
     "实际：预览 %d FPS · 录制 %d FPS（触发时 %d FPS）" to
         "Actual: preview %d FPS · recording %d FPS (trigger %d FPS)",
     "监测画面范围" to "Monitoring area",
