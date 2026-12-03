@@ -669,4 +669,5 @@ val ZH_EN: Map<String, String> = mapOf(
     "调试模式：结束录制与监测" to "Debug: recording & monitoring stopped",
     "录制出错" to "Recording error",
     "调试模式：录制与监测进行中，点“终止”结束后保持调试模式" to "Debug: recording and monitoring are running; tap Stop to end and stay in debug mode",
+    "当前配置集为「全局」，不可编辑；请先切换到其他配置集或新建配置集" to "The current preset is Global, which cannot be edited. Switch to another preset or create a new one first",
 )

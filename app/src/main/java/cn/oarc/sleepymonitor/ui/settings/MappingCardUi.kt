@@ -191,6 +191,62 @@ private fun defaultCard(): MappingCard = MappingCard(
     name = "",
 )
 
+/**
+ * 映射卡只读视图：当前配置集为内置「全局」时使用。
+ * 全局是当前实时配置、本身不可修改，因此映射模式下也不提供任何编辑入口。
+ */
+@Composable
+fun MappingCardsReadOnly(settings: AppSettings) {
+    val cards = remember(settings.mappingCards) { MappingCard.decode(settings.mappingCards) }
+    val shown = if (cards.isEmpty()) listOf(defaultCard()) else cards
+    Column(modifier = Modifier.fillMaxWidth()) {
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 16.dp, vertical = 6.dp)
+                .clip(RoundedCornerShape(10.dp))
+                .background(MaterialTheme.colorScheme.errorContainer.copy(alpha = 0.3f))
+                .padding(horizontal = 12.dp, vertical = 8.dp),
+        ) {
+            Text(
+                text = I18n.t("当前配置集为「全局」，不可编辑；请先切换到其他配置集或新建配置集"),
+                color = MaterialTheme.colorScheme.onErrorContainer,
+                fontSize = 12.sp,
+                lineHeight = 15.sp,
+            )
+        }
+        Spacer(Modifier.height(6.dp))
+        shown.forEach { card ->
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 16.dp, vertical = 4.dp)
+                    .clip(RoundedCornerShape(10.dp))
+                    .background(MaterialTheme.colorScheme.surfaceContainerHigh)
+                    .padding(horizontal = 12.dp, vertical = 9.dp),
+            ) {
+                Text(
+                    text = card.name.ifBlank { I18n.t("未命名映射卡") },
+                    color = MaterialTheme.colorScheme.onSurface,
+                    fontSize = 15.sp,
+                )
+                val trig = card.triggerIds.map { labelOf(SEC_TRIGGER, it) }
+                val mon = card.monitorIds.map { labelOf(SEC_MONITOR, it) }
+                val act = card.actionIds.map { labelOf(SEC_ACTION, it) }
+                Text(
+                    text = I18n.t("当") + " " + (trig.ifEmpty { listOf("-") }.joinToString("/")) +
+                        "  " + I18n.t("若") + " " + (mon.ifEmpty { listOf("-") }.joinToString("/")) +
+                        "  " + I18n.t("就") + " " + (act.ifEmpty { listOf("-") }.joinToString("/")),
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    fontSize = 12.sp,
+                    lineHeight = 15.sp,
+                )
+            }
+        }
+        Spacer(Modifier.height(16.dp))
+    }
+}
+
 @Composable
 fun MappingCardsSection(
     repo: SettingsRepository,

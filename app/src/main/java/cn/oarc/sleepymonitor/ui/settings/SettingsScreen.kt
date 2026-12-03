@@ -704,12 +704,6 @@ private fun SamplingGroupPage(
                     enabled = settings.cameraEnabled,
                 )
             }
-            SubRow(
-                title = I18n.t("识别触发测试"),
-                summary = I18n.t("模拟触发：拉起浮窗弹卡"),
-                showChevron = false,
-                onClick = { OverlayLauncher.launch(context) },
-            )
         }
         Spacer(Modifier.height(12.dp))
         GroupSection(header = I18n.t("音频"), enabled = settings.audioEnabled) {
@@ -1380,7 +1374,12 @@ private fun AlertsGroupPage(
                 }
             }
             "map" -> {
-                MappingCardsSection(repo, settings, scope)
+                // 内置「全局」配置集只读：映射模式下不允许编辑全局配置
+                if (activeConfigSetId(settings) == BUILTIN_CONFIG_SET_ID) {
+                    MappingCardsReadOnly(settings)
+                } else {
+                    MappingCardsSection(repo, settings, scope)
+                }
             }
             else -> Unit
         }
