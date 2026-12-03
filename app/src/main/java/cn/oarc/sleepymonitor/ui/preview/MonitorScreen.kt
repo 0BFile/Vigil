@@ -1000,13 +1000,15 @@ fun MonitorScreen() {
     }
 
     val activity = context as? Activity
+    // 屏幕方向不再跟随重力：仅由预览/调试页的旋转按钮切换
+    var forcePortrait by rememberSaveable { mutableStateOf(false) }
     val onRotateToPortrait = {
         // 录制中禁止旋转
-        if (!recording) activity?.requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_PORTRAIT
+        if (!recording) forcePortrait = true
         Unit
     }
     val onRotateToLandscape = {
-        if (!recording) activity?.requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
+        if (!recording) forcePortrait = false
         Unit
     }
     val locationPermissionLauncher = rememberLauncherForActivityResult(
@@ -1115,15 +1117,14 @@ fun MonitorScreen() {
         screen = AppScreen.Settings
     }
 
-    LaunchedEffect(screen, recording) {
+    LaunchedEffect(screen, forcePortrait) {
         val act = context as? Activity
         if (act != null) {
             val cameraScreen = screen == AppScreen.Preview || screen == AppScreen.Debug
             act.requestedOrientation = when {
-                // 录制中锁定当前方向，禁止旋转（SENSOR_LANDSCAPE 下仍可 180° 翻转）
-                recording && cameraScreen -> ActivityInfo.SCREEN_ORIENTATION_LOCKED
-                // 调试页按 ASCII 设计默认横屏（依重力）
-                cameraScreen -> ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
+                // 预览/调试页方向固定，不随重力；只能由界面旋转按钮切换
+                cameraScreen && forcePortrait -> ActivityInfo.SCREEN_ORIENTATION_PORTRAIT
+                cameraScreen -> ActivityInfo.SCREEN_ORIENTATION_LANDSCAPE
                 else -> ActivityInfo.SCREEN_ORIENTATION_PORTRAIT
             }
         }
@@ -1424,6 +1425,8 @@ fun MonitorScreen() {
                         settingsRepo.setDebugStart(true)
                         settingsRepo.setDiagEnabled(true)
                     }
+                    // 调试页默认横屏
+                    forcePortrait = false
                     screen = AppScreen.Debug
                 },
             )
