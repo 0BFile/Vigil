@@ -437,26 +437,27 @@ fun HistoryDetailScreen(
                 .then(if (fullscreen) Modifier else Modifier.statusBarsPadding()),
         ) {
             Column(modifier = Modifier.weight(if (fullscreen) 1f else 1.2f)) {
+                if (!fullscreen) {
+                    // 横屏：顶栏放到左侧顶部
+                    TopMenu(onBack = onBack, onShare = onShareItem, onDelete = onDeleteItem)
+                    timeLocationRow(Modifier.fillMaxWidth())
+                }
                 videoBox(
                     Modifier
                         .weight(1f)
                         .fillMaxWidth(),
                 )
-                if (!fullscreen) {
-                    timeLocationRow(Modifier.fillMaxWidth())
-                } else {
-                    seekRow(Modifier.fillMaxWidth())
-                }
+                // 横屏：播放进度条放到左侧底部
+                seekRow(Modifier.fillMaxWidth())
             }
             if (!fullscreen) {
                 Column(
                     modifier = Modifier
-                        .weight(1f)
+                        // 右侧区域宽度约为原来的 2/3
+                        .weight(0.52f)
                         .fillMaxHeight()
                         .padding(end = 4.dp),
                 ) {
-                    TopMenu(onBack = onBack, onShare = onShareItem, onDelete = onDeleteItem)
-                    seekRow(Modifier.fillMaxWidth())
                     controls(Modifier.fillMaxWidth())
                     chips(Modifier.padding(horizontal = 8.dp))
                     eventsSection(
