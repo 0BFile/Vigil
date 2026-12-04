@@ -93,6 +93,7 @@ object HistoryRepository {
      */
     private fun mergeAdjacent(
         list: List<Triple<Long, Long, Pair<String, String>>>,
+        gapByType: Map<String, Long> = emptyMap(),
     ): List<Triple<Long, Long, Pair<String, String>>> {
         val out = ArrayList<Triple<Long, Long, Pair<String, String>>>(list.size)
         list.groupBy { it.third }.values.forEach { group ->
@@ -101,7 +102,9 @@ object HistoryRepository {
                 val cur = current
                 if (cur != null) {
                     val prevEnd = ClockFmt.endMs(cur.first, cur.second)
-                    if (ev.first - prevEnd < EVENT_MERGE_GAP_MS) {
+                    // 该类型最低记录间隔（监测防抖/持续时间造成）应被忽略
+                    val gap = (gapByType[cur.third.first] ?: EVENT_MERGE_GAP_MS) + 300L
+                    if (ev.first - prevEnd < gap) {
                         val newEnd = maxOf(prevEnd, ClockFmt.endMs(ev.first, ev.second))
                         current = Triple(cur.first, newEnd - cur.first, cur.third)
                         return@forEach
@@ -129,9 +132,21 @@ object HistoryRepository {
         -((path.hashCode().toLong() and 0x7FFFFFFFL))
 
     suspend fun load(context: Context): List<HistoryItem> {
-        val legacyCompat = runCatching {
-            SettingsRepository(context.applicationContext).settings.first().legacyEventCompat
-        }.getOrDefault(false)
+        val appSettings = runCatching {
+            SettingsRepository(context.applicationContext).settings.first()
+        }.getOrNull()
+        val legacyCompat = appSettings?.legacyEventCompat ?: false
+        // 每类事件的最低记录间隔：取「持续时间」与「告警间隔」的较大值，
+        // 这些间隔由监测防抖造成，合并成段时应忽略
+        val alertGapMs = ((appSettings?.alertWaitSeconds ?: 5) * 1000L).coerceAtLeast(0L)
+        fun gapOf(durMs: Int): Long = maxOf(EVENT_MERGE_GAP_MS, durMs.toLong(), alertGapMs)
+        val mergeGaps = mapOf(
+            "motion" to gapOf(appSettings?.motionDurMs ?: 0),
+            "human" to gapOf(appSettings?.humanDurMs ?: 0),
+            "audio" to gapOf(appSettings?.audioDurMs ?: 0),
+            "accel" to gapOf(appSettings?.accelDurMs ?: 0),
+            "gyro" to gapOf(appSettings?.accelDurMs ?: 0),
+        )
 
         val videos = mutableListOf<RawVideo>()
         runCatching {
@@ -175,7 +190,8 @@ object HistoryRepository {
                 f.isFile && (f.name.endsWith(".log") || f.name.endsWith(".txt"))
             } ?: emptyArray()
             for (f in files) {
-                runCatching { parseLog(context, f, legacyCompat) }.getOrNull()?.let { logs += it }
+                runCatching { parseLog(context, f, legacyCompat, mergeGaps) }.getOrNull()
+                    ?.let { logs += it }
             }
         }
         logs.sortByDescending { it.epochStart }
@@ -200,7 +216,12 @@ object HistoryRepository {
         return items
     }
 
-    private fun parseLog(context: Context, f: File, legacyCompat: Boolean): LogEntry {
+    private fun parseLog(
+        context: Context,
+        f: File,
+        legacyCompat: Boolean,
+        mergeGaps: Map<String, Long> = emptyMap(),
+    ): LogEntry {
         val text = runCatching { f.readText() }.getOrDefault("")
         val lines = text.split('\n')
         val startLine = lines.firstOrNull { it.startsWith("START ") }
@@ -234,7 +255,7 @@ object HistoryRepository {
             }
         }
         real.sortBy { it.first }
-        val merged = mergeAdjacent(real)
+        val merged = mergeAdjacent(real, mergeGaps)
 
         val endLine = lines.lastOrNull { it.startsWith("END ") }
         if (endLine != null) {

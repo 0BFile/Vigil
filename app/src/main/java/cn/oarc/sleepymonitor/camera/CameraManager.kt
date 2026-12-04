@@ -406,17 +406,32 @@ class CameraManager(private val context: Context) {
             .build()
         val captureBuilder = VideoCapture.Builder(recorder)
         // 抽帧只在录制会话中生效；空闲预览保持用户设定帧率（默认 30fps）
-        val maxFps = (if (sessionUseRecordFps) minOf(targetFpsMax, fpsForSkip(recordFrameSkip))
-        else targetFpsMax).coerceIn(1, DEFAULT_RECORD_FPS)
-        val minFps = minOf(targetFpsMin, maxFps).coerceIn(1, maxFps)
-        if (minFps != DEFAULT_RECORD_FPS || maxFps != DEFAULT_RECORD_FPS) {
+        // 录制中直接使用「固定帧率」：抽帧 6 -> 5fps、抽帧 1 -> 30fps，
+        // 不再被「帧率范围」的下限拉回去
+        val fpsRange: android.util.Range<Int>? = if (sessionUseRecordFps) {
+            val fixed = minOf(targetFpsMax, fpsForSkip(recordFrameSkip))
+                .coerceIn(1, DEFAULT_RECORD_FPS)
+            android.util.Range(fixed, fixed)
+        } else {
+            val maxFps = targetFpsMax.coerceIn(1, DEFAULT_RECORD_FPS)
+            val minFps = minOf(targetFpsMin, maxFps).coerceIn(1, maxFps)
+            if (minFps == DEFAULT_RECORD_FPS && maxFps == DEFAULT_RECORD_FPS) {
+                null
+            } else {
+                android.util.Range(minFps, maxFps)
+            }
+        }
+        if (fpsRange != null) {
             // 个别机型不支持某些区间：设置失败时退回不限制，避免整个绑定失败导致黑屏
-            android.util.Log.i("SM_FPS", "target fps range=$minFps..$maxFps (skip=$recordFrameSkip, recording=$sessionUseRecordFps)")
+            android.util.Log.i(
+                "SM_FPS",
+                "target fps=${fpsRange.lower}..${fpsRange.upper} (skip=$recordFrameSkip, recording=$sessionUseRecordFps)",
+            )
             runCatching {
-                captureBuilder.setTargetFrameRate(android.util.Range(minFps, maxFps))
+                captureBuilder.setTargetFrameRate(fpsRange)
             }.onFailure { android.util.Log.w("SM_FPS", "setTargetFrameRate failed", it) }
         } else {
-            android.util.Log.i("SM_FPS", "target fps range=default 30 (no constraint)")
+            android.util.Log.i("SM_FPS", "target fps=default 30 (no constraint)")
         }
         videoCapture = captureBuilder.build()
         analysis = ImageAnalysis.Builder()
