@@ -54,6 +54,7 @@ import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.History
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.ScreenRotation
+import androidx.compose.material.icons.filled.DeviceThermostat
 import androidx.compose.material.icons.filled.Sensors
 import androidx.compose.material.icons.filled.SensorsOff
 import androidx.compose.material.icons.filled.Settings
@@ -1925,7 +1926,7 @@ private fun RightPanel(
     onStartBoth: () -> Unit,
     onToggleMonitor: () -> Unit,
     onStopAll: () -> Unit,
-    // 调试模式：底部信息额外显示 FPS / SoC 温度，且不再重复网络/蓝牙/电量
+    // 调试模式：底部信息额外显示 FPS / 设备温度，且不再重复网络/蓝牙/电量
     debugMode: Boolean = false,
 ) {
     Column(
@@ -2120,12 +2121,18 @@ private fun BottomStatus(
                     fontSize = 13.sp,
                     lineHeight = 15.sp,
                 )
-                Text(
-                    text = I18n.t("SoC温度") + " " + tempText,
-                    color = pvFg(0.7f),
-                    fontSize = 13.sp,
-                    lineHeight = 15.sp,
-                )
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(4.dp),
+                ) {
+                    Icon(
+                        Icons.Filled.DeviceThermostat,
+                        contentDescription = I18n.t("设备温度"),
+                        tint = pvFg(0.7f),
+                        modifier = Modifier.size(16.dp),
+                    )
+                    Text(tempText, color = pvFg(0.7f), fontSize = 13.sp, lineHeight = 15.sp)
+                }
             }
             Row(
                 verticalAlignment = Alignment.CenterVertically,

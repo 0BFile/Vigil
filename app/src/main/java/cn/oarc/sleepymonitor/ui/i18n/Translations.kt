@@ -651,7 +651,7 @@ val ZH_EN: Map<String, String> = mapOf(
     "监测时启用全屏黑色遮罩" to "Enable full-screen black overlay while monitoring",
     "进入调试模式" to "Enter debug mode",
     "FPS" to "FPS",
-    "SoC温度" to "SoC temp",
+    "设备温度" to "Device temp",
     "空闲" to "Idle",
     "缺少权限" to "Missing permissions",
     "负载过重" to "Overloaded",
@@ -716,6 +716,6 @@ val ZH_EN: Map<String, String> = mapOf(
     "连续触发的同类事件会合并为一段，合并时会忽略监测防抖造成的最低记录间隔。开启「显示日期分隔」后按日期分组，日期以圆形胶囊左对齐吸顶显示，可用右侧的展开/收起按钮折叠该日期下的事件。点击事件直接跳转到对应时间，播放/暂停状态保持不变。" to "Repeated triggers of the same type merge into one segment, ignoring the minimum interval introduced by monitoring debounce. With date dividers enabled the list groups by date, the date shown as a left-aligned pill that sticks to the top, and the button on its right collapses that day's events. Tapping an event seeks to it and keeps the current play/pause state.",
     "「播放设置」包含：事件时间格式（相对录制时间 / 24 小时制 / 12 小时制）、显示日期分隔、显示类型图标、进度条显示事件区间、默认倍速、自动播放、循环播放、记忆播放位置、默认静音、快进/快退步长，以及顶部信息中日期/位置/帧率的显示开关。" to "Playback settings include: event time format (relative / 24-hour / 12-hour), date dividers, type icons, event ranges on the progress bar, default speed, autoplay, loop, remember position, start muted, seek step, and toggles for date/location/frame rate in the top row.",
     "在「系统权限设置」逐项查看授权状态并跳转系统设置。电池优化白名单未加入时，后台录像可能被系统中断；「离开应用时的行为」可设为停止或浮窗继续。" to "Check each permission in System permissions and jump to the matching system screen. Without battery-optimisation whitelisting, background recording may be interrupted; the leave-app behaviour can be set to stop or continue via the floating window.",
-    "「实验性设置 → 进入调试模式」进入调试页：左侧为视频与控件，右侧为调试面板（日期时间、状态、FPS、SoC 温度、网络、蓝牙、电量）。结束录制或监测后仍保持调试模式；点左上角 debug 图标、关闭按钮或返回键退出并回到高级页。" to "Experimental → Enter debug mode opens the debug page: video and controls on the left, a debug panel on the right (date/time, status, FPS, SoC temperature, network, Bluetooth, battery). Stopping recording or monitoring keeps debug mode; tap the debug icon, the close button or Back to exit to the advanced page.",
+    "「实验性设置 → 进入调试模式」进入调试页：左侧为视频与控件，右侧为调试面板（日期时间、状态、FPS、设备温度、网络、蓝牙、电量）。结束录制或监测后仍保持调试模式；点左上角 debug 图标、关闭按钮或返回键退出并回到高级页。" to "Experimental → Enter debug mode opens the debug page: video and controls on the left, a debug panel on the right (date/time, status, FPS, device temperature, network, Bluetooth, battery). Stopping recording or monitoring keeps debug mode; tap the debug icon, the close button or Back to exit to the advanced page.",
     "预览黑屏：检查相机权限、是否被其他应用占用，或尝试重新进入预览。没有事件：确认已开始监测且灵敏度合适。找不到录制文件：检查存储位置与相册隐藏设置。后台中断：加入电池优化白名单。帧率偏低：抽帧值越大帧率越低，部分机型相机会话下限约为 8fps。" to "Black preview: check the camera permission, whether another app is using the camera, or re-enter the preview. No events: make sure monitoring is running and sensitivity is suitable. Missing files: check the storage path and gallery-hiding option. Background interruptions: whitelist the app from battery optimisation. Low frame rate: a larger frame-skip lowers it, and some devices cap the capture session at about 8fps.",
 )
