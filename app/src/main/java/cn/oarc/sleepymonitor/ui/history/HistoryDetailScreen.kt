@@ -447,8 +447,11 @@ fun HistoryDetailScreen(
                         .weight(1f)
                         .fillMaxWidth(),
                 )
-                // 横屏：播放进度条放到左侧底部
+                // 横屏：播放进度条 + 播放控制项放到左侧底部
                 seekRow(Modifier.fillMaxWidth())
+                if (!fullscreen) {
+                    controls(Modifier.fillMaxWidth())
+                }
             }
             if (!fullscreen) {
                 Column(
@@ -458,7 +461,6 @@ fun HistoryDetailScreen(
                         .fillMaxHeight()
                         .padding(end = 4.dp),
                 ) {
-                    controls(Modifier.fillMaxWidth())
                     chips(Modifier.padding(horizontal = 8.dp))
                     eventsSection(
                         Modifier
