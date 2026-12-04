@@ -35,6 +35,11 @@ import androidx.compose.material.icons.automirrored.filled.VolumeOff
 import androidx.compose.material.icons.automirrored.filled.VolumeUp
 import androidx.compose.material.icons.automirrored.filled.Sort
 import androidx.compose.material.icons.filled.Delete
+import androidx.compose.material.icons.filled.DirectionsRun
+import androidx.compose.material.icons.filled.ScreenRotation
+import androidx.compose.material.icons.filled.Sensors
+import androidx.compose.material.icons.filled.Vibration
+import androidx.compose.material.icons.filled.Videocam
 import androidx.compose.material.icons.filled.FastForward
 import androidx.compose.material.icons.filled.FilterAlt
 import androidx.compose.material.icons.filled.FastRewind
@@ -50,7 +55,9 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
@@ -89,12 +96,23 @@ fun HistoryDetailScreen(
     val isPortrait = LocalConfiguration.current.orientation == Configuration.ORIENTATION_PORTRAIT
     val context = androidx.compose.ui.platform.LocalContext.current
 
+    // 播放设置
+    val settingsRepo = remember { cn.oarc.sleepymonitor.data.SettingsRepository(context.applicationContext) }
+    val playback by settingsRepo.settings.collectAsState(
+        initial = cn.oarc.sleepymonitor.data.AppSettings(),
+    )
+
     var positionFraction by remember { mutableFloatStateOf(0f) }
     var playing by remember { mutableStateOf(false) }
-    var muted by remember { mutableStateOf(false) }
-    var speedIndex by remember { mutableIntStateOf(0) }
+    var muted by remember(playback.defaultMuted) { mutableStateOf(playback.defaultMuted) }
     var fullscreen by remember { mutableStateOf(false) }
-    val speeds = listOf("1.0x", "1.5x", "2.0x", "0.5x")
+    val speeds = listOf("0.5", "1.0", "1.5", "2.0")
+    var speedOverride by remember { mutableStateOf<String?>(null) }
+    val speed = speedOverride ?: playback.defaultSpeed.takeIf { it in speeds } ?: "1.0"
+    var mediaPlayer by remember { mutableStateOf<android.media.MediaPlayer?>(null) }
+    // 回调里读取最新设置（设置在页面打开后异步加载完成）
+    val loopState = androidx.compose.runtime.rememberUpdatedState(playback.loopPlayback)
+    var restoredPosition by remember(item?.id) { mutableStateOf(false) }
 
     val isVideoRecord = (item?.videoId ?: -1L) > 0
     val videoUri = remember(isVideoRecord, item?.videoId) {
@@ -111,16 +129,78 @@ fun HistoryDetailScreen(
         prepared = false
         if (videoUri != null) {
             videoView.setOnPreparedListener { mp ->
+                mediaPlayer = mp
                 prepared = true
                 mp.isLooping = false
+                runCatching {
+                    val v = if (muted) 0f else 1f
+                    mp.setVolume(v, v)
+                }
+                runCatching { mp.playbackParams = mp.playbackParams.setSpeed(speed.toFloat()) }
             }
-            videoView.setOnCompletionListener { playing = false }
+            videoView.setOnCompletionListener {
+                if (loopState.value) {
+                    videoView.seekTo(0)
+                    positionFraction = 0f
+                    playing = true
+                } else {
+                    playing = false
+                }
+            }
             videoView.setVideoURI(videoUri)
         }
+    }
+    // 记忆播放位置：准备完成后恢复（设置可能稍后才加载完）
+    LaunchedEffect(prepared, playback.rememberPosition) {
+        if (!prepared || !playback.rememberPosition || restoredPosition) return@LaunchedEffect
+        val it = item ?: return@LaunchedEffect
+        val saved = playbackPositionOf(playback.playbackPositions, it.id)
+        val maxSec = (videoView.duration / 1000).coerceAtLeast(1)
+        if (saved > 0 && saved < maxSec - 1) {
+            videoView.seekTo(saved * 1000)
+            positionFraction = saved.toFloat() / maxSec.toFloat()
+        }
+        restoredPosition = true
+    }
+    // 自动播放
+    LaunchedEffect(prepared, playback.autoPlay) {
+        if (prepared && playback.autoPlay) playing = true
     }
     LaunchedEffect(playing, prepared) {
         if (!prepared) return@LaunchedEffect
         if (playing) videoView.start() else videoView.pause()
+    }
+    // 倍速 / 静音即时生效
+    LaunchedEffect(speed) {
+        mediaPlayer?.let { mp ->
+            runCatching { mp.playbackParams = mp.playbackParams.setSpeed(speed.toFloat()) }
+        }
+    }
+    LaunchedEffect(muted) {
+        mediaPlayer?.let { mp ->
+            runCatching {
+                val v = if (muted) 0f else 1f
+                mp.setVolume(v, v)
+            }
+        }
+    }
+    // 记忆播放位置：定时写回
+    LaunchedEffect(playing, prepared, playback.rememberPosition) {
+        while (playback.rememberPosition && playing && prepared) {
+            delay(5000)
+            val it = item ?: break
+            settingsRepo.savePlaybackPosition(it.id, videoView.currentPosition / 1000)
+        }
+    }
+    DisposableEffect(item?.id) {
+        onDispose {
+            if (playback.rememberPosition && prepared) {
+                val it = item
+                if (it != null) {
+                    settingsRepo.savePlaybackPositionAsync(it.id, videoView.currentPosition / 1000)
+                }
+            }
+        }
     }
     LaunchedEffect(playing, prepared) {
         while (playing && prepared && videoView.duration > 0) {
@@ -295,12 +375,16 @@ fun HistoryDetailScreen(
         }
     }
     val timeLocationRow: @Composable (Modifier) -> Unit = { m ->
-        // 左侧：日期 - 当时时间 - 帧率；右侧：位置
-        val dateOnly = item.startText.substringBefore(' ')
-        val fpsText = if (videoFps > 0f) {
-            String.format(java.util.Locale.US, "%.0f fps", videoFps)
-        } else {
-            "-- fps"
+        // 左侧：日期 / 当时时间 / 帧率（各自可关）；右侧：位置
+        val leftParts = buildList {
+            if (playback.topShowDate) add(item.startText.substringBefore(' '))
+            add(wallClock)
+            if (playback.topShowFps) {
+                add(
+                    if (videoFps > 0f) String.format(java.util.Locale.US, "%.0f fps", videoFps)
+                    else "-- fps",
+                )
+            }
         }
         Row(
             modifier = m.padding(horizontal = 12.dp, vertical = 6.dp),
@@ -308,19 +392,21 @@ fun HistoryDetailScreen(
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Text(
-                text = "$dateOnly $wallClock · $fpsText",
+                text = leftParts.joinToString(" "),
                 color = MaterialTheme.colorScheme.onSurface,
                 fontSize = 13.sp,
                 lineHeight = 16.sp,
                 modifier = Modifier.weight(1f, fill = false),
             )
-            Spacer(Modifier.width(12.dp))
-            Text(
-                text = item.location,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                fontSize = 13.sp,
-                lineHeight = 16.sp,
-            )
+            if (playback.topShowLocation) {
+                Spacer(Modifier.width(12.dp))
+                Text(
+                    text = item.location,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    fontSize = 13.sp,
+                    lineHeight = 16.sp,
+                )
+            }
         }
     }
     val seekRow: @Composable (Modifier) -> Unit = { m ->
@@ -337,6 +423,7 @@ fun HistoryDetailScreen(
             SegmentSeekBar(
                 positionFraction = positionFraction,
                 durationSec = duration,
+                events = if (playback.showEventRangesOnBar) item.events else emptyList(),
                 onSeek = { f -> seekTo((f * duration).toInt()) },
                 modifier = Modifier.weight(1f),
             )
@@ -353,13 +440,15 @@ fun HistoryDetailScreen(
             modifier = m,
             playing = playing,
             muted = muted,
-            speed = speeds[speedIndex],
+            speed = "${speed}x",
             fullscreen = fullscreen,
             onTogglePlay = { playing = !playing },
             onToggleMute = { muted = !muted },
-            onCycleSpeed = { speedIndex = (speedIndex + 1) % speeds.size },
-            onSeekBack = { seekBy(-5) },
-            onSeekForward = { seekBy(5) },
+            onCycleSpeed = {
+                speedOverride = speeds[(speeds.indexOf(speed) + 1).mod(speeds.size)]
+            },
+            onSeekBack = { seekBy(-playback.seekStepSec) },
+            onSeekForward = { seekBy(playback.seekStepSec) },
             onToggleFullscreen = { fullscreen = !fullscreen },
         )
     }
@@ -380,10 +469,15 @@ fun HistoryDetailScreen(
         EventsSection(
             modifier = m,
             events = item.events,
+            baseEpochSec = item.startEpochSec,
+            timeFormat = playback.eventTimeFormat,
+            showDate = playback.eventShowDate,
+            showTypeIcon = playback.showEventTypeIcon,
             onEventClick = { e ->
                 if (videoUri == null) {
                     Toast.makeText(context, detailStrings.cannotJump, Toast.LENGTH_SHORT).show()
                 } else {
+                    // 跳转但保持当前播放/暂停状态
                     seekTo(e.startSec)
                 }
             },
@@ -568,10 +662,23 @@ private fun SegmentSeekBar(
     modifier: Modifier = Modifier,
     positionFraction: Float,
     durationSec: Int,
+    events: List<HistoryEvent> = emptyList(),
     onSeek: (Float) -> Unit,
 ) {
     val trackColor = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.35f)
     val accent = MaterialTheme.colorScheme.primary
+    val rangeColor = MaterialTheme.colorScheme.tertiary
+
+    // 事件区间换算为 0..1
+    val ranges = remember(events, durationSec) {
+        val dur = durationSec.coerceAtLeast(1).toFloat()
+        events.mapNotNull { e ->
+            val s = (e.startSec / dur).coerceIn(0f, 1f)
+            val rawEnd = ((e.endSec ?: e.startSec) / dur).coerceIn(0f, 1f)
+            val en = if (rawEnd <= s) (s + 0.004f).coerceAtMost(1f) else rawEnd
+            s to en
+        }
+    }
 
     Canvas(
         modifier = modifier
@@ -602,9 +709,20 @@ private fun SegmentSeekBar(
             size = Size(w, barH),
             cornerRadius = radius,
         )
+        // 事件区间（可选）
+        ranges.forEach { (s, e) ->
+            val x = s * w
+            val segW = ((e - s) * w).coerceAtLeast(barH).coerceAtMost((w - x).coerceAtLeast(barH))
+            drawRoundRect(
+                color = rangeColor,
+                topLeft = Offset(x, top),
+                size = Size(segW, barH),
+                cornerRadius = radius,
+            )
+        }
         if (f > 0f) {
             drawRoundRect(
-                color = accent,
+                color = if (ranges.isEmpty()) accent else accent.copy(alpha = 0.45f),
                 topLeft = Offset(0f, top),
                 size = Size(w * f, barH),
                 cornerRadius = radius,
@@ -645,10 +763,15 @@ private fun ChipsRow(modifier: Modifier = Modifier, labels: List<String>) {
     }
 }
 
+@OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
 @Composable
 private fun EventsSection(
     modifier: Modifier = Modifier,
     events: List<HistoryEvent>,
+    baseEpochSec: Long,
+    timeFormat: String,
+    showDate: Boolean,
+    showTypeIcon: Boolean,
     onEventClick: (HistoryEvent) -> Unit,
 ) {
     Column(modifier = modifier) {
@@ -676,6 +799,17 @@ private fun EventsSection(
                 )
             }
         }
+        // 按日期分组（懒加载外计算，避免在 LazyColumn 中调用 remember）
+        val dateGroups = remember(events, baseEpochSec) {
+            val list = ArrayList<Pair<String, MutableList<HistoryEvent>>>()
+            events.forEach { e ->
+                val key = eventDateText(baseEpochSec, e.startSec)
+                val last = list.lastOrNull()
+                if (last != null && last.first == key) last.second.add(e)
+                else list.add(key to mutableListOf(e))
+            }
+            list
+        }
         LazyColumn {
             if (events.isEmpty()) {
                 item(key = "empty") {
@@ -690,27 +824,131 @@ private fun EventsSection(
                     )
                 }
             }
-            items(events) { e ->
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .clickable { onEventClick(e) }
-                        .padding(horizontal = 16.dp, vertical = 10.dp),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                ) {
-                    Text(e.label, color = MaterialTheme.colorScheme.onSurface, fontSize = 15.sp)
-                    Text(
-                        text = e.endSec?.let { end ->
-                            if (end == e.startSec) fmtRange(e.startSec)
-                            else "${fmtRange(e.startSec)} - ${fmtRange(end)}"
-                        } ?: "--",
-                        color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.8f),
-                        fontSize = 15.sp,
-                    )
+            if (showDate) {
+                // 日期胶囊左对齐并吸顶，直到被下一个日期顶出
+                dateGroups.forEach { (date, list) ->
+                    stickyHeader(key = "d-$date") {
+                        Box(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .background(MaterialTheme.colorScheme.background)
+                                .padding(start = 16.dp, end = 16.dp, top = 6.dp, bottom = 4.dp),
+                            contentAlignment = Alignment.CenterStart,
+                        ) {
+                            Text(
+                                text = date,
+                                color = MaterialTheme.colorScheme.onPrimaryContainer,
+                                fontSize = 12.sp,
+                                modifier = Modifier
+                                    .background(
+                                        MaterialTheme.colorScheme.primaryContainer,
+                                        RoundedCornerShape(50),
+                                    )
+                                    .padding(horizontal = 10.dp, vertical = 3.dp),
+                            )
+                        }
+                    }
+                    items(list) { e ->
+                        EventRow(e, baseEpochSec, timeFormat, showTypeIcon, onEventClick)
+                    }
+                }
+            } else {
+                items(events) { e ->
+                    EventRow(e, baseEpochSec, timeFormat, showTypeIcon, onEventClick)
                 }
             }
         }
     }
+}
+
+@Composable
+private fun EventRow(
+    e: HistoryEvent,
+    baseEpochSec: Long,
+    timeFormat: String,
+    showTypeIcon: Boolean,
+    onClick: (HistoryEvent) -> Unit,
+) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clickable { onClick(e) }
+            .padding(horizontal = 16.dp, vertical = 10.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        if (showTypeIcon) {
+            Icon(
+                imageVector = eventTypeIcon(e.type),
+                contentDescription = null,
+                tint = eventTypeColor(e.type),
+                modifier = Modifier.size(18.dp),
+            )
+            Spacer(Modifier.width(8.dp))
+        }
+        Text(
+            text = e.label,
+            color = MaterialTheme.colorScheme.onSurface,
+            fontSize = 15.sp,
+            modifier = Modifier.weight(1f),
+        )
+        Text(
+            text = eventRangeText(baseEpochSec, e, timeFormat),
+            color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.8f),
+            fontSize = 15.sp,
+        )
+    }
+}
+
+/** 事件时间：相对录制时间 / 24 小时制 / 12 小时制 */
+private fun eventTimeText(baseEpochSec: Long, sec: Int, format: String): String {
+    if (baseEpochSec <= 0L || format == "relative") return fmtRange(sec)
+    val date = java.util.Date((baseEpochSec + sec) * 1000L)
+    val pattern = if (format == "h12") "h:mm:ss a" else "HH:mm:ss"
+    return java.text.SimpleDateFormat(pattern, java.util.Locale.getDefault()).format(date)
+}
+
+private fun eventRangeText(baseEpochSec: Long, e: HistoryEvent, format: String): String {
+    val end = e.endSec
+    return if (end == null) {
+        eventTimeText(baseEpochSec, e.startSec, format)
+    } else if (end == e.startSec) {
+        eventTimeText(baseEpochSec, e.startSec, format)
+    } else {
+        "${eventTimeText(baseEpochSec, e.startSec, format)} - ${eventTimeText(baseEpochSec, end, format)}"
+    }
+}
+
+/** 日期胶囊文本 */
+private fun eventDateText(baseEpochSec: Long, sec: Int): String {
+    if (baseEpochSec <= 0L) return "--"
+    val date = java.util.Date((baseEpochSec + sec) * 1000L)
+    return java.text.SimpleDateFormat("yyyy-MM-dd", java.util.Locale.getDefault()).format(date)
+}
+
+private fun eventTypeIcon(type: String): androidx.compose.ui.graphics.vector.ImageVector = when (type) {
+    "motion" -> Icons.Filled.Videocam
+    "human" -> Icons.Filled.DirectionsRun
+    "audio" -> Icons.AutoMirrored.Filled.VolumeUp
+    "accel" -> Icons.Filled.Vibration
+    "gyro" -> Icons.Filled.ScreenRotation
+    else -> Icons.Filled.Sensors
+}
+
+private fun eventTypeColor(type: String): Color = when (type) {
+    "motion" -> Color(0xFFFFB300)
+    "human" -> Color(0xFF66BB6A)
+    "audio" -> Color(0xFF29B6F6)
+    "accel" -> Color(0xFFAB47BC)
+    "gyro" -> Color(0xFF26A69A)
+    else -> Color(0xFF9E9E9E)
+}
+
+/** 读取已保存的播放位置 */
+private fun playbackPositionOf(raw: String, id: Long): Int {
+    if (raw.isBlank() || id <= 0L) return 0
+    return runCatching {
+        org.json.JSONObject(raw).optInt(id.toString(), 0)
+    }.getOrDefault(0)
 }
 
 private fun fmtRange(sec: Int): String =

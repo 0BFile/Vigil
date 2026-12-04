@@ -385,6 +385,7 @@ private fun SettingsDetailPage(
                     "alerts" -> AlertsGroupPage(repo, scope, settings, pluginsVisible = true, onOpenPlugins = { openSub = "plugins" })
                     "permissions" -> PermissionsGroupPage(repo, scope, settings)
                     "about" -> AboutGroupPage(settings)
+                    "playback" -> PlaybackGroupPage(repo, scope, settings)
                     "experimental" -> ExperimentalGroupPage(repo, scope, settings, onEnterDebug)
                 }
             }
@@ -2321,6 +2322,78 @@ private fun PermissionsGroupPage(
     }
 }
 
+
+@Composable
+private fun PlaybackGroupPage(
+    repo: SettingsRepository,
+    scope: kotlinx.coroutines.CoroutineScope,
+    settings: AppSettings,
+) {
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
+            .verticalScroll(rememberScrollState()),
+    ) {
+        GroupSection(header = I18n.t("事件列表")) {
+            DropdownSubRow(
+                I18n.t("事件时间格式"),
+                listOf(
+                    Opt("relative", I18n.t("相对录制时间")),
+                    Opt("h24", I18n.t("24 小时制")),
+                    Opt("h12", I18n.t("12 小时制")),
+                ),
+                settings.eventTimeFormat,
+            ) { v -> scope.launch { repo.setEventTimeFormat(v) } }
+            SwitchSubRow(I18n.t("显示日期分隔"), settings.eventShowDate) { v ->
+                scope.launch { repo.setEventShowDate(v) }
+            }
+            SwitchSubRow(I18n.t("显示类型图标"), settings.showEventTypeIcon) { v ->
+                scope.launch { repo.setShowEventTypeIcon(v) }
+            }
+            SwitchSubRow(I18n.t("进度条显示事件区间"), settings.showEventRangesOnBar) { v ->
+                scope.launch { repo.setShowEventRangesOnBar(v) }
+            }
+        }
+        Spacer(Modifier.height(12.dp))
+        GroupSection(header = I18n.t("播放")) {
+            DropdownSubRow(
+                I18n.t("默认倍速"),
+                listOf(Opt("0.5", "0.5x"), Opt("1.0", "1.0x"), Opt("1.5", "1.5x"), Opt("2.0", "2.0x")),
+                settings.defaultSpeed,
+            ) { v -> scope.launch { repo.setDefaultSpeed(v) } }
+            SwitchSubRow(I18n.t("自动播放"), settings.autoPlay) { v ->
+                scope.launch { repo.setAutoPlay(v) }
+            }
+            SwitchSubRow(I18n.t("循环播放"), settings.loopPlayback) { v ->
+                scope.launch { repo.setLoopPlayback(v) }
+            }
+            SwitchSubRow(I18n.t("记忆播放位置"), settings.rememberPosition) { v ->
+                scope.launch { repo.setRememberPosition(v) }
+            }
+            SwitchSubRow(I18n.t("默认静音"), settings.defaultMuted) { v ->
+                scope.launch { repo.setDefaultMuted(v) }
+            }
+            DropdownSubRow(
+                I18n.t("快进/快退步长"),
+                listOf(Opt("5", I18n.t("5 秒")), Opt("10", I18n.t("10 秒")), Opt("15", I18n.t("15 秒"))),
+                settings.seekStepSec.toString(),
+            ) { v -> scope.launch { repo.setSeekStepSec(v.toIntOrNull() ?: 5) } }
+        }
+        Spacer(Modifier.height(12.dp))
+        GroupSection(header = I18n.t("顶部信息")) {
+            SwitchSubRow(I18n.t("显示日期"), settings.topShowDate) { v ->
+                scope.launch { repo.setTopShowDate(v) }
+            }
+            SwitchSubRow(I18n.t("显示位置"), settings.topShowLocation) { v ->
+                scope.launch { repo.setTopShowLocation(v) }
+            }
+            SwitchSubRow(I18n.t("显示帧率"), settings.topShowFps) { v ->
+                scope.launch { repo.setTopShowFps(v) }
+            }
+        }
+        Spacer(Modifier.height(24.dp))
+    }
+}
 
 @Composable
 private fun AboutGroupPage(settings: AppSettings) {

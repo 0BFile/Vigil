@@ -20,6 +20,7 @@ import androidx.compose.material.icons.filled.ChevronRight
 import androidx.compose.material.icons.filled.FiberManualRecord
 import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.Notifications
+import androidx.compose.material.icons.filled.PlayCircle
 import androidx.compose.material.icons.filled.Science
 import androidx.compose.material.icons.filled.Security
 import androidx.compose.material.icons.filled.Sensors
@@ -64,6 +65,24 @@ fun settingsGroups(): List<SettingsGroup> = listOf(
     SettingsGroup("sampling", Icons.Filled.Videocam, Color(0xFF8E24AA), listOf(I18n.t("画面采样开关"), I18n.t("默认摄像头"), I18n.t("分辨率"), I18n.t("帧率范围"), I18n.t("音频采样开关"), I18n.t("解析度"), I18n.t("麦克风测试"))),
     SettingsGroup("alerts", Icons.Filled.Notifications, Color(0xFFF4511E), listOf(I18n.t("关闭 / 全局 / 映射"))),
     SettingsGroup("record", Icons.Filled.FiberManualRecord, Color(0xFF43A047), listOf(I18n.t("录制开关"), I18n.t("文件存储位置"), I18n.t("隐藏相册"), I18n.t("按每次开始分文件夹保存"), I18n.t("声音视频分开保存"), I18n.t("文件命名方式"), I18n.t("保存分辨率设置"), I18n.t("非触发时抽帧"), I18n.t("触发时抽帧"), I18n.t("时间水印"), I18n.t("记录事件log"), I18n.t("每X分钟分片"), I18n.t("循环录制覆盖设置"), I18n.t("最长录制时间"))),
+    SettingsGroup(
+        "playback",
+        Icons.Filled.PlayCircle,
+        Color(0xFF00897B),
+        listOf(
+            I18n.t("事件时间格式"),
+            I18n.t("显示日期分隔"),
+            I18n.t("显示类型图标"),
+            I18n.t("进度条显示事件区间"),
+            I18n.t("顶部信息内容"),
+            I18n.t("默认倍速"),
+            I18n.t("自动播放"),
+            I18n.t("循环播放"),
+            I18n.t("记忆播放位置"),
+            I18n.t("默认静音"),
+            I18n.t("快进/快退步长"),
+        ),
+    ),
     SettingsGroup("permissions", Icons.Filled.Security, Color(0xFF3949AB), emptyList()),
     SettingsGroup("about", Icons.Filled.Info, Color(0xFF6D4C41), listOf(I18n.t("版本号"), I18n.t("项目地址"), I18n.t("反馈与建议"), I18n.t("导出日志"), I18n.t("帮助文档"), I18n.t("开源项目使用声明"), I18n.t("隐私政策/使用条款"))),
     SettingsGroup("experimental", Icons.Filled.Science, Color(0xFFD81B60), listOf(I18n.t("高级设置I/O"), I18n.t("rtmp推流"), I18n.t("自动化相关"), I18n.t("以调试模式开始"))),

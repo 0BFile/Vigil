@@ -8,6 +8,7 @@ import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.core.stringSetPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.flow.map
 
 private val Context.dataStore by preferencesDataStore(name = "settings")
@@ -102,6 +103,22 @@ val SPLIT_SIZE_MB = intPreferencesKey("split_size_mb")
     val SMB_USER = stringPreferencesKey("smb_user")
     val SMB_PASSWORD = stringPreferencesKey("smb_password")
     val SMB_DOMAIN = stringPreferencesKey("smb_domain")
+
+    // 播放设置
+    val EVENT_TIME_FORMAT = stringPreferencesKey("event_time_format")
+    val EVENT_SHOW_DATE = booleanPreferencesKey("event_show_date")
+    val SHOW_EVENT_TYPE_ICON = booleanPreferencesKey("show_event_type_icon")
+    val SHOW_EVENT_RANGES_ON_BAR = booleanPreferencesKey("show_event_ranges_on_bar")
+    val TOP_SHOW_DATE = booleanPreferencesKey("top_show_date")
+    val TOP_SHOW_LOCATION = booleanPreferencesKey("top_show_location")
+    val TOP_SHOW_FPS = booleanPreferencesKey("top_show_fps")
+    val DEFAULT_SPEED = stringPreferencesKey("default_speed")
+    val AUTO_PLAY = booleanPreferencesKey("auto_play")
+    val LOOP_PLAYBACK = booleanPreferencesKey("loop_playback")
+    val REMEMBER_POSITION = booleanPreferencesKey("remember_position")
+    val DEFAULT_MUTED = booleanPreferencesKey("default_muted")
+    val SEEK_STEP = intPreferencesKey("seek_step_sec")
+    val PLAYBACK_POSITIONS = stringPreferencesKey("playback_positions")
 }
 
 data class AppSettings(
@@ -194,6 +211,22 @@ data class AppSettings(
     val smbPassword: String = "",
     val smbDomain: String = "",
     val notifyMissingPerm: Boolean = true,
+
+    // 播放设置
+    val eventTimeFormat: String = "relative",
+    val eventShowDate: Boolean = false,
+    val showEventTypeIcon: Boolean = true,
+    val showEventRangesOnBar: Boolean = false,
+    val topShowDate: Boolean = true,
+    val topShowLocation: Boolean = true,
+    val topShowFps: Boolean = true,
+    val defaultSpeed: String = "1.0",
+    val autoPlay: Boolean = false,
+    val loopPlayback: Boolean = false,
+    val rememberPosition: Boolean = false,
+    val defaultMuted: Boolean = false,
+    val seekStepSec: Int = 5,
+    val playbackPositions: String = "",
 )
 
 class SettingsRepository(private val context: Context) {
@@ -292,6 +325,20 @@ splitSizeMb = p[Keys.SPLIT_SIZE_MB] ?: 2048,
         smbPassword = p[Keys.SMB_PASSWORD] ?: "",
         smbDomain = p[Keys.SMB_DOMAIN] ?: "",
             notifyMissingPerm = p[Keys.NOTIFY_MISSING_PERM] ?: true,
+            eventTimeFormat = p[Keys.EVENT_TIME_FORMAT] ?: "relative",
+            eventShowDate = p[Keys.EVENT_SHOW_DATE] ?: false,
+            showEventTypeIcon = p[Keys.SHOW_EVENT_TYPE_ICON] ?: true,
+            showEventRangesOnBar = p[Keys.SHOW_EVENT_RANGES_ON_BAR] ?: false,
+            topShowDate = p[Keys.TOP_SHOW_DATE] ?: true,
+            topShowLocation = p[Keys.TOP_SHOW_LOCATION] ?: true,
+            topShowFps = p[Keys.TOP_SHOW_FPS] ?: true,
+            defaultSpeed = p[Keys.DEFAULT_SPEED] ?: "1.0",
+            autoPlay = p[Keys.AUTO_PLAY] ?: false,
+            loopPlayback = p[Keys.LOOP_PLAYBACK] ?: false,
+            rememberPosition = p[Keys.REMEMBER_POSITION] ?: false,
+            defaultMuted = p[Keys.DEFAULT_MUTED] ?: false,
+            seekStepSec = (p[Keys.SEEK_STEP] ?: 5).coerceIn(1, 60),
+            playbackPositions = p[Keys.PLAYBACK_POSITIONS] ?: "",
         )
     }
 
@@ -341,6 +388,74 @@ splitSizeMb = p[Keys.SPLIT_SIZE_MB] ?: 2048,
         context.dataStore.edit { prefs ->
             prefs[Keys.FPS_MIN] = lo
             prefs[Keys.FPS_MAX] = hi
+        }
+    }
+
+    suspend fun setEventTimeFormat(v: String) {
+        context.dataStore.edit { it[Keys.EVENT_TIME_FORMAT] = v }
+    }
+
+    suspend fun setEventShowDate(v: Boolean) {
+        context.dataStore.edit { it[Keys.EVENT_SHOW_DATE] = v }
+    }
+
+    suspend fun setShowEventTypeIcon(v: Boolean) {
+        context.dataStore.edit { it[Keys.SHOW_EVENT_TYPE_ICON] = v }
+    }
+
+    suspend fun setShowEventRangesOnBar(v: Boolean) {
+        context.dataStore.edit { it[Keys.SHOW_EVENT_RANGES_ON_BAR] = v }
+    }
+
+    suspend fun setTopShowDate(v: Boolean) {
+        context.dataStore.edit { it[Keys.TOP_SHOW_DATE] = v }
+    }
+
+    suspend fun setTopShowLocation(v: Boolean) {
+        context.dataStore.edit { it[Keys.TOP_SHOW_LOCATION] = v }
+    }
+
+    suspend fun setTopShowFps(v: Boolean) {
+        context.dataStore.edit { it[Keys.TOP_SHOW_FPS] = v }
+    }
+
+    suspend fun setDefaultSpeed(v: String) {
+        context.dataStore.edit { it[Keys.DEFAULT_SPEED] = v }
+    }
+
+    suspend fun setAutoPlay(v: Boolean) {
+        context.dataStore.edit { it[Keys.AUTO_PLAY] = v }
+    }
+
+    suspend fun setLoopPlayback(v: Boolean) {
+        context.dataStore.edit { it[Keys.LOOP_PLAYBACK] = v }
+    }
+
+    suspend fun setRememberPosition(v: Boolean) {
+        context.dataStore.edit { it[Keys.REMEMBER_POSITION] = v }
+    }
+
+    suspend fun setDefaultMuted(v: Boolean) {
+        context.dataStore.edit { it[Keys.DEFAULT_MUTED] = v }
+    }
+
+    suspend fun setSeekStepSec(v: Int) {
+        context.dataStore.edit { it[Keys.SEEK_STEP] = v.coerceIn(1, 60) }
+    }
+
+    /** 记录某条历史记录的播放位置（秒） */
+    suspend fun savePlaybackPosition(id: Long, sec: Int) {
+        context.dataStore.edit { prefs ->
+            val map = runCatching {
+                org.json.JSONObject(prefs[Keys.PLAYBACK_POSITIONS] ?: "{}")
+            }.getOrElse { org.json.JSONObject() }
+            map.put(id.toString(), sec.coerceAtLeast(0))
+            // 最多保留 200 条，避免无限增长
+            if (map.length() > 200) {
+                val keys = map.keys().asSequence().toList()
+                keys.take(map.length() - 200).forEach { map.remove(it) }
+            }
+            prefs[Keys.PLAYBACK_POSITIONS] = map.toString()
         }
     }
 
@@ -580,4 +695,15 @@ splitSizeMb = p[Keys.SPLIT_SIZE_MB] ?: 2048,
     suspend fun setSmbUser(v: String) { context.dataStore.edit { it[Keys.SMB_USER] = v } }
     suspend fun setSmbPassword(v: String) { context.dataStore.edit { it[Keys.SMB_PASSWORD] = v } }
     suspend fun setSmbDomain(v: String) { context.dataStore.edit { it[Keys.SMB_DOMAIN] = v } }
+
+    /** 页面销毁时也要能落盘，使用仓库级作用域而不是组合作用域 */
+    fun savePlaybackPositionAsync(id: Long, sec: Int) {
+        bgScope.launch { savePlaybackPosition(id, sec) }
+    }
+
+    private companion object {
+        val bgScope = kotlinx.coroutines.CoroutineScope(
+            kotlinx.coroutines.SupervisorJob() + kotlinx.coroutines.Dispatchers.IO,
+        )
+    }
 }
