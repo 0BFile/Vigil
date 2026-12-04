@@ -1323,6 +1323,7 @@ fun MonitorScreen() {
                         Spacer(Modifier.width(LONG_SIDE_MARGIN))
                         PreviewAndControls(
                             modifier = Modifier
+                                .weight(1.7f)
                                 .fillMaxHeight(),
                             cameraGranted = cameraGranted,
                             cameraDisabled = !appSettings.cameraEnabled,
@@ -1897,10 +1898,7 @@ private fun RightPanel(
                     onStopAll = onStopAll,
                 )
                 Spacer(Modifier.height(8.dp))
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                ) {
+                Column(horizontalAlignment = Alignment.CenterHorizontally) {
                     Text(
                         text = when {
                             recording -> LocalStrings.current.recording
@@ -1921,6 +1919,7 @@ private fun RightPanel(
                             )
                             .padding(horizontal = 16.dp, vertical = 5.dp),
                     )
+                    Spacer(Modifier.height(6.dp))
                     val hint = when (val rs = recordState) {
                         is RecordState.Failed -> rs.message
                         else -> LocalStrings.current.lockHint
@@ -1934,6 +1933,8 @@ private fun RightPanel(
                         },
                         fontSize = 16.sp,
                         lineHeight = 18.sp,
+                        textAlign = TextAlign.Center,
+                        modifier = Modifier.fillMaxWidth(),
                     )
                 }
                 if (debugExtra != null) {
@@ -1976,13 +1977,15 @@ private fun TopStatus() {
             lineHeight = 14.sp,
         )
         Spacer(Modifier.height(3.dp))
-        Row(
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-        ) {
-            Text(date, color = pvFg(), fontSize = 18.sp, lineHeight = 20.sp)
-            Text(time, color = pvFg(), fontSize = 18.sp, lineHeight = 20.sp)
-        }
+        // 日期与时间合成一个 Text：宽度不够时自然换行，而不是被挤成逐字折行
+        Text(
+            text = "$date $time",
+            color = pvFg(),
+            fontSize = 18.sp,
+            lineHeight = 20.sp,
+            textAlign = TextAlign.Center,
+            modifier = Modifier.fillMaxWidth(),
+        )
     }
 }
 
@@ -1996,9 +1999,9 @@ private fun BottomStatus(
 ) {
     Column(horizontalAlignment = Alignment.CenterHorizontally) {
         if (!started && ((notifyMissing && missingCount > 0) || disabledHardware.isNotEmpty())) {
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(6.dp),
+            Column(
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(4.dp),
             ) {
                 if (notifyMissing && missingCount > 0) {
                     Text(
@@ -2025,9 +2028,9 @@ private fun BottomStatus(
             }
         }
         Spacer(Modifier.height(4.dp))
-        Row(
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(6.dp),
+        Column(
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(4.dp),
         ) {
             val statusContext = LocalContext.current
             val coordsText = rememberCoordinates(requestPermissions)
@@ -2038,21 +2041,28 @@ private fun BottomStatus(
                 color = if (coordsText == serviceOffText) pvFg(0.75f) else pvFg(0.6f),
                 fontSize = 13.sp,
                 lineHeight = 15.sp,
-                modifier = Modifier.clickable {
-                    if (coordsText == serviceOffText) {
-                        runCatching {
-                            statusContext.startActivity(
-                                android.content.Intent(android.provider.Settings.ACTION_LOCATION_SOURCE_SETTINGS),
-                            )
+                textAlign = TextAlign.Center,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clickable {
+                        if (coordsText == serviceOffText) {
+                            runCatching {
+                                statusContext.startActivity(
+                                    android.content.Intent(android.provider.Settings.ACTION_LOCATION_SOURCE_SETTINGS),
+                                )
+                            }
                         }
-                    }
-                },
+                    },
             )
-            Spacer(Modifier.width(10.dp))
-            Icon(networkIcon, contentDescription = null, tint = pvFg(0.7f), modifier = Modifier.size(18.dp))
-            Icon(Icons.Filled.Bluetooth, contentDescription = null, tint = pvFg(0.7f), modifier = Modifier.size(18.dp))
-            Icon(Icons.Filled.BatteryChargingFull, contentDescription = null, tint = pvFg(0.7f), modifier = Modifier.size(18.dp))
-            Text("${rememberBatteryLevel()}%", color = pvFg(0.7f), fontSize = 16.sp, lineHeight = 18.sp)
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                Icon(networkIcon, contentDescription = null, tint = pvFg(0.7f), modifier = Modifier.size(18.dp))
+                Icon(Icons.Filled.Bluetooth, contentDescription = null, tint = pvFg(0.7f), modifier = Modifier.size(18.dp))
+                Icon(Icons.Filled.BatteryChargingFull, contentDescription = null, tint = pvFg(0.7f), modifier = Modifier.size(18.dp))
+                Text("${rememberBatteryLevel()}%", color = pvFg(0.7f), fontSize = 16.sp, lineHeight = 18.sp)
+            }
         }
     }
 }
