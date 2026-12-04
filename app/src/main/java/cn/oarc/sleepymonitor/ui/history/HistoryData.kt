@@ -86,25 +86,33 @@ object HistoryRepository {
      */
     private const val EVENT_MERGE_GAP_MS = 2_000L
 
-    /** 合并同类型、间隔小于 [EVENT_MERGE_GAP_MS] 的相邻事件 */
+    /**
+     * 合并同类型、间隔小于 [EVENT_MERGE_GAP_MS] 的事件。
+     * 先按「类型 + 标签」分组各自合并（即使中间夹着其他类型的事件），
+     * 再按起始时间排序，这样连续触发的画面变化/人形等会合并成一整段。
+     */
     private fun mergeAdjacent(
         list: List<Triple<Long, Long, Pair<String, String>>>,
     ): List<Triple<Long, Long, Pair<String, String>>> {
         val out = ArrayList<Triple<Long, Long, Pair<String, String>>>(list.size)
-        list.forEach { ev ->
-            val last = out.lastOrNull()
-            val prevEnd = last?.let { ClockFmt.endMs(it.first, it.second) }
-            if (last != null && prevEnd != null &&
-                last.third.first == ev.third.first &&
-                last.third.second == ev.third.second &&
-                ev.first - prevEnd < EVENT_MERGE_GAP_MS
-            ) {
-                val newEnd = maxOf(prevEnd, ClockFmt.endMs(ev.first, ev.second))
-                out[out.lastIndex] = Triple(last.first, newEnd - last.first, last.third)
-            } else {
-                out.add(ev)
+        list.groupBy { it.third }.values.forEach { group ->
+            var current: Triple<Long, Long, Pair<String, String>>? = null
+            group.sortedBy { it.first }.forEach { ev ->
+                val cur = current
+                if (cur != null) {
+                    val prevEnd = ClockFmt.endMs(cur.first, cur.second)
+                    if (ev.first - prevEnd < EVENT_MERGE_GAP_MS) {
+                        val newEnd = maxOf(prevEnd, ClockFmt.endMs(ev.first, ev.second))
+                        current = Triple(cur.first, newEnd - cur.first, cur.third)
+                        return@forEach
+                    }
+                    out.add(cur)
+                }
+                current = ev
             }
+            current?.let { out.add(it) }
         }
+        out.sortBy { it.first }
         return out
     }
 
