@@ -914,8 +914,31 @@ fun MonitorScreen() {
     val latestDetection by androidx.compose.runtime.rememberUpdatedState(appSettings)
     var audioMonitorRef by remember { mutableStateOf<AudioMonitor?>(null) }
     var accelMonitorRef by remember { mutableStateOf<AccelMonitor?>(null) }
+    var pendingSettingsGroup by remember { mutableStateOf<String?>(null) }
+    var screen by rememberSaveable(
+        stateSaver = listSaver<AppScreen, String>(
+            save = { screenValue ->
+                when (screenValue) {
+                    is AppScreen.Detail -> listOf("d", screenValue.itemId.toString())
+                    AppScreen.History -> listOf("h")
+                    AppScreen.Settings -> listOf("s")
+                    AppScreen.Debug -> listOf("g")
+                    else -> listOf("p")
+                }
+            },
+            restore = { saved ->
+                when (saved[0]) {
+                    "h" -> AppScreen.History
+                    "s" -> AppScreen.Settings
+                    "g" -> AppScreen.Debug
+                    "d" -> AppScreen.Detail(saved[1].toLong())
+                    else -> AppScreen.Preview
+                }
+            },
+        ),
+    ) { mutableStateOf(navRouteParse(lastNavRoute)) }
     val detectActive = recording || monitoring
-    LaunchedEffect(detectActive) {
+    LaunchedEffect(detectActive, screen) {
         val s = latestDetection
         val engine = AlertEngine(
             context,
@@ -1020,7 +1043,19 @@ fun MonitorScreen() {
                 onExceed = { level -> fire("accel", I18n.t("设备移动"), s.accelDurMs.toLong(), mapOf("level" to level)) },
             ).also { it.start(context) }
         } else {
-            cameraManager.setFrameListener(null)
+            // 未在录制/监测：调试页仍需要一个分析流来统计 FPS
+            if (screen == AppScreen.Debug && hasPermission(context, Manifest.permission.CAMERA)) {
+                cameraManager.setFrameListener(
+                    object : androidx.camera.core.ImageAnalysis.Analyzer {
+                        override fun analyze(proxy: androidx.camera.core.ImageProxy) {
+                            cn.oarc.sleepymonitor.utils.RuntimeStats.onAnalyzedFrame()
+                            proxy.close()
+                        }
+                    },
+                )
+            } else {
+                cameraManager.setFrameListener(null)
+            }
             audioMonitorRef?.stop()
             accelMonitorRef?.stop()
             audioMonitorRef = null
@@ -1070,29 +1105,6 @@ fun MonitorScreen() {
         Unit
     }
 
-    var pendingSettingsGroup by remember { mutableStateOf<String?>(null) }
-    var screen by rememberSaveable(
-        stateSaver = listSaver<AppScreen, String>(
-            save = { screenValue ->
-                when (screenValue) {
-                    is AppScreen.Detail -> listOf("d", screenValue.itemId.toString())
-                    AppScreen.History -> listOf("h")
-                    AppScreen.Settings -> listOf("s")
-                    AppScreen.Debug -> listOf("g")
-                    else -> listOf("p")
-                }
-            },
-            restore = { saved ->
-                when (saved[0]) {
-                    "h" -> AppScreen.History
-                    "s" -> AppScreen.Settings
-                    "g" -> AppScreen.Debug
-                    "d" -> AppScreen.Detail(saved[1].toLong())
-                    else -> AppScreen.Preview
-                }
-            },
-        ),
-    ) { mutableStateOf(navRouteParse(lastNavRoute)) }
     val navScope = androidx.compose.runtime.rememberCoroutineScope()
     var routeHydrated by remember { mutableStateOf(false) }
     LaunchedEffect(appSettings) {
@@ -2086,8 +2098,22 @@ private fun BottomStatus(
         val networkIcon = if (isNetworkWifi(statusContext)) Icons.Filled.Wifi else Icons.Filled.SignalCellularAlt
         val serviceOffText = I18n.t("系统定位服务未开启")
         val batteryLevel = rememberBatteryLevel()
-        val thermal = cn.oarc.sleepymonitor.utils.RuntimeStats.thermal
-        val fps = cn.oarc.sleepymonitor.utils.RuntimeStats.analysisFps
+        // FPS / 温度是普通变量，调试模式下每秒重绘一次才能刷新
+        var debugTick by remember { androidx.compose.runtime.mutableIntStateOf(0) }
+        LaunchedEffect(debugMode) {
+            if (debugMode) {
+                while (true) {
+                    kotlinx.coroutines.delay(1000)
+                    debugTick++
+                }
+            }
+        }
+        val thermal = androidx.compose.runtime.key(debugTick) {
+            cn.oarc.sleepymonitor.utils.RuntimeStats.thermal
+        }
+        val fps = androidx.compose.runtime.key(debugTick) {
+            cn.oarc.sleepymonitor.utils.RuntimeStats.analysisFps
+        }
         val tempText = if (thermal != null && thermal.lastCelsius > 0f) {
             String.format(java.util.Locale.US, "%.0f°C", thermal.lastCelsius)
         } else {
