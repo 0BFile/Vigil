@@ -133,6 +133,11 @@ class CameraManager(private val context: Context) {
             .roundToInt()
             .coerceIn(1, DEFAULT_RECORD_FPS)
 
+    /** 调用方准备立刻重开录制：Finalize 时跳过「恢复预览帧率」的重绑 */
+    @Volatile private var restartPending = false
+
+    fun setRestartPending(v: Boolean) { restartPending = v }
+
     /** 最近一次录制事件时间：用于识别「状态卡在 Recording 但实际已停止」 */
     @Volatile private var lastRecordEventAt = 0L
 
@@ -261,11 +266,16 @@ class CameraManager(private val context: Context) {
                     // 录制结束恢复空闲预览帧率
                     if (sessionUseRecordFps) {
                         sessionUseRecordFps = false
-                        val pv = lastPreviewView
-                        val owner = lastLifecycleOwner
-                        val p = provider
-                        if (pv != null && owner != null && p != null) {
-                            runCatching { rebind(p, pv, owner) }
+                        if (restartPending) {
+                            // 即将以新的抽帧重新开始，跳过这次中间重绑，减少画面空窗
+                            restartPending = false
+                        } else {
+                            val pv = lastPreviewView
+                            val owner = lastLifecycleOwner
+                            val p = provider
+                            if (pv != null && owner != null && p != null) {
+                                runCatching { rebind(p, pv, owner) }
+                            }
                         }
                     }
                     val stats = event.recordingStats

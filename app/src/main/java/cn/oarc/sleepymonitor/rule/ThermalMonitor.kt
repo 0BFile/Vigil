@@ -69,22 +69,38 @@ class ThermalMonitor(private val context: Context) {
         onChange?.invoke(next)
     }
 
-    // 读 /sys/class/thermal 下各 thermal_zone 的 temp（毫摄氏度），取最大值
+    /**
+     * 读取 SoC 温度：优先使用 CPU/GPU/AP 等类型的热区，避免把电池、充电、
+     * 外壳等热区的高温误判为「负载过重」。
+     */
     private fun readThermalZone(): Float {
         val dir = File("/sys/class/thermal")
         if (!dir.isDirectory) return -1f
-        var maxC = -1f
-        val zones = dir.listFiles { f: java.io.File -> f.name.startsWith("thermal_zone") }
-        if (zones == null) return -1f
+        val zones = dir.listFiles { f: File -> f.name.startsWith("thermal_zone") } ?: return -1f
+        var preferred = -1f
+        var fallback = -1f
         for (zone in zones) {
-            val f = File(zone, "temp")
-            if (!f.canRead()) continue
-            val raw = runCatching { f.readText().trim() }.getOrNull() ?: continue
+            val tempFile = File(zone, "temp")
+            if (!tempFile.canRead()) continue
+            val raw = runCatching { tempFile.readText().trim() }.getOrNull() ?: continue
             val milli = raw.toLongOrNull() ?: continue
             val celsius = milli / 1000f
-            if (celsius > maxC) maxC = celsius
+            if (celsius <= 0f) continue
+            val type = runCatching { File(zone, "type").readText().trim().lowercase() }
+                .getOrNull().orEmpty()
+            val isChipZone = type.contains("cpu") || type.contains("soc") ||
+                type.contains("gpu") || type.contains("ap") || type.contains("tsens") ||
+                type.contains("big") || type.contains("little") || type.contains("core")
+            val isBatteryZone = type.contains("batt") || type.contains("charg") ||
+                type.contains("usb") || type.contains("pmic") || type.contains("shell") ||
+                type.contains("backlight") || type.contains("skin")
+            if (isChipZone) {
+                if (celsius > preferred) preferred = celsius
+            } else if (!isBatteryZone) {
+                if (celsius > fallback) fallback = celsius
+            }
         }
-        return maxC
+        return if (preferred > 0f) preferred else fallback
     }
 
     /** 优化建议文本（诊断面板展示）。 */

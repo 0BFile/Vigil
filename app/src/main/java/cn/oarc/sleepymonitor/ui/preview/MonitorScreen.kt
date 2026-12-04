@@ -298,6 +298,8 @@ fun MonitorScreen() {
     val triggerUntil = remember { java.util.concurrent.atomic.AtomicLong(0L) }
     // 已应用到相机会话的抽帧值（触发窗口切换时用于判断是否需要重建）
     val appliedSkipRef = remember { java.util.concurrent.atomic.AtomicInteger(-1) }
+    // 当前片段开始时间（用于避免刚开始录制就切换帧率）
+    val segmentStartAtRef = remember { java.util.concurrent.atomic.AtomicLong(0L) }
     val recordQualitySetting =
         if (appSettings.recordResolution == "same") appSettings.resolution else appSettings.recordResolution
     cameraManager.preferredQuality = recordQualitySetting
@@ -465,14 +467,45 @@ fun MonitorScreen() {
         sessionStampRef.set(FileHelper.sessionStamp(now))
     }
 
+    // 触发窗口变化时切换抽帧：录制中会结束当前片段并以新帧率接续（有最小片段保护）
+    fun applyTriggerFps() {
+        val s = latestSettings
+        val target = if (System.currentTimeMillis() < triggerUntil.get()) {
+            s.frameSkipTrigger
+        } else {
+            s.frameSkipNormal
+        }
+        if (target == appliedSkipRef.get()) return
+        if (recorder.state.value !is RecordState.Recording) {
+            appliedSkipRef.set(target)
+            cameraManager.setRecordFrameSkip(target)
+            return
+        }
+        // 刚开录的片段不切，避免频繁切片
+        if (System.currentTimeMillis() - segmentStartAtRef.get() < 3000L) return
+        appliedSkipRef.set(target)
+        cameraManager.setRecordFrameSkip(target)
+        cameraManager.setRestartPending(true)
+        segmentRestart = true
+        recorder.stop()
+    }
+
     fun startRecordingNow() {
         val s = latestSettings
         if (sessionStartAt.get() == 0L) beginSession()
         FileHelper.nomediaWanted = s.hideGallery
         // 录制抽帧：触发窗口内用 frameSkipTrigger，否则用 frameSkipNormal（值越大帧率越低）
-        val skipNow = if (System.currentTimeMillis() < triggerUntil.get()) s.frameSkipTrigger else s.frameSkipNormal
+        val skipNow = if (segmentRestart && appliedSkipRef.get() > 0) {
+            appliedSkipRef.get()
+        } else if (System.currentTimeMillis() < triggerUntil.get()) {
+            s.frameSkipTrigger
+        } else {
+            s.frameSkipNormal
+        }
         appliedSkipRef.set(skipNow)
         cameraManager.setRecordFrameSkip(skipNow)
+        cameraManager.setRestartPending(false)
+        segmentStartAtRef.set(System.currentTimeMillis())
         val stamp = sessionStampRef.get()
         val sub = if (s.folderPerStart) stamp else null
         val audioPerm = hasPermission(context, Manifest.permission.RECORD_AUDIO)
@@ -903,8 +936,14 @@ fun MonitorScreen() {
             if (mode != "map" && type !in s.alertTriggers) return
             // 进入触发态窗口，抽帧率切到「触发时抽帧」
             triggerUntil.set(System.currentTimeMillis() + TRIGGER_WINDOW_MS)
-            // 注：切换录制帧率需要重建相机会话，会打断当前录像。
-            // 为避免「莫名中断」，这里只记录抽帧值，实际在新片段开始时生效。
+            applyTriggerFps()
+            // 窗口结束后恢复「非触发时抽帧」
+            appScope.launch {
+                delay(TRIGGER_WINDOW_MS + 150L)
+                if (System.currentTimeMillis() >= triggerUntil.get()) {
+                    applyTriggerFps()
+                }
+            }
             // 无论是否告警，检测到的事件一律记录（历史/事件列表 + Room + 日志）
             EventSink.report(type, label, durMs, extras)
             cn.oarc.sleepymonitor.utils.RuntimeStats.noteTrigger(
@@ -1470,12 +1509,7 @@ fun MonitorScreen() {
                         onToggleMonitor = onToggleMonitor,
                         // 结束后保持调试模式，不跳转页面
                         onStopAll = onStopAll,
-                        debugExtra = {
-                            DebugMetrics(
-                                recording = recording,
-                                monitoring = monitoring,
-                            )
-                        },
+                        debugMode = true,
                     )
                 },
                 true,
@@ -1891,8 +1925,8 @@ private fun RightPanel(
     onStartBoth: () -> Unit,
     onToggleMonitor: () -> Unit,
     onStopAll: () -> Unit,
-    // 调试模式专用指标（FPS/温度/坐标/网络/蓝牙/电量），预览页为 null
-    debugExtra: (@Composable () -> Unit)? = null,
+    // 调试模式：底部信息额外显示 FPS / SoC 温度，且不再重复网络/蓝牙/电量
+    debugMode: Boolean = false,
 ) {
     Column(
         modifier = modifier
@@ -1957,10 +1991,6 @@ private fun RightPanel(
                         modifier = Modifier.fillMaxWidth(),
                     )
                 }
-                if (debugExtra != null) {
-                    Spacer(Modifier.height(10.dp))
-                    debugExtra()
-                }
             }
         }
         BottomStatus(
@@ -1969,6 +1999,7 @@ private fun RightPanel(
             disabledHardware = disabledHardware,
             notifyMissing = notifyMissing,
             requestPermissions = onRequestLocation,
+            debugMode = debugMode,
         )
     }
 }
@@ -2016,6 +2047,7 @@ private fun BottomStatus(
     disabledHardware: String,
     notifyMissing: Boolean,
     requestPermissions: () -> Unit,
+    debugMode: Boolean = false,
 ) {
     Column(horizontalAlignment = Alignment.CenterHorizontally) {
         if (!started && ((notifyMissing && missingCount > 0) || disabledHardware.isNotEmpty())) {
@@ -2048,40 +2080,61 @@ private fun BottomStatus(
             }
         }
         Spacer(Modifier.height(4.dp))
-        Column(
-            horizontalAlignment = Alignment.CenterHorizontally,
+        val statusContext = LocalContext.current
+        val coordsText = rememberCoordinates(requestPermissions)
+        val networkIcon = if (isNetworkWifi(statusContext)) Icons.Filled.Wifi else Icons.Filled.SignalCellularAlt
+        val serviceOffText = I18n.t("系统定位服务未开启")
+        val batteryLevel = rememberBatteryLevel()
+        val thermal = cn.oarc.sleepymonitor.utils.RuntimeStats.thermal
+        val fps = cn.oarc.sleepymonitor.utils.RuntimeStats.analysisFps
+        val tempText = if (thermal != null && thermal.lastCelsius > 0f) {
+            String.format(java.util.Locale.US, "%.0f°C", thermal.lastCelsius)
+        } else {
+            "--"
+        }
+        androidx.compose.foundation.layout.FlowRow(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally),
             verticalArrangement = Arrangement.spacedBy(4.dp),
+            itemVerticalAlignment = Alignment.CenterVertically,
         ) {
-            val statusContext = LocalContext.current
-            val coordsText = rememberCoordinates(requestPermissions)
-            val networkIcon = if (isNetworkWifi(statusContext)) Icons.Filled.Wifi else Icons.Filled.SignalCellularAlt
-            val serviceOffText = I18n.t("系统定位服务未开启")
             Text(
                 text = coordsText,
                 color = if (coordsText == serviceOffText) pvFg(0.75f) else pvFg(0.6f),
                 fontSize = 13.sp,
                 lineHeight = 15.sp,
-                textAlign = TextAlign.Center,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .clickable {
-                        if (coordsText == serviceOffText) {
-                            runCatching {
-                                statusContext.startActivity(
-                                    android.content.Intent(android.provider.Settings.ACTION_LOCATION_SOURCE_SETTINGS),
-                                )
-                            }
+                modifier = Modifier.clickable {
+                    if (coordsText == serviceOffText) {
+                        runCatching {
+                            statusContext.startActivity(
+                                android.content.Intent(android.provider.Settings.ACTION_LOCATION_SOURCE_SETTINGS),
+                            )
                         }
-                    },
+                    }
+                },
             )
+            if (debugMode) {
+                Text(
+                    text = "FPS " + String.format(java.util.Locale.US, "%.0f", fps),
+                    color = pvFg(0.7f),
+                    fontSize = 13.sp,
+                    lineHeight = 15.sp,
+                )
+                Text(
+                    text = I18n.t("SoC温度") + " " + tempText,
+                    color = pvFg(0.7f),
+                    fontSize = 13.sp,
+                    lineHeight = 15.sp,
+                )
+            }
             Row(
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
             ) {
                 Icon(networkIcon, contentDescription = null, tint = pvFg(0.7f), modifier = Modifier.size(18.dp))
                 Icon(Icons.Filled.Bluetooth, contentDescription = null, tint = pvFg(0.7f), modifier = Modifier.size(18.dp))
                 Icon(Icons.Filled.BatteryChargingFull, contentDescription = null, tint = pvFg(0.7f), modifier = Modifier.size(18.dp))
-                Text("${rememberBatteryLevel()}%", color = pvFg(0.7f), fontSize = 16.sp, lineHeight = 18.sp)
+                Text("$batteryLevel%", color = pvFg(0.7f), fontSize = 16.sp, lineHeight = 18.sp)
             }
         }
     }
