@@ -1315,15 +1315,22 @@ fun MonitorScreen() {
                     modifier = Modifier
                         .fillMaxSize()                .background(pvBg()),
                 ) {
-                    Row(
+                    BoxWithConstraints(
                         modifier = Modifier
                             .weight(1f)
                             .fillMaxWidth(),
                     ) {
+                        // 面板最小宽度：三段 PILL_UNIT + 左右内边距，保证「录制-开始-监测」完整放下
+                        val panelMin = PILL_UNIT * 3 + 16.dp
+                        val avail = (maxWidth - LONG_SIDE_MARGIN - CUTOUT_BUFFER).coerceAtLeast(0.dp)
+                        val panelW = maxOf(avail * 0.37f, panelMin).coerceAtMost(avail)
+                        // 左侧预览窗按剩余宽度收缩
+                        val videoW = (avail - panelW).coerceAtLeast(0.dp)
+                        Row(modifier = Modifier.fillMaxSize()) {
                         Spacer(Modifier.width(LONG_SIDE_MARGIN))
                         PreviewAndControls(
                             modifier = Modifier
-                                .weight(1.7f)
+                                .width(videoW)
                                 .fillMaxHeight(),
                             cameraGranted = cameraGranted,
                             cameraDisabled = !appSettings.cameraEnabled,
@@ -1348,10 +1355,11 @@ fun MonitorScreen() {
                         )
                         panel(
                             Modifier
-                                .weight(1f)
+                                .width(panelW)
                                 .fillMaxHeight(),
                         )
                         Spacer(Modifier.width(CUTOUT_BUFFER))
+                        }
                     }
                 }
                 if (overlayActive) {
@@ -1546,7 +1554,10 @@ internal fun PreviewAndControls(
     debugMode: Boolean = false,
     onExitDebug: () -> Unit = {},
 ) {
-    BoxWithConstraints(modifier = modifier.clipToBounds()) {
+    BoxWithConstraints(
+        modifier = modifier.clipToBounds(),
+        contentAlignment = Alignment.Center,
+    ) {
         val chromeHeight = 44.dp + 51.dp
         val previewWidth = minOf(maxWidth, (maxHeight - chromeHeight) * 4f / 3f)
         val targetWidth = previewWidth + 16.dp
