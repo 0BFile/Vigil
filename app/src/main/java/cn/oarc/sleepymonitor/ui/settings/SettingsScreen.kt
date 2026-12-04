@@ -63,6 +63,7 @@ import androidx.compose.material.icons.filled.ChevronRight
 import androidx.compose.material.icons.filled.Create
 import androidx.compose.material.icons.filled.Image
 import androidx.compose.material.icons.filled.Info
+import androidx.compose.material.icons.filled.HelpOutline
 import androidx.compose.material.icons.filled.LocationOn
 import androidx.compose.material.icons.filled.LocationSearching
 import androidx.compose.material.icons.filled.Mic
@@ -228,7 +229,10 @@ fun SettingsScreen(
                     filtered = filtered,
                     onOpenGroup = { openGroup = it },
                     onBack = onBack,
+                    onOpenHelp = { openGroup = "help" },
                 )
+            } else if (g == "help") {
+                cn.oarc.sleepymonitor.ui.help.HelpScreen(onBack = { openGroup = null })
             } else {
                 val group = settingsGroups().first { it.id == g }
                 SettingsDetailPage(
@@ -238,6 +242,7 @@ fun SettingsScreen(
                     scope = scope,
                     settings = settings,
                     onEnterDebug = onEnterDebug,
+                    onOpenHelp = { openGroup = "help" },
                 )
             }
         }
@@ -251,6 +256,7 @@ private fun SettingsMainList(
     filtered: List<SettingsGroup>,
     onOpenGroup: (String) -> Unit,
     onBack: () -> Unit,
+    onOpenHelp: () -> Unit,
 ) {
     Column(modifier = Modifier.fillMaxSize()) {
         Row(
@@ -263,8 +269,12 @@ private fun SettingsMainList(
                 Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = null, tint = MaterialTheme.colorScheme.onSurface)
             }
             Text(LocalStrings.current.settings, color = MaterialTheme.colorScheme.onSurface, fontSize = 32.sp, modifier = Modifier.weight(1f))
-            IconButton(onClick = {}) {
-                Icon(Icons.Filled.Info, contentDescription = null, tint = MaterialTheme.colorScheme.onSurface)
+            IconButton(onClick = onOpenHelp) {
+                Icon(
+                    Icons.Filled.HelpOutline,
+                    contentDescription = I18n.t("帮助"),
+                    tint = MaterialTheme.colorScheme.onSurface,
+                )
             }
         }
 
@@ -344,6 +354,7 @@ private fun SettingsDetailPage(
     scope: kotlinx.coroutines.CoroutineScope,
     settings: AppSettings,
     onEnterDebug: () -> Unit,
+    onOpenHelp: () -> Unit,
 ) {
     var openSub by remember { mutableStateOf<String?>(null) }
     BackHandler(enabled = openSub != null) { openSub = null }
@@ -387,7 +398,7 @@ private fun SettingsDetailPage(
                     "record" -> RecordGroupPage(repo, scope, settings, onOpenStorage = { openSub = "storage" })
                     "alerts" -> AlertsGroupPage(repo, scope, settings, pluginsVisible = true, onOpenPlugins = { openSub = "plugins" })
                     "permissions" -> PermissionsGroupPage(repo, scope, settings)
-                    "about" -> AboutGroupPage(settings)
+                    "about" -> AboutGroupPage(settings, onOpenHelp)
                     "playback" -> PlaybackGroupPage(repo, scope, settings)
                     "experimental" -> ExperimentalGroupPage(repo, scope, settings, onEnterDebug)
                 }
@@ -2402,7 +2413,7 @@ private fun PlaybackGroupPage(
 private const val PROJECT_URL = "https://github.com/oarc/SleepyMonitor"
 
 @Composable
-private fun AboutGroupPage(settings: AppSettings) {
+private fun AboutGroupPage(settings: AppSettings, onOpenHelp: () -> Unit) {
     val context = LocalContext.current
     val pkgInfo = try {
         context.packageManager.getPackageInfo(context.packageName, 0)
@@ -2518,11 +2529,7 @@ private fun AboutGroupPage(settings: AppSettings) {
                     summary = summary.ifEmpty { null },
                     showChevron = chevron,
                     onClick = when (title) {
-                        I18n.t("帮助文档") -> {
-                            {
-                                openDoc("user_manual", I18n.t("用户手册"), I18n.t("User Manual"))
-                            }
-                        }
+                        I18n.t("帮助文档") -> onOpenHelp
                         I18n.t("隐私政策/使用条款") -> {
                             { docChoice = true }
                         }

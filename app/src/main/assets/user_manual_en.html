@@ -45,7 +45,7 @@ footer{max-width:780px;margin:0 auto;padding:0 20px;font-size:12px;color:var(--s
 <body>
 <div class="top">
   <h1>User Manual</h1>
-  <div class="meta">Sleepy Monitor v0.10.5 (96) ｜ Last updated: 2026-09-28</div>
+  <div class="meta">Sleepy Monitor v0.10.35 (126) | Last updated: 2026-12-05</div>
 </div>
 <div class="wrap">
 <div class="card">
@@ -63,8 +63,8 @@ footer{max-width:780px;margin:0 auto;padding:0 20px;font-size:12px;color:var(--s
   <a href="#m7">7. Storage locations and SMB</a>
   <a href="#m8">8. System triggers</a>
   <a href="#m9">9. Permission centre</a>
-  <a href="#m10">10. Diagnostics and temperature</a>
-  <a href="#m11">11. History and events</a>
+  <a href="#m10">10. Debug mode</a>
+  <a href="#m11">11. History, playback &amp; settings</a>
   <a href="#m12">12. FAQ</a>
   <a href="#m13">13. Disclaimer</a>
 </div>
@@ -209,15 +209,14 @@ footer{max-width:780px;margin:0 auto;padding:0 20px;font-size:12px;color:var(--s
 <p>“Settings → Permissions” lists 20 permissions and system capabilities with <strong>granted / not granted / confirm manually</strong>, and jumps to the right system page (overlay, battery whitelist, full-screen intent, write settings, accessibility…).</p>
 <p>A <strong>battery optimisation whitelist</strong> card at the bottom lets you add the app in one tap — the key step for stable background recording.</p>
 
-<h2 id="m10">10. Diagnostics and temperature</h2>
-<p>“About → Diagnostics” shows in real time:</p>
+<h2 id="m10">10. Debug mode</h2>
+<p>Settings → Experimental → Enter debug mode opens a dedicated debug page (landscape by default):</p>
 <ul>
-<li>Analysis frame rate, current recording size, storage used</li>
-<li>Device temperature (reads <code>/sys/class/thermal</code> when permitted, otherwise the system thermal status) and the status level</li>
-<li>Total trigger count and the recent trigger list (time + type + label)</li>
-<li><strong>Suggestions</strong>, e.g. lower the resolution or shorten segments when the device is hot</li>
+<li><strong>Left</strong>: camera preview, torch / camera switch, playback controls and exit;</li>
+<li><strong>Right</strong>: date and time, recording/monitoring status, duration, load and permission hints, plus coordinates, FPS, SoC temperature, network, Bluetooth and battery;</li>
+<li>The controls are the same as the standard preview (same Record / Stop / Monitor pill).</li>
 </ul>
-<div class="tip">At ≥55 °C or severe thermal status, enabling “auto frame-drop when hot” doubles the recording frame skip to reduce load and heat.</div>
+<div class="tip">Stopping recording or monitoring <strong>keeps debug mode</strong>. Tap the debug icon at the top-left, the close button next to it, or press Back to exit to Settings → Experimental.</div>
 
 <h2 id="m11">11. History and events</h2>
 <ul>
@@ -225,6 +224,32 @@ footer{max-width:780px;margin:0 auto;padding:0 20px;font-size:12px;color:var(--s
 <li><strong>Player</strong>: play/pause, seek, ±3 s skip, delete.</li>
 <li><strong>Event tags</strong>: only events within <strong>±3 seconds</strong> of the playhead are shown; the strip scrolls horizontally.</li>
 <li><strong>Event details</strong>: all events of that recording (time, type, duration).</li>
+</ul>
+
+<h2 id="m11">11. History, playback and playback settings</h2>
+<h3>11.1 History list</h3>
+<ul>
+<li>Newest first, showing date, duration, size and event count, with search, sorting, multi-select delete and share.</li>
+<li>Tap to open playback; records without video only list events.</li>
+</ul>
+<h3>11.2 Playback page</h3>
+<ul>
+<li>Left: video, progress bar and controls (rewind / play-pause / forward / speed / speaker / fullscreen); right: current status and the event list.</li>
+<li>The bar shows the current time on the left and the total duration on the right; playback progress is drawn translucently.</li>
+<li>With "Show event ranges on the progress bar" enabled, events are overlaid in translucent type colours (overlaps blend); <strong>system events such as monitoring/recording start and stop are hidden</strong>.</li>
+<li>The top row shows date, wall-clock time, frame rate and location, each toggleable.</li>
+<li>Tapping an event seeks to it and keeps the current play/pause state.</li>
+</ul>
+<h3>11.3 Event merging and date dividers</h3>
+<ul>
+<li>Repeated triggers of the same type merge into one segment; the threshold is the larger of that type's duration and the alert interval, so gaps caused by monitoring debounce are ignored.</li>
+<li>With date dividers enabled the list groups by date; the date is a left-aligned pill that sticks to the top until the next date pushes it out, and the button on its right collapses that day's events.</li>
+</ul>
+<h3>11.4 Playback settings</h3>
+<ul>
+<li><strong>Event list</strong>: time format (relative / 24-hour / 12-hour), date dividers, type icons, event ranges on the bar;</li>
+<li><strong>Playback</strong>: default speed, autoplay, loop, remember position, start muted, seek step;</li>
+<li><strong>Top info</strong>: date / location / frame rate can each be hidden.</li>
 </ul>
 
 <h2 id="m12">12. FAQ</h2>
