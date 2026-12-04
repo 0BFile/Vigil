@@ -465,23 +465,6 @@ fun MonitorScreen() {
         sessionStampRef.set(FileHelper.sessionStamp(now))
     }
 
-    // 触发窗口开始/结束时切换抽帧：录制中需要结束当前片段并以新帧率接续下一片
-    fun applyRecordSkipForTrigger(restartIfRecording: Boolean) {
-        val s = latestSettings
-        val target = if (System.currentTimeMillis() < triggerUntil.get()) {
-            s.frameSkipTrigger
-        } else {
-            s.frameSkipNormal
-        }
-        if (target == appliedSkipRef.get()) return
-        appliedSkipRef.set(target)
-        cameraManager.setRecordFrameSkip(target)
-        if (restartIfRecording && recorder.state.value is RecordState.Recording) {
-            segmentRestart = true
-            recorder.stop()
-        }
-    }
-
     fun startRecordingNow() {
         val s = latestSettings
         if (sessionStartAt.get() == 0L) beginSession()
@@ -920,14 +903,8 @@ fun MonitorScreen() {
             if (mode != "map" && type !in s.alertTriggers) return
             // 进入触发态窗口，抽帧率切到「触发时抽帧」
             triggerUntil.set(System.currentTimeMillis() + TRIGGER_WINDOW_MS)
-            applyRecordSkipForTrigger(restartIfRecording = true)
-            // 窗口结束后恢复「非触发时抽帧」
-            appScope.launch {
-                delay(TRIGGER_WINDOW_MS + 100L)
-                if (System.currentTimeMillis() >= triggerUntil.get()) {
-                    applyRecordSkipForTrigger(restartIfRecording = true)
-                }
-            }
+            // 注：切换录制帧率需要重建相机会话，会打断当前录像。
+            // 为避免「莫名中断」，这里只记录抽帧值，实际在新片段开始时生效。
             // 无论是否告警，检测到的事件一律记录（历史/事件列表 + Room + 日志）
             EventSink.report(type, label, durMs, extras)
             cn.oarc.sleepymonitor.utils.RuntimeStats.noteTrigger(
