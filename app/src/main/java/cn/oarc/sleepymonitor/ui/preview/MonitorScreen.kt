@@ -1321,12 +1321,16 @@ fun MonitorScreen() {
                             .weight(1f)
                             .fillMaxWidth(),
                     ) {
-                        // 面板宽度即「录制-开始-监测」控件宽度 + 左右内边距，不额外占宽
-                        val panelMin = PILL_UNIT * 3 + 16.dp
+                        // 视频按 4:3 的实际可用宽度占位，剩余宽度全部给面板（避免左侧出现大片空白）
                         val avail = (maxWidth - LONG_SIDE_MARGIN - CUTOUT_BUFFER).coerceAtLeast(0.dp)
-                        val panelW = panelMin.coerceAtMost(avail)
-                        // 左侧预览窗取剩余全部宽度
-                        val videoW = (avail - panelW).coerceAtLeast(0.dp)
+                        val chromeH = 44.dp + 51.dp
+                        val naturalVideo = ((maxHeight - chromeH) * 4f / 3f).coerceAtLeast(0.dp)
+                        val panelMin = PILL_UNIT * 3 + 16.dp
+                        val videoW = minOf(
+                            (avail - panelMin - 16.dp).coerceAtLeast(0.dp),
+                            naturalVideo + 16.dp,
+                        )
+                        val panelW = (avail - videoW).coerceAtLeast(0.dp)
                         Row(modifier = Modifier.fillMaxSize()) {
                         Spacer(Modifier.width(LONG_SIDE_MARGIN))
                         PreviewAndControls(

@@ -225,44 +225,44 @@ fun HistoryDetailScreen(
         seekTo(target)
     }
 
-    val videoBox: @Composable (Modifier) -> Unit = { m ->
-        // 视频「当时时间」：录制起点 + 当前播放位置
-        val currentSec = (positionFraction * duration).toInt()
-        val wallClock = remember(currentSec, item.startEpochSec) {
-            if (item.startEpochSec > 0) {
-                java.text.SimpleDateFormat("HH:mm:ss", java.util.Locale.US)
-                    .format(java.util.Date((item.startEpochSec + currentSec) * 1000L))
-            } else {
-                fmt(currentSec)
-            }
+    // 视频「当时时间」：录制起点 + 当前播放位置
+    val currentSec = (positionFraction * duration).toInt()
+    val wallClock = remember(currentSec, item.startEpochSec) {
+        if (item.startEpochSec > 0) {
+            java.text.SimpleDateFormat("HH:mm:ss", java.util.Locale.US)
+                .format(java.util.Date((item.startEpochSec + currentSec) * 1000L))
+        } else {
+            fmt(currentSec)
         }
-        // 文件帧率：优先用「总帧数 / 时长」，退化到元数据中的采集帧率
-        val videoFps by androidx.compose.runtime.produceState(initialValue = 0f, key1 = videoUri) {
-            value = if (videoUri == null) 0f else kotlinx.coroutines.withContext(
-                kotlinx.coroutines.Dispatchers.IO,
-            ) {
-                runCatching {
-                    val mmr = android.media.MediaMetadataRetriever()
-                    mmr.setDataSource(context, videoUri)
-                    val frames = mmr.extractMetadata(
-                        android.media.MediaMetadataRetriever.METADATA_KEY_VIDEO_FRAME_COUNT,
-                    )?.toLongOrNull() ?: 0L
-                    val durMs = mmr.extractMetadata(
-                        android.media.MediaMetadataRetriever.METADATA_KEY_DURATION,
-                    )?.toLongOrNull() ?: 0L
-                    val capture = mmr.extractMetadata(
-                        android.media.MediaMetadataRetriever.METADATA_KEY_CAPTURE_FRAMERATE,
-                    )?.toFloatOrNull() ?: 0f
-                    mmr.release()
-                    when {
-                        frames > 0L && durMs > 0L -> frames * 1000f / durMs
-                        capture > 0f -> capture
-                        else -> 0f
-                    }
-                }.getOrDefault(0f)
-            }
+    }
+    // 文件帧率：优先用「总帧数 / 时长」，退化到元数据中的采集帧率
+    val videoFps by androidx.compose.runtime.produceState(initialValue = 0f, key1 = videoUri) {
+        value = if (videoUri == null) 0f else kotlinx.coroutines.withContext(
+            kotlinx.coroutines.Dispatchers.IO,
+        ) {
+            runCatching {
+                val mmr = android.media.MediaMetadataRetriever()
+                mmr.setDataSource(context, videoUri)
+                val frames = mmr.extractMetadata(
+                    android.media.MediaMetadataRetriever.METADATA_KEY_VIDEO_FRAME_COUNT,
+                )?.toLongOrNull() ?: 0L
+                val durMs = mmr.extractMetadata(
+                    android.media.MediaMetadataRetriever.METADATA_KEY_DURATION,
+                )?.toLongOrNull() ?: 0L
+                val capture = mmr.extractMetadata(
+                    android.media.MediaMetadataRetriever.METADATA_KEY_CAPTURE_FRAMERATE,
+                )?.toFloatOrNull() ?: 0f
+                mmr.release()
+                when {
+                    frames > 0L && durMs > 0L -> frames * 1000f / durMs
+                    capture > 0f -> capture
+                    else -> 0f
+                }
+            }.getOrDefault(0f)
         }
+    }
 
+    val videoBox: @Composable (Modifier) -> Unit = { m ->
         Box(
             modifier = m
                 .animateContentSize(animationSpec = androidx.compose.animation.core.tween(220))
@@ -275,32 +275,6 @@ fun HistoryDetailScreen(
                 AndroidView(
                     modifier = Modifier.fillMaxSize(),
                     factory = { videoView },
-                )
-            }
-            // 左上角：视频当时时间；同一行最右侧：当时视频帧率
-            Row(
-                modifier = Modifier
-                    .align(Alignment.TopStart)
-                    .fillMaxWidth()
-                    .padding(horizontal = 10.dp, vertical = 8.dp),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Text(
-                    text = wallClock,
-                    color = Color.White,
-                    fontSize = 12.sp,
-                    modifier = Modifier
-                        .background(Color.Black.copy(alpha = 0.35f), RoundedCornerShape(50))
-                        .padding(horizontal = 8.dp, vertical = 2.dp),
-                )
-                Text(
-                    text = if (videoFps > 0f) String.format(java.util.Locale.US, "%.0f fps", videoFps) else "-- fps",
-                    color = Color.White,
-                    fontSize = 12.sp,
-                    modifier = Modifier
-                        .background(Color.Black.copy(alpha = 0.35f), RoundedCornerShape(50))
-                        .padding(horizontal = 8.dp, vertical = 2.dp),
                 )
             }
             // 全屏时控件被隐藏，这里提供退出入口
@@ -321,12 +295,32 @@ fun HistoryDetailScreen(
         }
     }
     val timeLocationRow: @Composable (Modifier) -> Unit = { m ->
+        // 左侧：日期 - 当时时间 - 帧率；右侧：位置
+        val dateOnly = item.startText.substringBefore(' ')
+        val fpsText = if (videoFps > 0f) {
+            String.format(java.util.Locale.US, "%.0f fps", videoFps)
+        } else {
+            "-- fps"
+        }
         Row(
             modifier = m.padding(horizontal = 12.dp, vertical = 6.dp),
             horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically,
         ) {
-            Text(item.startText, color = MaterialTheme.colorScheme.onSurface, fontSize = 14.sp)
-            Text(item.location, color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 14.sp)
+            Text(
+                text = "$dateOnly $wallClock · $fpsText",
+                color = MaterialTheme.colorScheme.onSurface,
+                fontSize = 13.sp,
+                lineHeight = 16.sp,
+                modifier = Modifier.weight(1f, fill = false),
+            )
+            Spacer(Modifier.width(12.dp))
+            Text(
+                text = item.location,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                fontSize = 13.sp,
+                lineHeight = 16.sp,
+            )
         }
     }
     val seekRow: @Composable (Modifier) -> Unit = { m ->
