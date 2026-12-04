@@ -1320,11 +1320,11 @@ fun MonitorScreen() {
                             .weight(1f)
                             .fillMaxWidth(),
                     ) {
-                        // 面板最小宽度：三段 PILL_UNIT + 左右内边距，保证「录制-开始-监测」完整放下
+                        // 面板宽度即「录制-开始-监测」控件宽度 + 左右内边距，不额外占宽
                         val panelMin = PILL_UNIT * 3 + 16.dp
                         val avail = (maxWidth - LONG_SIDE_MARGIN - CUTOUT_BUFFER).coerceAtLeast(0.dp)
-                        val panelW = maxOf(avail * 0.37f, panelMin).coerceAtMost(avail)
-                        // 左侧预览窗按剩余宽度收缩
+                        val panelW = panelMin.coerceAtMost(avail)
+                        // 左侧预览窗取剩余全部宽度
                         val videoW = (avail - panelW).coerceAtLeast(0.dp)
                         Row(modifier = Modifier.fillMaxSize()) {
                         Spacer(Modifier.width(LONG_SIDE_MARGIN))
