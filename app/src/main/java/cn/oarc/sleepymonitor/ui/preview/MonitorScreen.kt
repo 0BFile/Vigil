@@ -482,7 +482,7 @@ fun MonitorScreen() {
             return
         }
         // 刚开录的片段不切，避免频繁切片
-        if (System.currentTimeMillis() - segmentStartAtRef.get() < 3000L) return
+        if (System.currentTimeMillis() - segmentStartAtRef.get() < 1000L) return
         appliedSkipRef.set(target)
         cameraManager.setRecordFrameSkip(target)
         cameraManager.setRestartPending(true)
