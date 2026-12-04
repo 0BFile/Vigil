@@ -1127,7 +1127,8 @@ fun MonitorScreen() {
                 // 预览/调试页方向固定，不随重力；只能由界面旋转按钮切换
                 cameraScreen && forcePortrait -> ActivityInfo.SCREEN_ORIENTATION_PORTRAIT
                 cameraScreen -> ActivityInfo.SCREEN_ORIENTATION_LANDSCAPE
-                else -> ActivityInfo.SCREEN_ORIENTATION_PORTRAIT
+                // 设置、历史等页面跟随重力旋转
+                else -> ActivityInfo.SCREEN_ORIENTATION_FULL_SENSOR
             }
         }
         val insets = WindowCompat.getInsetsController(act!!.window, act.window.decorView)

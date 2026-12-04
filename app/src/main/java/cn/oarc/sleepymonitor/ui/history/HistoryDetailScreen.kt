@@ -155,7 +155,8 @@ fun HistoryDetailScreen(
     LaunchedEffect(fullscreen, videoLandscape) {
         val act = context as? android.app.Activity ?: return@LaunchedEffect
         act.requestedOrientation = when {
-            !fullscreen -> android.content.pm.ActivityInfo.SCREEN_ORIENTATION_PORTRAIT
+            // 退出全屏后回到跟随重力的方向（历史页不锁定）
+            !fullscreen -> android.content.pm.ActivityInfo.SCREEN_ORIENTATION_FULL_SENSOR
             videoLandscape -> android.content.pm.ActivityInfo.SCREEN_ORIENTATION_LANDSCAPE
             else -> android.content.pm.ActivityInfo.SCREEN_ORIENTATION_PORTRAIT
         }
