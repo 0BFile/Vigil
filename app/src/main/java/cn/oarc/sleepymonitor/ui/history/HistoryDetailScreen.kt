@@ -669,7 +669,6 @@ private fun SegmentSeekBar(
 ) {
     val trackColor = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.35f)
     val accent = MaterialTheme.colorScheme.primary
-    val rangeColor = MaterialTheme.colorScheme.tertiary
 
     // 事件区间换算为 0..1；跳过紧贴首尾边界的区间（时间轴起点/终点不是有效事件）
     val ranges = remember(events, durationSec) {
@@ -678,11 +677,13 @@ private fun SegmentSeekBar(
         events.mapNotNull { e ->
             val startSec = e.startSec
             val endSec = e.endSec ?: e.startSec
+            // 系统事件（监测/录制的开始与结束等）不在进度条上展示
+            if (e.type == "sys") return@mapNotNull null
             if (startSec <= 0 || endSec >= dur) return@mapNotNull null
             val s = (startSec / durF).coerceIn(0f, 1f)
             val rawEnd = (endSec / durF).coerceIn(0f, 1f)
             val en = if (rawEnd <= s) (s + 0.004f).coerceAtMost(1f) else rawEnd
-            s to en
+            Triple(s, en, e.type)
         }
     }
 
@@ -715,26 +716,27 @@ private fun SegmentSeekBar(
             size = Size(w, barH),
             cornerRadius = radius,
         )
-        // 事件区间（可选）
-        ranges.forEach { (s, e) ->
+        // 播放进度（半透明，避免盖住下面的彩色事件区间）
+        if (f > 0f) {
+            drawRoundRect(
+                color = accent.copy(alpha = if (ranges.isEmpty()) 1f else 0.35f),
+                topLeft = Offset(0f, top),
+                size = Size(w * f, barH),
+                cornerRadius = radius,
+            )
+        }
+        // 事件区间：按类型着色并半透明叠加，重叠处自然混色
+        ranges.forEach { (s, e, type) ->
             val x = (s * w).coerceIn(0f, w)
             val endX = (e * w).coerceIn(x, w)
             // 保证最小可见宽度，但不允许越过轨道右端
             val segW = (endX - x).coerceAtLeast(barH).coerceAtMost(w - x)
             if (segW <= 0f) return@forEach
             drawRoundRect(
-                color = rangeColor,
+                color = eventTypeColor(type).copy(alpha = 0.55f),
                 topLeft = Offset(x, top),
                 size = Size(segW, barH),
                 cornerRadius = androidx.compose.ui.geometry.CornerRadius(minOf(segW, barH) / 2f),
-            )
-        }
-        if (f > 0f) {
-            drawRoundRect(
-                color = if (ranges.isEmpty()) accent else accent.copy(alpha = 0.45f),
-                topLeft = Offset(0f, top),
-                size = Size(w * f, barH),
-                cornerRadius = radius,
             )
         }
     }
