@@ -718,4 +718,13 @@ val ZH_EN: Map<String, String> = mapOf(
     "在「系统权限设置」逐项查看授权状态并跳转系统设置。电池优化白名单未加入时，后台录像可能被系统中断；「离开应用时的行为」可设为停止或浮窗继续。" to "Check each permission in System permissions and jump to the matching system screen. Without battery-optimisation whitelisting, background recording may be interrupted; the leave-app behaviour can be set to stop or continue via the floating window.",
     "「实验性设置 → 进入调试模式」进入调试页：左侧为视频与控件，右侧为调试面板（日期时间、状态、FPS、设备温度、网络、蓝牙、电量）。结束录制或监测后仍保持调试模式；点左上角 debug 图标、关闭按钮或返回键退出并回到高级页。" to "Experimental → Enter debug mode opens the debug page: video and controls on the left, a debug panel on the right (date/time, status, FPS, device temperature, network, Bluetooth, battery). Stopping recording or monitoring keeps debug mode; tap the debug icon, the close button or Back to exit to the advanced page.",
     "预览黑屏：检查相机权限、是否被其他应用占用，或尝试重新进入预览。没有事件：确认已开始监测且灵敏度合适。找不到录制文件：检查存储位置与相册隐藏设置。后台中断：加入电池优化白名单。帧率偏低：抽帧值越大帧率越低，部分机型相机会话下限约为 8fps。" to "Black preview: check the camera permission, whether another app is using the camera, or re-enter the preview. No events: make sure monitoring is running and sensitivity is suitable. Missing files: check the storage path and gallery-hiding option. Background interruptions: whitelist the app from battery optimisation. Low frame rate: a larger frame-skip lowers it, and some devices cap the capture session at about 8fps.",
+    "触发时切换录制帧率（会分片）" to "Switch recording frame rate while triggered (splits clips)",
+    "搜索事件" to "Search events",
+    "时间正序" to "Time ascending",
+    "时间倒序" to "Time descending",
+    "按类型" to "By type",
+    "全部类型" to "All types",
+    "清除" to "Clear",
+    "系统事件" to "System event",
+    "录制参数在「录制设置」：分辨率、时间水印、文件命名、分片与存储位置。抽帧值越大录制帧率越低、占用越小；触发窗口内使用「触发时抽帧」，其余时间使用「非触发时抽帧」。录制中切换帧率需要重建会话，会结束当前片段并接续下一片，因此默认关闭，可在采样设置中开启「触发时切换录制帧率（会分片）」。" to "Recording options live in Recording settings: resolution, timestamp watermark, file naming, segmentation and storage path. A larger frame-skip lowers the recorded frame rate and file size. The trigger frame-skip applies during the trigger window, otherwise the idle frame-skip is used. Changing the rate while recording rebuilds the session, which ends the current clip and starts a new one, so it is off by default; enable 「Switch recording frame rate while triggered」 in Sampling.",
 )

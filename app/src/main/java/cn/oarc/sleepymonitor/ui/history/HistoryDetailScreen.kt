@@ -51,6 +51,10 @@ import androidx.compose.material.icons.filled.Pause
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Share
+import androidx.compose.material.icons.filled.Check
+import androidx.compose.material.icons.filled.Close
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -108,6 +112,9 @@ fun HistoryDetailScreen(
     var playing by remember { mutableStateOf(false) }
     var muted by remember(playback.defaultMuted) { mutableStateOf(playback.defaultMuted) }
     var fullscreen by remember { mutableStateOf(false) }
+    // 事件搜索 / 排序 / 筛选
+    var searchOpen by remember { mutableStateOf(false) }
+    var eventQuery by remember { mutableStateOf("") }
     val speeds = listOf("0.5", "1.0", "1.5", "2.0")
     var speedOverride by remember { mutableStateOf<String?>(null) }
     val speed = speedOverride ?: playback.defaultSpeed.takeIf { it in speeds } ?: "1.0"
@@ -475,6 +482,9 @@ fun HistoryDetailScreen(
             timeFormat = playback.eventTimeFormat,
             showDate = playback.eventShowDate,
             showTypeIcon = playback.showEventTypeIcon,
+            searchOpen = searchOpen,
+            query = eventQuery,
+            onQueryChange = { eventQuery = it },
             onEventClick = { e ->
                 if (videoUri == null) {
                     Toast.makeText(context, detailStrings.cannotJump, Toast.LENGTH_SHORT).show()
@@ -494,7 +504,16 @@ fun HistoryDetailScreen(
                 .then(if (fullscreen) Modifier else Modifier.statusBarsPadding()),
         ) {
             if (!fullscreen) {
-                TopMenu(onBack = onBack, onShare = onShareItem, onDelete = onDeleteItem)
+                TopMenu(
+                    onBack = onBack,
+                    onShare = onShareItem,
+                    onDelete = onDeleteItem,
+                    searchOpen = searchOpen,
+                    onSearch = {
+                        searchOpen = !searchOpen
+                        if (!searchOpen) eventQuery = ""
+                    },
+                )
                 timeLocationRow(Modifier.fillMaxWidth())
             }
             videoBox(
@@ -529,7 +548,16 @@ fun HistoryDetailScreen(
             Column(modifier = Modifier.weight(if (fullscreen) 1f else 1.2f)) {
                 if (!fullscreen) {
                     // 横屏：顶栏放到左侧顶部
-                    TopMenu(onBack = onBack, onShare = onShareItem, onDelete = onDeleteItem)
+                    TopMenu(
+                    onBack = onBack,
+                    onShare = onShareItem,
+                    onDelete = onDeleteItem,
+                    searchOpen = searchOpen,
+                    onSearch = {
+                        searchOpen = !searchOpen
+                        if (!searchOpen) eventQuery = ""
+                    },
+                )
                     timeLocationRow(Modifier.fillMaxWidth())
                 }
                 videoBox(
@@ -568,6 +596,8 @@ private fun TopMenu(
     onBack: () -> Unit,
     onShare: (() -> Unit)? = null,
     onDelete: (() -> Unit)? = null,
+    searchOpen: Boolean = false,
+    onSearch: (() -> Unit)? = null,
 ) {
     Row(
         modifier = Modifier
@@ -585,8 +615,13 @@ private fun TopMenu(
             fontSize = 20.sp,
             modifier = Modifier.weight(1f),
         )
-        IconButton(onClick = { /* 搜索占位 */ }) {
-            Icon(Icons.Filled.Search, contentDescription = null, tint = MaterialTheme.colorScheme.onSurface)
+        IconButton(onClick = { onSearch?.invoke() }) {
+            Icon(
+                Icons.Filled.Search,
+                contentDescription = I18n.t("搜索"),
+                tint = if (searchOpen) MaterialTheme.colorScheme.primary
+                else MaterialTheme.colorScheme.onSurface,
+            )
         }
         if (onDelete != null) {
             IconButton(onClick = onDelete) {
@@ -783,9 +818,53 @@ private fun EventsSection(
     timeFormat: String,
     showDate: Boolean,
     showTypeIcon: Boolean,
+    searchOpen: Boolean,
+    query: String,
+    onQueryChange: (String) -> Unit,
     onEventClick: (HistoryEvent) -> Unit,
 ) {
+    var sortMode by remember { mutableStateOf(EventSort.TimeAsc) }
+    var sortMenu by remember { mutableStateOf(false) }
+    var filterMenu by remember { mutableStateOf(false) }
+    var typeFilter by remember { mutableStateOf(emptySet<String>()) }
+
+    val types = remember(events) { events.map { it.type }.distinct().sorted() }
+
+    val visible = remember(events, query, sortMode, typeFilter, timeFormat, baseEpochSec) {
+        val filtered = events
+            .filter { typeFilter.isEmpty() || it.type in typeFilter }
+            .filter { e ->
+                query.isBlank() ||
+                    e.label.contains(query, ignoreCase = true) ||
+                    eventTypeLabel(e.type).contains(query, ignoreCase = true) ||
+                    eventRangeText(baseEpochSec, e, timeFormat).contains(query, ignoreCase = true)
+            }
+        when (sortMode) {
+            EventSort.TimeAsc -> filtered.sortedBy { it.startSec }
+            EventSort.TimeDesc -> filtered.sortedByDescending { it.startSec }
+            EventSort.ByType -> filtered.sortedWith(compareBy({ it.type }, { it.startSec }))
+        }
+    }
+
     Column(modifier = modifier) {
+        if (searchOpen) {
+            androidx.compose.material3.OutlinedTextField(
+                value = query,
+                onValueChange = onQueryChange,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 12.dp, vertical = 4.dp),
+                singleLine = true,
+                placeholder = { Text(I18n.t("搜索事件"), fontSize = 14.sp) },
+                trailingIcon = {
+                    if (query.isNotEmpty()) {
+                        IconButton(onClick = { onQueryChange("") }) {
+                            Icon(Icons.Filled.Close, contentDescription = I18n.t("清除"), modifier = Modifier.size(18.dp))
+                        }
+                    }
+                },
+            )
+        }
         Row(
             modifier = Modifier
                 .fillMaxWidth()
@@ -793,29 +872,60 @@ private fun EventsSection(
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Text(cn.oarc.sleepymonitor.ui.i18n.LocalStrings.current.events, color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 16.sp, modifier = Modifier.weight(1f))
-            IconButton(onClick = { /* 排序占位 */ }) {
-                Icon(
-                    Icons.AutoMirrored.Filled.Sort,
-                    contentDescription = null,
-                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.size(20.dp),
-                )
+            Box {
+                IconButton(onClick = { sortMenu = true }) {
+                    Icon(
+                        Icons.AutoMirrored.Filled.Sort,
+                        contentDescription = I18n.t("排序"),
+                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.size(20.dp),
+                    )
+                }
+                DropdownMenu(expanded = sortMenu, onDismissRequest = { sortMenu = false }) {
+                    EventSort.entries.forEach { mode ->
+                        DropdownMenuItem(
+                            text = { Text(mode.label, fontSize = 14.sp) },
+                            onClick = { sortMode = mode; sortMenu = false },
+                        )
+                    }
+                }
             }
-            IconButton(onClick = { /* 筛选占位 */ }) {
-                Icon(
-                    Icons.Filled.FilterAlt,
-                    contentDescription = null,
-                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.size(20.dp),
-                )
+            Box {
+                IconButton(onClick = { filterMenu = true }) {
+                    Icon(
+                        Icons.Filled.FilterAlt,
+                        contentDescription = I18n.t("筛选"),
+                        tint = if (typeFilter.isEmpty()) MaterialTheme.colorScheme.onSurfaceVariant
+                        else MaterialTheme.colorScheme.primary,
+                        modifier = Modifier.size(20.dp),
+                    )
+                }
+                DropdownMenu(expanded = filterMenu, onDismissRequest = { filterMenu = false }) {
+                    DropdownMenuItem(
+                        text = { Text(I18n.t("全部类型"), fontSize = 14.sp) },
+                        onClick = { typeFilter = emptySet(); filterMenu = false },
+                    )
+                    types.forEach { type ->
+                        val checked = type in typeFilter
+                        DropdownMenuItem(
+                            text = { Text(eventTypeLabel(type), fontSize = 14.sp) },
+                            trailingIcon = {
+                                if (checked) {
+                                    Icon(Icons.Filled.Check, contentDescription = null, modifier = Modifier.size(18.dp))
+                                }
+                            },
+                            onClick = {
+                                typeFilter = if (checked) typeFilter - type else typeFilter + type
+                            },
+                        )
+                    }
+                }
             }
         }
-        // 已折叠的日期
-        var collapsedDates by remember { mutableStateOf(emptySet<String>()) }
         // 按日期分组（懒加载外计算，避免在 LazyColumn 中调用 remember）
-        val dateGroups = remember(events, baseEpochSec) {
+        val dateGroups = remember(visible, baseEpochSec) {
             val list = ArrayList<Pair<String, MutableList<HistoryEvent>>>()
-            events.forEach { e ->
+            visible.forEach { e ->
                 val key = eventDateText(baseEpochSec, e.startSec)
                 val last = list.lastOrNull()
                 if (last != null && last.first == key) last.second.add(e)
@@ -823,11 +933,16 @@ private fun EventsSection(
             }
             list
         }
+        var collapsedDates by remember { mutableStateOf(emptySet<String>()) }
         LazyColumn {
-            if (events.isEmpty()) {
+            if (visible.isEmpty()) {
                 item(key = "empty") {
                     Text(
-                        text = cn.oarc.sleepymonitor.ui.i18n.LocalStrings.current.noEvents,
+                        text = if (query.isNotBlank() || typeFilter.isNotEmpty()) {
+                            I18n.t("无匹配结果")
+                        } else {
+                            cn.oarc.sleepymonitor.ui.i18n.LocalStrings.current.noEvents
+                        },
                         color = Color.White.copy(alpha = 0.45f),
                         fontSize = 14.sp,
                         textAlign = androidx.compose.ui.text.style.TextAlign.Center,
@@ -838,7 +953,6 @@ private fun EventsSection(
                 }
             }
             if (showDate) {
-                // 日期胶囊左对齐并吸顶，直到被下一个日期顶出
                 dateGroups.forEach { (date, list) ->
                     stickyHeader(key = "d-$date") {
                         val collapsed = date in collapsedDates
@@ -883,12 +997,30 @@ private fun EventsSection(
                     }
                 }
             } else {
-                items(events) { e ->
+                items(visible) { e ->
                     EventRow(e, baseEpochSec, timeFormat, showTypeIcon, onEventClick)
                 }
             }
         }
     }
+}
+
+/** 事件列表排序方式 */
+private enum class EventSort(val label: String) {
+    TimeAsc(I18n.t("时间正序")),
+    TimeDesc(I18n.t("时间倒序")),
+    ByType(I18n.t("按类型")),
+}
+
+/** 类型 → 显示名（搜索与筛选共用） */
+private fun eventTypeLabel(type: String): String = when (type) {
+    "motion" -> I18n.t("画面变化")
+    "human" -> I18n.t("人形检测")
+    "audio" -> I18n.t("音量超阈")
+    "accel" -> I18n.t("设备移动")
+    "gyro" -> I18n.t("陀螺仪")
+    "sys" -> I18n.t("系统事件")
+    else -> type.ifBlank { I18n.t("未知事件") }
 }
 
 @Composable

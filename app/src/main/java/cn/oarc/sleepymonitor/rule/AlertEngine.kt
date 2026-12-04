@@ -106,7 +106,11 @@ class AlertEngine(
             )
             "call" -> ActionExecutors.placeCall(context, params["number"].orEmpty())
             "end_record" -> ActionExecutors.stopRecording()
-            "overlay" -> ActionExecutors.toggleBlackScreen(context, enter = true)
+            "overlay" -> {
+                val mode = params["mode"].orEmpty().trim().lowercase()
+                val exit = mode == "exit" || mode == "退出" || mode == "off"
+                ActionExecutors.toggleBlackScreen(context, enter = !exit)
+            }
             "screen_light" -> ActionExecutors.screenBrightness(
                 params["level"]?.toIntOrNull() ?: 80,
             )

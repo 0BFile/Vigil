@@ -965,6 +965,9 @@ private fun RecordGroupPage(
                         modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 2.dp, bottom = 6.dp),
                     )
                 }
+                SwitchSubRow(I18n.t("触发时切换录制帧率（会分片）"), settings.triggerFpsSwitch) { v ->
+                    scope.launch { repo.setTriggerFpsSwitch(v) }
+                }
                 Text(
                     text = I18n.t("说明：录制时每 X 个画面只录 1 个（降低录制帧率），值越大存储占用越小；检测触发后 5 秒内使用「触发时抽帧」，其余时间使用「非触发时抽帧」"),
                     color = MaterialTheme.colorScheme.onSurfaceVariant,

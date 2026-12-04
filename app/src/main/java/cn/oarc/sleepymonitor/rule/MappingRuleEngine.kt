@@ -4,6 +4,11 @@ import android.content.Context
 import android.util.Log
 import cn.oarc.sleepymonitor.data.MappingCard
 import cn.oarc.sleepymonitor.utils.DiagLog
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 import java.util.Calendar
 import java.util.concurrent.ConcurrentHashMap
 
@@ -20,6 +25,8 @@ class MappingRuleEngine(
 ) {
 
     private val lastFiredAt = ConcurrentHashMap<String, Long>()
+    /** 动作链执行作用域：用于「等待 X 秒」真正延迟后续动作 */
+    private val actionScope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
 
     /** 条件锁存：监测组件 id -> 最近一次满足的时间戳 */
     private val conditionLatch = ConcurrentHashMap<String, Long>()
@@ -57,13 +64,24 @@ class MappingRuleEngine(
             }
             lastFiredAt[card.id] = now
 
-            var executed = 0
-            card.actionIds.forEach { actionId ->
-                val params = actionParams(card, actionId)
-                if (engine.executeAction(actionId, label, params)) executed++
+            val actions = card.actionIds.toList()
+            actionScope.launch {
+                var executed = 0
+                for (actionId in actions) {
+                    val params = actionParams(card, actionId)
+                    if (actionId == "wait") {
+                        // 顺序等待：延迟后续动作
+                        val sec = (params["seconds"]?.toIntOrNull() ?: 5).coerceIn(0, 3600)
+                        delay(sec * 1000L)
+                        executed++
+                    } else if (engine.executeAction(actionId, label, params)) {
+                        executed++
+                    }
+                }
+                Log.i(TAG, "card=${card.name} trigger=$type actions=$executed/${actions.size}")
+                DiagLog.log(context, TAG, "card=${card.name} trigger=$type actions=$executed")
             }
-            Log.i(TAG, "card=${card.name} trigger=$type actions=$executed/${card.actionIds.size}")
-            DiagLog.log(context, TAG, "card=${card.name} trigger=$type actions=$executed")
+            var executed = actions.size
             if (executed > 0) firedCards++
         }
         return firedCards

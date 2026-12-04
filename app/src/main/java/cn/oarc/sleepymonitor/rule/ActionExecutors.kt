@@ -48,17 +48,26 @@ object ActionExecutors {
         return main.post { runCatching(hook) }.let { true }
     }
 
+    /** 由 OverlayActivity 注册：关闭当前黑屏界面 */
+    @Volatile var closeBlackScreen: (() -> Unit)? = null
+
     fun toggleBlackScreen(context: Context, enter: Boolean): Boolean = runCatching {
         if (enter) {
             context.startActivity(
                 Intent(context, OverlayActivity::class.java)
                     .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
             )
+            true
         } else {
-            // OverlayActivity 是一次性界面，退出即销毁；此处仅记录意图
-            Log.i(TAG, "exit black screen requested")
+            val hook = closeBlackScreen
+            if (hook == null) {
+                Log.i(TAG, "exit black screen requested but no overlay is showing")
+                false
+            } else {
+                main.post { runCatching(hook) }
+                true
+            }
         }
-        true
     }.getOrElse {
         Log.w(TAG, "black screen failed: ${it.message}")
         false

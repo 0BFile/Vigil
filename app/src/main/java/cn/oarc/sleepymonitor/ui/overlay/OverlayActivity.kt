@@ -47,6 +47,8 @@ class OverlayActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         setShowWhenLocked(true)
         setTurnScreenOn(true)
+        // 供映射卡「退出黑屏」使用
+        cn.oarc.sleepymonitor.rule.ActionExecutors.closeBlackScreen = { finish() }
         setContent {
             SleepyMonitorTheme {
                 Box(
@@ -63,6 +65,11 @@ class OverlayActivity : ComponentActivity() {
                 }
             }
         }
+    }
+
+    override fun onDestroy() {
+        cn.oarc.sleepymonitor.rule.ActionExecutors.closeBlackScreen = null
+        super.onDestroy()
     }
 }
 

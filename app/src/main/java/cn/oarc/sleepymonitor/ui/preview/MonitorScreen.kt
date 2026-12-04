@@ -471,6 +471,8 @@ fun MonitorScreen() {
     // 触发窗口变化时切换抽帧：录制中会结束当前片段并以新帧率接续（有最小片段保护）
     fun applyTriggerFps() {
         val s = latestSettings
+        // 该功能会结束当前片段，默认关闭
+        if (!s.triggerFpsSwitch) return
         val target = if (System.currentTimeMillis() < triggerUntil.get()) {
             s.frameSkipTrigger
         } else {

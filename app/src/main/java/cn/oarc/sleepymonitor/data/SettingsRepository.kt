@@ -119,6 +119,7 @@ val SPLIT_SIZE_MB = intPreferencesKey("split_size_mb")
     val DEFAULT_MUTED = booleanPreferencesKey("default_muted")
     val SEEK_STEP = intPreferencesKey("seek_step_sec")
     val PLAYBACK_POSITIONS = stringPreferencesKey("playback_positions")
+    val TRIGGER_FPS_SWITCH = booleanPreferencesKey("trigger_fps_switch")
 }
 
 data class AppSettings(
@@ -227,6 +228,8 @@ data class AppSettings(
     val defaultMuted: Boolean = false,
     val seekStepSec: Int = 5,
     val playbackPositions: String = "",
+    /** 触发窗口内切换录制帧率（会结束当前片段，默认关闭） */
+    val triggerFpsSwitch: Boolean = false,
 )
 
 class SettingsRepository(private val context: Context) {
@@ -339,6 +342,7 @@ splitSizeMb = p[Keys.SPLIT_SIZE_MB] ?: 2048,
             defaultMuted = p[Keys.DEFAULT_MUTED] ?: false,
             seekStepSec = (p[Keys.SEEK_STEP] ?: 5).coerceIn(1, 60),
             playbackPositions = p[Keys.PLAYBACK_POSITIONS] ?: "",
+            triggerFpsSwitch = p[Keys.TRIGGER_FPS_SWITCH] ?: false,
         )
     }
 
@@ -389,6 +393,10 @@ splitSizeMb = p[Keys.SPLIT_SIZE_MB] ?: 2048,
             prefs[Keys.FPS_MIN] = lo
             prefs[Keys.FPS_MAX] = hi
         }
+    }
+
+    suspend fun setTriggerFpsSwitch(v: Boolean) {
+        context.dataStore.edit { it[Keys.TRIGGER_FPS_SWITCH] = v }
     }
 
     suspend fun setEventTimeFormat(v: String) {
