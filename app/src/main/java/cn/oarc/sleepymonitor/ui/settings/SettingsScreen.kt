@@ -43,6 +43,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
@@ -97,10 +98,12 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.core.content.ContextCompat
@@ -2395,6 +2398,9 @@ private fun PlaybackGroupPage(
     }
 }
 
+/** 项目地址（显示在「关于」顶部卡片，按需修改） */
+private const val PROJECT_URL = "https://github.com/oarc/SleepyMonitor"
+
 @Composable
 private fun AboutGroupPage(settings: AppSettings) {
     val context = LocalContext.current
@@ -2405,9 +2411,34 @@ private fun AboutGroupPage(settings: AppSettings) {
     val versionCode = pkgInfo?.let {
         androidx.core.content.pm.PackageInfoCompat.getLongVersionCode(it)
     } ?: 0L
+    val appName = runCatching {
+        context.packageManager.getApplicationLabel(context.applicationInfo).toString()
+    }.getOrDefault("Sleepy Monitor")
+    val appIcon = remember(context) {
+        runCatching {
+            val d = androidx.core.content.ContextCompat.getDrawable(context, context.applicationInfo.icon)
+            if (d == null) {
+                null
+            } else {
+                val size = 144
+                val bmp = android.graphics.Bitmap.createBitmap(
+                    size, size, android.graphics.Bitmap.Config.ARGB_8888,
+                )
+                val canvas = android.graphics.Canvas(bmp)
+                d.setBounds(0, 0, size, size)
+                d.draw(canvas)
+                bmp.asImageBitmap()
+            }
+        }.getOrNull()
+    }
+    fun openUrl(url: String) {
+        runCatching {
+            context.startActivity(
+                android.content.Intent(android.content.Intent.ACTION_VIEW, android.net.Uri.parse(url)),
+            )
+        }
+    }
     val items = listOf(
-        Triple(I18n.t("版本号"), "$versionName ($versionCode)", false),
-        Triple(I18n.t("项目地址"), "", false),
         Triple(I18n.t("反馈与建议"), "", false),
         Triple(I18n.t("导出日志"), "", false),
         Triple(I18n.t("帮助文档"), "", false),
@@ -2429,6 +2460,57 @@ private fun AboutGroupPage(settings: AppSettings) {
             .fillMaxSize()
             .verticalScroll(rememberScrollState()),
     ) {
+        // 顶部大卡片：左侧图标，右侧名称 / 版本号 / 项目地址
+        GroupSection(header = null) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 16.dp, vertical = 14.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                if (appIcon != null) {
+                    Image(
+                        bitmap = appIcon,
+                        contentDescription = null,
+                        modifier = Modifier
+                            .size(56.dp)
+                            .clip(RoundedCornerShape(14.dp)),
+                    )
+                } else {
+                    Icon(
+                        Icons.Filled.Info,
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.primary,
+                        modifier = Modifier.size(56.dp),
+                    )
+                }
+                Spacer(Modifier.width(14.dp))
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = appName,
+                        color = MaterialTheme.colorScheme.onSurface,
+                        fontSize = 17.sp,
+                        fontWeight = FontWeight.SemiBold,
+                    )
+                    Spacer(Modifier.height(3.dp))
+                    Text(
+                        text = "$versionName ($versionCode)",
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        fontSize = 13.sp,
+                    )
+                    Spacer(Modifier.height(3.dp))
+                    Text(
+                        text = PROJECT_URL,
+                        color = MaterialTheme.colorScheme.primary,
+                        fontSize = 12.sp,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.clickable { openUrl(PROJECT_URL) },
+                    )
+                }
+            }
+        }
+        Spacer(Modifier.height(10.dp))
         items.forEach { (title, summary, chevron) ->
             GroupSection(header = null) {
                 SubRow(

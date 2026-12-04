@@ -36,6 +36,8 @@ import androidx.compose.material.icons.automirrored.filled.VolumeUp
 import androidx.compose.material.icons.automirrored.filled.Sort
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.DirectionsRun
+import androidx.compose.material.icons.filled.ExpandLess
+import androidx.compose.material.icons.filled.ExpandMore
 import androidx.compose.material.icons.filled.ScreenRotation
 import androidx.compose.material.icons.filled.Sensors
 import androidx.compose.material.icons.filled.Vibration
@@ -669,12 +671,16 @@ private fun SegmentSeekBar(
     val accent = MaterialTheme.colorScheme.primary
     val rangeColor = MaterialTheme.colorScheme.tertiary
 
-    // 事件区间换算为 0..1
+    // 事件区间换算为 0..1；跳过紧贴首尾边界的区间（时间轴起点/终点不是有效事件）
     val ranges = remember(events, durationSec) {
-        val dur = durationSec.coerceAtLeast(1).toFloat()
+        val dur = durationSec.coerceAtLeast(1)
+        val durF = dur.toFloat()
         events.mapNotNull { e ->
-            val s = (e.startSec / dur).coerceIn(0f, 1f)
-            val rawEnd = ((e.endSec ?: e.startSec) / dur).coerceIn(0f, 1f)
+            val startSec = e.startSec
+            val endSec = e.endSec ?: e.startSec
+            if (startSec <= 0 || endSec >= dur) return@mapNotNull null
+            val s = (startSec / durF).coerceIn(0f, 1f)
+            val rawEnd = (endSec / durF).coerceIn(0f, 1f)
             val en = if (rawEnd <= s) (s + 0.004f).coerceAtMost(1f) else rawEnd
             s to en
         }
@@ -711,13 +717,16 @@ private fun SegmentSeekBar(
         )
         // 事件区间（可选）
         ranges.forEach { (s, e) ->
-            val x = s * w
-            val segW = ((e - s) * w).coerceAtLeast(barH).coerceAtMost((w - x).coerceAtLeast(barH))
+            val x = (s * w).coerceIn(0f, w)
+            val endX = (e * w).coerceIn(x, w)
+            // 保证最小可见宽度，但不允许越过轨道右端
+            val segW = (endX - x).coerceAtLeast(barH).coerceAtMost(w - x)
+            if (segW <= 0f) return@forEach
             drawRoundRect(
                 color = rangeColor,
                 topLeft = Offset(x, top),
                 size = Size(segW, barH),
-                cornerRadius = radius,
+                cornerRadius = androidx.compose.ui.geometry.CornerRadius(minOf(segW, barH) / 2f),
             )
         }
         if (f > 0f) {
@@ -799,6 +808,8 @@ private fun EventsSection(
                 )
             }
         }
+        // 已折叠的日期
+        var collapsedDates by remember { mutableStateOf(emptySet<String>()) }
         // 按日期分组（懒加载外计算，避免在 LazyColumn 中调用 remember）
         val dateGroups = remember(events, baseEpochSec) {
             val list = ArrayList<Pair<String, MutableList<HistoryEvent>>>()
@@ -828,12 +839,13 @@ private fun EventsSection(
                 // 日期胶囊左对齐并吸顶，直到被下一个日期顶出
                 dateGroups.forEach { (date, list) ->
                     stickyHeader(key = "d-$date") {
-                        Box(
+                        val collapsed = date in collapsedDates
+                        Row(
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .background(MaterialTheme.colorScheme.background)
-                                .padding(start = 16.dp, end = 16.dp, top = 6.dp, bottom = 4.dp),
-                            contentAlignment = Alignment.CenterStart,
+                                .padding(start = 16.dp, end = 4.dp, top = 6.dp, bottom = 4.dp),
+                            verticalAlignment = Alignment.CenterVertically,
                         ) {
                             Text(
                                 text = date,
@@ -846,10 +858,26 @@ private fun EventsSection(
                                     )
                                     .padding(horizontal = 10.dp, vertical = 3.dp),
                             )
+                            Spacer(Modifier.weight(1f))
+                            IconButton(
+                                onClick = {
+                                    collapsedDates = if (collapsed) collapsedDates - date
+                                    else collapsedDates + date
+                                },
+                            ) {
+                                Icon(
+                                    imageVector = if (collapsed) Icons.Filled.ExpandMore
+                                    else Icons.Filled.ExpandLess,
+                                    contentDescription = I18n.t(if (collapsed) "展开" else "收起"),
+                                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                )
+                            }
                         }
                     }
-                    items(list) { e ->
-                        EventRow(e, baseEpochSec, timeFormat, showTypeIcon, onEventClick)
+                    if (date !in collapsedDates) {
+                        items(list) { e ->
+                            EventRow(e, baseEpochSec, timeFormat, showTypeIcon, onEventClick)
+                        }
                     }
                 }
             } else {
