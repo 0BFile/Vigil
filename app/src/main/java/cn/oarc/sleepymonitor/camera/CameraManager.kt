@@ -29,6 +29,7 @@ import androidx.camera.video.VideoCapture
 import androidx.camera.video.VideoRecordEvent
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.LifecycleOwner
+import kotlin.math.roundToInt
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -128,7 +129,9 @@ class CameraManager(private val context: Context) {
     }
 
     private fun fpsForSkip(skip: Int): Int =
-        (DEFAULT_RECORD_FPS / skip.coerceAtLeast(1)).coerceIn(1, DEFAULT_RECORD_FPS)
+        (DEFAULT_RECORD_FPS.toFloat() / skip.coerceAtLeast(1))
+            .roundToInt()
+            .coerceIn(1, DEFAULT_RECORD_FPS)
 
     /** 最近一次录制事件时间：用于识别「状态卡在 Recording 但实际已停止」 */
     @Volatile private var lastRecordEventAt = 0L
@@ -408,9 +411,12 @@ class CameraManager(private val context: Context) {
         val minFps = minOf(targetFpsMin, maxFps).coerceIn(1, maxFps)
         if (minFps != DEFAULT_RECORD_FPS || maxFps != DEFAULT_RECORD_FPS) {
             // 个别机型不支持某些区间：设置失败时退回不限制，避免整个绑定失败导致黑屏
+            android.util.Log.i("SM_FPS", "target fps range=$minFps..$maxFps (skip=$recordFrameSkip, recording=$sessionUseRecordFps)")
             runCatching {
                 captureBuilder.setTargetFrameRate(android.util.Range(minFps, maxFps))
-            }
+            }.onFailure { android.util.Log.w("SM_FPS", "setTargetFrameRate failed", it) }
+        } else {
+            android.util.Log.i("SM_FPS", "target fps range=default 30 (no constraint)")
         }
         videoCapture = captureBuilder.build()
         analysis = ImageAnalysis.Builder()

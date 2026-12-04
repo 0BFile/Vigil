@@ -296,6 +296,8 @@ fun MonitorScreen() {
     }.settings.collectAsState(initial = AppSettings())
     val settingsRepo = remember { SettingsRepository(context.applicationContext) }
     val triggerUntil = remember { java.util.concurrent.atomic.AtomicLong(0L) }
+    // 已应用到相机会话的抽帧值（触发窗口切换时用于判断是否需要重建）
+    val appliedSkipRef = remember { java.util.concurrent.atomic.AtomicInteger(-1) }
     val recordQualitySetting =
         if (appSettings.recordResolution == "same") appSettings.resolution else appSettings.recordResolution
     cameraManager.preferredQuality = recordQualitySetting
@@ -315,13 +317,13 @@ fun MonitorScreen() {
     }
     LaunchedEffect(recordQualitySetting, appSettings.frameSkipNormal, appSettings.frameSkipTrigger) {
         // 质量档位 / 录制抽帧变更需重绑才生效（录制中不重绑）
-        cameraManager.setRecordFrameSkip(
-            if (System.currentTimeMillis() < triggerUntil.get()) {
-                appSettings.frameSkipTrigger
-            } else {
-                appSettings.frameSkipNormal
-            },
-        )
+        val skipNow = if (System.currentTimeMillis() < triggerUntil.get()) {
+            appSettings.frameSkipTrigger
+        } else {
+            appSettings.frameSkipNormal
+        }
+        appliedSkipRef.set(skipNow)
+        cameraManager.setRecordFrameSkip(skipNow)
         if (cameraGranted && !recording) {
             val qid = selectedCameraId
             if (qid != null) {
@@ -463,14 +465,31 @@ fun MonitorScreen() {
         sessionStampRef.set(FileHelper.sessionStamp(now))
     }
 
+    // 触发窗口开始/结束时切换抽帧：录制中需要结束当前片段并以新帧率接续下一片
+    fun applyRecordSkipForTrigger(restartIfRecording: Boolean) {
+        val s = latestSettings
+        val target = if (System.currentTimeMillis() < triggerUntil.get()) {
+            s.frameSkipTrigger
+        } else {
+            s.frameSkipNormal
+        }
+        if (target == appliedSkipRef.get()) return
+        appliedSkipRef.set(target)
+        cameraManager.setRecordFrameSkip(target)
+        if (restartIfRecording && recorder.state.value is RecordState.Recording) {
+            segmentRestart = true
+            recorder.stop()
+        }
+    }
+
     fun startRecordingNow() {
         val s = latestSettings
         if (sessionStartAt.get() == 0L) beginSession()
         FileHelper.nomediaWanted = s.hideGallery
         // 录制抽帧：触发窗口内用 frameSkipTrigger，否则用 frameSkipNormal（值越大帧率越低）
-        cameraManager.setRecordFrameSkip(
-            if (System.currentTimeMillis() < triggerUntil.get()) s.frameSkipTrigger else s.frameSkipNormal,
-        )
+        val skipNow = if (System.currentTimeMillis() < triggerUntil.get()) s.frameSkipTrigger else s.frameSkipNormal
+        appliedSkipRef.set(skipNow)
+        cameraManager.setRecordFrameSkip(skipNow)
         val stamp = sessionStampRef.get()
         val sub = if (s.folderPerStart) stamp else null
         val audioPerm = hasPermission(context, Manifest.permission.RECORD_AUDIO)
@@ -901,6 +920,14 @@ fun MonitorScreen() {
             if (mode != "map" && type !in s.alertTriggers) return
             // 进入触发态窗口，抽帧率切到「触发时抽帧」
             triggerUntil.set(System.currentTimeMillis() + TRIGGER_WINDOW_MS)
+            applyRecordSkipForTrigger(restartIfRecording = true)
+            // 窗口结束后恢复「非触发时抽帧」
+            appScope.launch {
+                delay(TRIGGER_WINDOW_MS + 100L)
+                if (System.currentTimeMillis() >= triggerUntil.get()) {
+                    applyRecordSkipForTrigger(restartIfRecording = true)
+                }
+            }
             // 无论是否告警，检测到的事件一律记录（历史/事件列表 + Room + 日志）
             EventSink.report(type, label, durMs, extras)
             cn.oarc.sleepymonitor.utils.RuntimeStats.noteTrigger(
