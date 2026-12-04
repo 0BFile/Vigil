@@ -21,12 +21,14 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
@@ -143,7 +145,8 @@ private fun OnboardingFlow(repo: SettingsRepository) {
             )
             PAGE_PRIVACY -> PrivacyPage(
                 onOpenDoc = { docAsset = it },
-                onAgree = { page = if (guideMode) PAGE_TRIGGERS else PAGE_PERMISSIONS },
+                // 无论是否跳过引导，都先经过权限页
+                onAgree = { page = PAGE_PERMISSIONS },
             )
             PAGE_PERMISSIONS -> PermissionsPage(
                 onDone = {
@@ -181,7 +184,21 @@ private fun PageScaffold(content: @Composable () -> Unit) {
             .background(MaterialTheme.colorScheme.background)
             .statusBarsPadding(),
     ) {
-        Box(modifier = Modifier.weight(1f)) { content() }
+        Box(
+            modifier = Modifier
+                .weight(1f)
+                .fillMaxWidth(),
+            contentAlignment = Alignment.TopCenter,
+        ) {
+            // 横屏时限制内容宽度并居中，竖屏保持原样
+            Box(
+                modifier = Modifier
+                    .fillMaxHeight()
+                    .widthIn(max = 720.dp),
+            ) {
+                content()
+            }
+        }
     }
 }
 

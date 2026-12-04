@@ -332,10 +332,16 @@ private fun SettingsMainList(
                         modifier = Modifier
                             .size(44.dp)
                             .clip(CircleShape)
-                            .background(group.color),
+                            // 跟随系统取色（Monet）：统一使用主题主色
+                            .background(MaterialTheme.colorScheme.primary),
                         contentAlignment = Alignment.Center,
                     ) {
-                        Icon(group.icon, contentDescription = null, tint = Color.White, modifier = Modifier.size(22.dp))
+                        Icon(
+                            group.icon,
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.onPrimary,
+                            modifier = Modifier.size(22.dp),
+                        )
                     }
                     Spacer(Modifier.width(16.dp))
                     Text(LocalStrings.current.groupTitle(group.id), color = MaterialTheme.colorScheme.onSurface, fontSize = 17.sp, modifier = Modifier.weight(1f))
