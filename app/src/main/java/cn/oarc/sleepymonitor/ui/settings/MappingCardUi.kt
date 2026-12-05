@@ -721,31 +721,47 @@ private fun ComponentChipStrip(
         horizontalArrangement = Arrangement.spacedBy(8.dp),
     ) {
         chosen.forEach { id ->
-            val summary = componentSummary(card, section, id)
-            Row(
-                modifier = Modifier
-                    .clip(RoundedCornerShape(50))
-                    .background(MaterialTheme.colorScheme.secondaryContainer)
-                    .clickable { onItemClick(id) }
-                    .padding(start = 10.dp, end = 4.dp, top = 5.dp, bottom = 5.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Text(
-                    text = labelOf(section, id) + if (summary.isBlank()) "" else " ($summary)",
-                    color = MaterialTheme.colorScheme.onSecondaryContainer,
-                    fontSize = 13.sp,
-                    maxLines = 1,
-                )
-                IconButton(
-                    onClick = { onRemove(id) },
-                    modifier = Modifier.size(22.dp),
+            key(id) {
+                val enter = remember {
+                    androidx.compose.animation.core.MutableTransitionState(false).apply { targetState = true }
+                }
+                AnimatedVisibility(
+                    visibleState = enter,
+                    enter = fadeIn(tween(180)) +
+                        androidx.compose.animation.expandHorizontally(tween(220), expandFrom = Alignment.Start) +
+                        androidx.compose.animation.scaleIn(
+                            animationSpec = tween(220),
+                            initialScale = 0.85f,
+                            transformOrigin = androidx.compose.ui.graphics.TransformOrigin(0f, 0.5f),
+                        ),
                 ) {
-                    Icon(
-                        Icons.Filled.Close,
-                        contentDescription = I18n.t("移除"),
-                        tint = MaterialTheme.colorScheme.onSecondaryContainer,
-                        modifier = Modifier.size(14.dp),
-                    )
+                    val summary = componentSummary(card, section, id)
+                    Row(
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(50))
+                            .background(MaterialTheme.colorScheme.secondaryContainer)
+                            .clickable { onItemClick(id) }
+                            .padding(start = 10.dp, end = 4.dp, top = 5.dp, bottom = 5.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Text(
+                            text = labelOf(section, id) + if (summary.isBlank()) "" else " ($summary)",
+                            color = MaterialTheme.colorScheme.onSecondaryContainer,
+                            fontSize = 13.sp,
+                            maxLines = 1,
+                        )
+                        IconButton(
+                            onClick = { onRemove(id) },
+                            modifier = Modifier.size(22.dp),
+                        ) {
+                            Icon(
+                                Icons.Filled.Close,
+                                contentDescription = I18n.t("移除"),
+                                tint = MaterialTheme.colorScheme.onSecondaryContainer,
+                                modifier = Modifier.size(14.dp),
+                            )
+                        }
+                    }
                 }
             }
         }
@@ -1356,6 +1372,15 @@ private fun DraggableComponentList(
     val rowHeightPx = with(density) { 52.dp.toPx() }
     Column(modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp)) {
         ids.forEachIndexed { index, id ->
+            key(id) {
+            val enter = remember {
+                androidx.compose.animation.core.MutableTransitionState(false).apply { targetState = true }
+            }
+            AnimatedVisibility(
+                visibleState = enter,
+                enter = fadeIn(tween(180)) + expandVertically(tween(220)),
+            ) {
+            Column {
             var dragY by remember { mutableFloatStateOf(0f) }
             var dragging by remember { mutableStateOf(false) }
             val summary = componentSummary(card, section, id)
@@ -1419,6 +1444,9 @@ private fun DraggableComponentList(
                 }
             }
             Spacer(Modifier.height(6.dp))
+            }
+            }
+            }
         }
     }
 }

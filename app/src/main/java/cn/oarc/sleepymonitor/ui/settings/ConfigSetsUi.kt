@@ -2,6 +2,7 @@ package cn.oarc.sleepymonitor.ui.settings
 
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
@@ -78,12 +79,18 @@ fun ConfigSetBlock(
     onClick: () -> Unit,
     onLongClick: (() -> Unit)? = null,
 ) {
+    val shape = RoundedCornerShape(10.dp)
     Row(
         modifier = modifier
-            .clip(RoundedCornerShape(10.dp))
+            .clip(shape)
             .background(
                 if (selected) MaterialTheme.colorScheme.primaryContainer
                 else MaterialTheme.colorScheme.surfaceContainerHigh,
+            )
+            // 未选中项加描边，与选中项的填充高亮形成区分
+            .then(
+                if (selected) Modifier
+                else Modifier.border(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.45f), shape),
             )
             .combinedClickableCompat(onClick = onClick, onLongClick = onLongClick)
             .padding(start = 12.dp, end = 8.dp, top = 9.dp, bottom = 9.dp),
@@ -96,14 +103,16 @@ fun ConfigSetBlock(
             fontSize = 14.sp,
             maxLines = 1,
         )
-        Spacer(Modifier.width(2.dp))
-        Icon(
-            Icons.Filled.ChevronRight,
-            contentDescription = null,
-            tint = if (selected) MaterialTheme.colorScheme.onPrimaryContainer
-            else MaterialTheme.colorScheme.onSurfaceVariant,
-            modifier = Modifier.size(18.dp),
-        )
+        // 只有选中项保留箭头；未选中项不再显示
+        if (selected) {
+            Spacer(Modifier.width(2.dp))
+            Icon(
+                Icons.Filled.ChevronRight,
+                contentDescription = null,
+                tint = MaterialTheme.colorScheme.onPrimaryContainer,
+                modifier = Modifier.size(18.dp),
+            )
+        }
     }
 }
 

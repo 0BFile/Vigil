@@ -16,6 +16,9 @@ import androidx.compose.material.icons.filled.FileUpload
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.shrinkVertically
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -1713,7 +1716,11 @@ private fun AlertsGroupPage(
                         },
                     )
                 }
-                if ("curl" in settings.alertActions) {
+                AnimatedVisibility(
+                    visible = "curl" in settings.alertActions,
+                    enter = expandVertically(tween(220)) + fadeIn(tween(200)),
+                    exit = shrinkVertically(tween(180)) + fadeOut(tween(140)),
+                ) {
                     InputSubBlock(
                         I18n.t("curl 地址"),
                         settings.curlUrl,
@@ -1721,7 +1728,11 @@ private fun AlertsGroupPage(
                         "https://...",
                     )
                 }
-                if ("sms" in settings.alertActions || "call" in settings.alertActions) {
+                AnimatedVisibility(
+                    visible = "sms" in settings.alertActions || "call" in settings.alertActions,
+                    enter = expandVertically(tween(220)) + fadeIn(tween(200)),
+                    exit = shrinkVertically(tween(180)) + fadeOut(tween(140)),
+                ) {
                     InputSubBlock(
                         I18n.t("号码"),
                         settings.smsNumber,
@@ -1729,7 +1740,11 @@ private fun AlertsGroupPage(
                         "10086",
                     )
                 }
-                if ("wait" in settings.alertActions) {
+                AnimatedVisibility(
+                    visible = "wait" in settings.alertActions,
+                    enter = expandVertically(tween(220)) + fadeIn(tween(200)),
+                    exit = shrinkVertically(tween(180)) + fadeOut(tween(140)),
+                ) {
                     InputSubBlock(
                         I18n.t("等待秒数"),
                         "${settings.alertWaitSeconds}",

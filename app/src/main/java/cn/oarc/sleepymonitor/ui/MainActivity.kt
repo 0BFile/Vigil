@@ -28,6 +28,21 @@ import cn.oarc.sleepymonitor.ui.preview.MonitorScreen
 import cn.oarc.sleepymonitor.ui.theme.SleepyMonitorTheme
 
 class MainActivity : ComponentActivity() {
+    // 「设备有输入」触发：把触摸/按键事件交给告警系统（仅在监测/录制时生效）
+    override fun dispatchTouchEvent(ev: android.view.MotionEvent?): Boolean {
+        if (ev?.action == android.view.MotionEvent.ACTION_DOWN) {
+            cn.oarc.sleepymonitor.rule.ActionExecutors.notifyUserInput?.invoke("touch")
+        }
+        return super.dispatchTouchEvent(ev)
+    }
+
+    override fun dispatchKeyEvent(event: android.view.KeyEvent): Boolean {
+        if (event.action == android.view.KeyEvent.ACTION_DOWN) {
+            cn.oarc.sleepymonitor.rule.ActionExecutors.notifyUserInput?.invoke("key")
+        }
+        return super.dispatchKeyEvent(event)
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()

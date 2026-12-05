@@ -414,6 +414,13 @@ fun MonitorScreen() {
     val fireRef = remember {
         arrayOfNulls<(String, String, Long, Map<String, Any?>) -> Unit>(1)
     }
+    // 监测/录制开始结束等非检测类触发的派发入口
+    val alertDispatchRef = remember {
+        arrayOfNulls<(String, String) -> Unit>(1)
+    }
+    val notifyAlert: (String, String) -> Unit = { type, label ->
+        alertDispatchRef[0]?.invoke(type, label)
+    }
     val systemTriggers = remember {
         cn.oarc.sleepymonitor.rule.SystemTriggerMonitor(context) { type, label, extras ->
             appScope.launch { fireRef[0]?.invoke(type, label, 0L, extras) }
@@ -593,6 +600,7 @@ fun MonitorScreen() {
             }
             if (maxHit) {
                 segmentRestart = false
+                notifyAlert("record_stop", I18n.t("录制结束"))
                 RecordEventLogger.event("sys", I18n.t("达到最长录制时间"))
                 recorder.stop()
                 break
@@ -750,24 +758,32 @@ fun MonitorScreen() {
                         when (s.lockBehavior) {
                             "save_exit" -> {
                                 if (recordingNow) {
+                                    notifyAlert("record_stop", I18n.t("录制结束"))
                                     RecordEventLogger.event("sys", I18n.t("锁屏保存"))
                                     recorder.stop()
                                 }
                                 AudioOnlyRecorder.stopAndPublish(context, latestSettings.audioStoragePath)
                                 audioFallback = false
-                                if (monitoringNow) MonitorStateBus.stop()
+                                if (monitoringNow) {
+                                    notifyAlert("monitor_end", I18n.t("监测结束"))
+                                    MonitorStateBus.stop()
+                                }
                                 overlayOn = false
                                 RecordEventLogger.end()
                                 (ctx as? Activity)?.finishAffinity()
                             }
                             "stop_only" -> {
                                 if (recordingNow) {
+                                    notifyAlert("record_stop", I18n.t("录制结束"))
                                     RecordEventLogger.event("sys", I18n.t("锁屏保存"))
                                     recorder.stop()
                                 }
                                 AudioOnlyRecorder.stopAndPublish(context, latestSettings.audioStoragePath)
                                 audioFallback = false
-                                if (monitoringNow) MonitorStateBus.stop()
+                                if (monitoringNow) {
+                                    notifyAlert("monitor_end", I18n.t("监测结束"))
+                                    MonitorStateBus.stop()
+                                }
                                 overlayOn = false
                                 RecordEventLogger.end()
                             }
@@ -844,6 +860,7 @@ fun MonitorScreen() {
 
     val onToggleRecord = {
         if (recording) {
+            notifyAlert("record_stop", I18n.t("录制结束"))
             RecordEventLogger.event("sys", I18n.t("录制结束"))
             recorder.stop()
             RecordEventLogger.end()
@@ -856,6 +873,7 @@ fun MonitorScreen() {
                 RecordEventLogger.start(context)
             }
             RecordEventLogger.event("sys", I18n.t("录制开始"))
+            notifyAlert("record_start", I18n.t("录制开始"))
             startRecordingNow()
         }
         Unit
@@ -869,14 +887,18 @@ fun MonitorScreen() {
                 RecordEventLogger.start(context)
             }
             RecordEventLogger.event("sys", I18n.t("录制开始"))
+            notifyAlert("record_start", I18n.t("录制开始"))
             startRecordingNow()
         } else if (!RecordEventLogger.isActive()) {
             RecordEventLogger.start(context, cacheOnly = true)
         }
         MonitorStateBus.start()
         RecordEventLogger.event("sys", I18n.t("监测开始"))
+        notifyAlert("monitor_start", I18n.t("监测开始"))
     }
     val onStopAll = {
+        if (recording) notifyAlert("record_stop", I18n.t("录制结束"))
+        if (monitoring) notifyAlert("monitor_end", I18n.t("监测结束"))
         RecordEventLogger.event("sys", I18n.t("录制结束"))
         RecordEventLogger.event("sys", I18n.t("监测结束"))
         MonitorStateBus.stop()
@@ -890,6 +912,7 @@ fun MonitorScreen() {
     }
     val onToggleMonitor = {
         if (monitoring) {
+            notifyAlert("monitor_end", I18n.t("监测结束"))
             RecordEventLogger.event("sys", I18n.t("监测结束"))
             MonitorStateBus.stop()
             if (!recording) RecordEventLogger.end()
@@ -899,6 +922,7 @@ fun MonitorScreen() {
             }
             MonitorStateBus.start()
             RecordEventLogger.event("sys", I18n.t("监测开始"))
+            notifyAlert("monitor_start", I18n.t("监测开始"))
         }
     }
     val onSetTorch = { mode: Int ->
@@ -1026,6 +1050,25 @@ fun MonitorScreen() {
             }
         }
         fireRef[0] = { type, label, durMs, extras -> fire(type, label, durMs, extras) }
+        fun dispatchAlert(type: String, label: String) {
+            when (latestSettings.alarmMode) {
+                "map" -> {
+                    mappingEngine.enabled = true
+                    mappingEngine.onEvent(
+                        type,
+                        label,
+                        cn.oarc.sleepymonitor.data.MappingCard.decodeCached(latestSettings.mappingCards),
+                    )
+                }
+                "global" -> {
+                    if (type in latestSettings.alertTriggers) {
+                        mappingEngine.enabled = false
+                        engine.onTrigger(type, label)
+                    }
+                }
+            }
+        }
+        alertDispatchRef[0] = { type, label -> dispatchAlert(type, label) }
         if (detectActive) {
             if (s.cameraEnabled && hasPermission(context, Manifest.permission.CAMERA)) {
                 cameraManager.setFrameListener(
