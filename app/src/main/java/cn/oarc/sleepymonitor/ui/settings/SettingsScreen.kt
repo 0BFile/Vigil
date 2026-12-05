@@ -1083,7 +1083,28 @@ private fun RecordGroupPage(
                 if (namingPattern != FileHelper.PRESET_NAMING_PATTERN && namingPattern.isNotBlank()) {
                     InputSubBlock(I18n.t("自定义命名格式"), namingPattern, { namingPattern = it }, I18n.t("例如 yyyyMMdd_HHmm"))
                     Text(
-                        text = I18n.t("占位符：YYYY YY MM M DD D HH H mm m SS S E p Length type"),
+                        text = I18n.t("占位符说明："),
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        fontSize = 12.sp,
+                        lineHeight = 15.sp,
+                        modifier = Modifier.padding(start = 16.dp, end = 16.dp, bottom = 2.dp),
+                    )
+                    Text(
+                        text = I18n.t("YYYY/yyyy 年 · YY 两位年 · MM/M 月 · DD/dd/D 日"),
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        fontSize = 12.sp,
+                        lineHeight = 15.sp,
+                        modifier = Modifier.padding(start = 16.dp, end = 16.dp),
+                    )
+                    Text(
+                        text = I18n.t("HH/H 时 · mm/m 分 · SS/S 秒 · E 星期"),
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        fontSize = 12.sp,
+                        lineHeight = 15.sp,
+                        modifier = Modifier.padding(start = 16.dp, end = 16.dp),
+                    )
+                    Text(
+                        text = I18n.t("p 分片序号 · Length 分片时长(分钟) · type 扩展名"),
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         fontSize = 12.sp,
                         lineHeight = 15.sp,

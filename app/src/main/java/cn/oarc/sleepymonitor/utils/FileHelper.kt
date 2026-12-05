@@ -244,8 +244,9 @@ object FileHelper {
                 WEEKDAYS_EN.getOrElse(cal.get(Calendar.DAY_OF_WEEK) - 2) { "Mon" },
             )
             .replace("Length", lengthMinutes.toString())
-            .replace("p", part.toString())
+            // type 必须在 p 之前替换，否则 "type" 中的 p 会先变成分片序号
             .replace("type", ext)
+            .replace("p", part.toString())
 
         if (!out.contains('.')) out += ".$ext"
         return sanitize(out)

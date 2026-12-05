@@ -399,8 +399,10 @@ val ZH_EN: Map<String, String> = mapOf(
     "命名格式" to "Naming pattern",
     "自定义命名格式" to "Custom naming pattern",
     "例如 yyyyMMdd_HHmm" to "e.g. yyyyMMdd_HHmm",
-    "占位符：YYYY YY MM M DD D HH H mm m SS S E p Length type"
-        to "Placeholders: YYYY YY MM M DD D HH H mm m SS S E p Length type",
+    "占位符说明：" to "Placeholders:",
+    "YYYY/yyyy 年 · YY 两位年 · MM/M 月 · DD/dd/D 日" to "YYYY/yyyy year · YY short year · MM/M month · DD/dd/D day",
+    "HH/H 时 · mm/m 分 · SS/S 秒 · E 星期" to "HH/H hour · mm/m minute · SS/S second · E weekday",
+    "p 分片序号 · Length 分片时长(分钟) · type 扩展名" to "p part index · Length clip length (min) · type extension",
     "预设 YYYY/MM/DD_HH:mm-HH:mm.type" to "Preset YYYY/MM/DD_HH:mm-HH:mm.type",
     "自定义" to "Custom",
     "保存分辨率设置" to "Save resolution",
