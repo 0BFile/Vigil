@@ -719,7 +719,6 @@ private fun SegmentSeekBar(
     onSeek: (Float) -> Unit,
 ) {
     val trackColor = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.35f)
-    val accent = MaterialTheme.colorScheme.primary
 
     // 事件区间换算为 0..1；跳过紧贴首尾边界的区间（时间轴起点/终点不是有效事件）
     val ranges = remember(events, durationSec) {
@@ -767,13 +766,14 @@ private fun SegmentSeekBar(
             size = Size(w, barH),
             cornerRadius = radius,
         )
-        // 播放进度（半透明，避免盖住下面的彩色事件区间）
+        // 已播放进度：白色 + Difference，叠在轨道上时使其下方区域反色
         if (f > 0f) {
             drawRoundRect(
-                color = accent.copy(alpha = if (ranges.isEmpty()) 1f else 0.35f),
+                color = Color.White,
                 topLeft = Offset(0f, top),
                 size = Size(w * f, barH),
                 cornerRadius = radius,
+                blendMode = androidx.compose.ui.graphics.BlendMode.Difference,
             )
         }
         // 事件区间：按类型着色并半透明叠加，重叠处自然混色
