@@ -48,7 +48,6 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.BatteryChargingFull
-import androidx.compose.material.icons.filled.ArrowDropDown
 import androidx.compose.material.icons.filled.Bluetooth
 import androidx.compose.material.icons.filled.FlashAuto
 import androidx.compose.material.icons.filled.FlashOff
@@ -1989,9 +1988,9 @@ private fun CameraSelectRow(
         }?.cameraId
         items.forEach { item ->
             if (item.cameraId == primaryBackId) {
-                RearLensButton(
+                LensPresetsRow(
                     item = item,
-                    isUsed = item.cameraId == selectedId,
+                    selectedId = selectedId,
                     zoom = zoom,
                     onSelect = onSelect,
                     onZoom = onZoom,
@@ -2020,9 +2019,9 @@ private fun CameraSelectColumn(
         }?.cameraId
         items.forEach { item ->
             if (item.cameraId == primaryBackId) {
-                RearLensButton(
+                LensPresetsColumn(
                     item = item,
-                    isUsed = item.cameraId == selectedId,
+                    selectedId = selectedId,
                     zoom = zoom,
                     onSelect = onSelect,
                     onZoom = onZoom,
@@ -2051,59 +2050,74 @@ private fun zoomText(ratio: Float): String =
     if (ratio % 1f < 0.05f) "${ratio.toInt()}x"
     else String.format(Locale.US, "%.1fx", ratio)
 
-/** 后摄多镜头：点击展开 0.5x/1x/2x/3x，通过 CameraX 变焦切换镜头。 */
+/** 后摄多镜头：0.5x/1x/2x/3x 直接显示为圆，选中项高亮。 */
 @Composable
-private fun RearLensButton(
+private fun LensPresetsRow(
     item: CameraItem,
-    isUsed: Boolean,
+    selectedId: String?,
     zoom: Float,
     onSelect: (String) -> Unit,
     onZoom: (Float) -> Unit,
 ) {
-    val presets = lensPresets(item)
-    var menuOpen by remember { mutableStateOf(false) }
-    val background = if (isUsed) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surface
-    val foreground = if (isUsed) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurface
-    Box {
-        IconButton(
-            onClick = {
-                if (presets.size <= 1) onSelect(item.cameraId) else menuOpen = true
-            },
-            modifier = Modifier
-                .size(CONTROL)
-                .clip(CircleShape)
-                .background(background),
-        ) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Text(zoomText(zoom), color = foreground, fontSize = 12.sp)
-                if (presets.size > 1) {
-                    Icon(
-                        Icons.Filled.ArrowDropDown,
-                        contentDescription = I18n.t("选择后摄镜头"),
-                        tint = foreground,
-                        modifier = Modifier.size(14.dp),
-                    )
-                }
-            }
+    Row(
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(6.dp),
+    ) {
+        lensPresets(item).forEach { ratio ->
+            LensCircle(
+                ratio = ratio,
+                selected = item.cameraId == selectedId && kotlin.math.abs(ratio - zoom) < 0.05f,
+                onClick = {
+                    onZoom(ratio)
+                    if (item.cameraId != selectedId) onSelect(item.cameraId)
+                },
+            )
         }
-        DropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
-            presets.forEach { ratio ->
-                DropdownMenuItem(
-                    text = {
-                        Text(
-                            zoomText(ratio),
-                            color = if (ratio == zoom) MaterialTheme.colorScheme.primary
-                            else Color.Unspecified,
-                        )
-                    },
-                    onClick = {
-                        menuOpen = false
-                        onZoom(ratio)
-                        if (!isUsed) onSelect(item.cameraId)
-                    },
-                )
-            }
+    }
+}
+
+@Composable
+private fun LensPresetsColumn(
+    item: CameraItem,
+    selectedId: String?,
+    zoom: Float,
+    onSelect: (String) -> Unit,
+    onZoom: (Float) -> Unit,
+) {
+    Column(
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(6.dp),
+    ) {
+        lensPresets(item).forEach { ratio ->
+            LensCircle(
+                ratio = ratio,
+                selected = item.cameraId == selectedId && kotlin.math.abs(ratio - zoom) < 0.05f,
+                onClick = {
+                    onZoom(ratio)
+                    if (item.cameraId != selectedId) onSelect(item.cameraId)
+                },
+            )
         }
+    }
+}
+
+@Composable
+private fun LensCircle(
+    ratio: Float,
+    selected: Boolean,
+    onClick: () -> Unit,
+) {
+    val background = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surface
+    val foreground = if (selected) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurface
+    Box(
+        modifier = Modifier
+            .size(CONTROL)
+            .clip(CircleShape)
+            .background(background)
+            .clickable { onClick() },
+        contentAlignment = Alignment.Center,
+    ) {
+        Text(zoomText(ratio), color = foreground, fontSize = 11.sp)
     }
 }
 
