@@ -159,6 +159,8 @@ private fun paramSpecs(section: String, id: String): List<ParamSpec> = when (sec
         "human" -> listOf(ParamSpec("dur", I18n.t("持续时间(ms)")), ParamSpec("points", I18n.t("关键点数")))
         "audio" -> listOf(ParamSpec("dur", I18n.t("持续时间(ms)")), ParamSpec("db", I18n.t("灵敏度(dB)")))
         "accel" -> listOf(ParamSpec("dur", I18n.t("持续时间(ms)")), ParamSpec("g", I18n.t("灵敏度(m/s²)")))
+        "battery_low", "battery_high" -> listOf(ParamSpec("percent", I18n.t("电量(%)")))
+        "record_duration" -> listOf(ParamSpec("minutes", I18n.t("时长(分钟)")))
         else -> emptyList()
     }
     SEC_MONITOR -> when (id) {
@@ -1560,6 +1562,35 @@ private fun ComponentParamDialog(
                         .withParam(section, componentId, sensKey, s.toString())
                         .withParam(section, componentId, "dur", d.toString()),
                 )
+            },
+            onDismiss = onDismiss,
+        )
+        return
+    }
+
+    // 与全局「系统触发阈值」完全相同的弹窗
+    if (section == SEC_TRIGGER &&
+        componentId in setOf("battery_low", "battery_high", "record_duration")
+    ) {
+        val key = if (componentId == "record_duration") "minutes" else "percent"
+        val default = when (componentId) {
+            "battery_low" -> settings.batteryLowPercent
+            "battery_high" -> settings.batteryHighPercent
+            else -> settings.recordDurationMin
+        }
+        SystemThresholdDialog(
+            type = componentId,
+            value = value(key).toIntOrNull() ?: default,
+            onSave = { v ->
+                // 系统触发阈值由全局监测器产生，组件设置同时写回全局值
+                scope.launch {
+                    when (componentId) {
+                        "battery_low" -> repo.setBatteryLowPercent(v)
+                        "battery_high" -> repo.setBatteryHighPercent(v)
+                        else -> repo.setRecordDurationMin(v)
+                    }
+                }
+                onSave(card.withParam(section, componentId, key, v.toString()))
             },
             onDismiss = onDismiss,
         )

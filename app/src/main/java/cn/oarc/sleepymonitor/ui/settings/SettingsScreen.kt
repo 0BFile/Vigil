@@ -1391,6 +1391,7 @@ private fun AlertsGroupPage(
     var recOpen by remember { mutableStateOf(false) }
     var ringOpen by remember { mutableStateOf(false) }
     var curlTestOpen by remember { mutableStateOf(false) }
+    var sysThresholdEditing by remember { mutableStateOf<String?>(null) }
     LaunchedEffect(Unit) {
         android.util.Log.d(
             "SM-ALERT",
@@ -1436,41 +1437,6 @@ private fun AlertsGroupPage(
         if (settings.alarmMode == "map") {
             GroupSection(header = null) {
                 ConfigSetsSection(repo, settings, scope)
-            }
-        }
-        if (settings.alarmMode != "off") {
-            Spacer(Modifier.height(16.dp))
-            GroupSection(header = I18n.t("系统触发阈值")) {
-                InputSubBlock(
-                    I18n.t("电量低于(%)"),
-                    "${settings.batteryLowPercent}",
-                    { v ->
-                        val n = v.toIntOrNull() ?: 20
-                        scope.launch { repo.setBatteryLowPercent(n.coerceIn(1, 99)) }
-                    },
-                    "20",
-                    numericOnly = true,
-                )
-                InputSubBlock(
-                    I18n.t("电量高于(%)"),
-                    "${settings.batteryHighPercent}",
-                    { v ->
-                        val n = v.toIntOrNull() ?: 90
-                        scope.launch { repo.setBatteryHighPercent(n.coerceIn(2, 100)) }
-                    },
-                    "90",
-                    numericOnly = true,
-                )
-                InputSubBlock(
-                    I18n.t("录制时长达到(分钟)"),
-                    "${settings.recordDurationMin}",
-                    { v ->
-                        val n = v.toIntOrNull() ?: 0
-                        scope.launch { repo.setRecordDurationMin(n.coerceIn(0, 9999)) }
-                    },
-                    I18n.t("0 表示不触发"),
-                    numericOnly = true,
-                )
             }
         }
         when (settings.alarmMode) {
@@ -1590,13 +1556,30 @@ private fun AlertsGroupPage(
                     "user_input" to I18n.t("设备有输入"),
                     "record_duration" to I18n.t("录制时长达到"),
                 ).forEach { (id, label) ->
+                    val summary = when (id) {
+                        "battery_low" -> "${settings.batteryLowPercent}%"
+                        "battery_high" -> "${settings.batteryHighPercent}%"
+                        "record_duration" ->
+                            if (settings.recordDurationMin > 0) {
+                                "${settings.recordDurationMin} " + I18n.t("分钟")
+                            } else {
+                                I18n.t("0 表示不触发")
+                            }
+                        else -> null
+                    }
                     AlertCheckRow(
                         label = label,
                         checked = id in settings.alertTriggers,
+                        summary = summary,
                         onToggle = { on ->
                             val next = settings.alertTriggers.toMutableSet()
                             if (on) next += id else next -= id
                             scope.launch { repo.setAlertTriggers(next) }
+                        },
+                        onEdit = when (id) {
+                            "battery_low", "battery_high", "record_duration" ->
+                                ({ sysThresholdEditing = id })
+                            else -> null
                         },
                     )
                 }
@@ -1855,6 +1838,28 @@ private fun AlertsGroupPage(
     }
     if (curlTestOpen) {
         NetworkTestDialog(I18n.t("curl 测试"), settings.curlUrl, "curl") { curlTestOpen = false }
+    }
+    sysThresholdEditing?.let { type ->
+        val current = when (type) {
+            "battery_low" -> settings.batteryLowPercent
+            "battery_high" -> settings.batteryHighPercent
+            else -> settings.recordDurationMin
+        }
+        SystemThresholdDialog(
+            type = type,
+            value = current,
+            onSave = { v ->
+                scope.launch {
+                    when (type) {
+                        "battery_low" -> repo.setBatteryLowPercent(v)
+                        "battery_high" -> repo.setBatteryHighPercent(v)
+                        else -> repo.setRecordDurationMin(v)
+                    }
+                }
+                sysThresholdEditing = null
+            },
+            onDismiss = { sysThresholdEditing = null },
+        )
     }
 }
 

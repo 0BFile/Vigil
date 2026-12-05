@@ -161,7 +161,7 @@ class SystemTriggerMonitor(
         ) {
             emit("battery_low", I18n.t("电量低于阈值"), mapOf("percent" to percent))
         }
-        if (cfg.batteryHighPercent in 1..99 && lastBatteryPercent >= 0 &&
+        if (cfg.batteryHighPercent in 1..100 && lastBatteryPercent >= 0 &&
             lastBatteryPercent < cfg.batteryHighPercent && percent >= cfg.batteryHighPercent
         ) {
             emit("battery_high", I18n.t("电量高于阈值"), mapOf("percent" to percent))

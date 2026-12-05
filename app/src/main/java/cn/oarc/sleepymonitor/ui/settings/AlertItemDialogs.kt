@@ -90,6 +90,59 @@ internal fun ThresholdDialog(
 }
 
 @Composable
+internal fun SystemThresholdDialog(
+    type: String,
+    value: Int,
+    onSave: (Int) -> Unit,
+    onDismiss: () -> Unit,
+) {
+    val label = when (type) {
+        "battery_low" -> I18n.t("电量低于阈值")
+        "battery_high" -> I18n.t("电量高于阈值")
+        else -> I18n.t("录制时长达到")
+    }
+    val desc = when (type) {
+        "battery_low" -> I18n.t("电量降到该值及以下时触发一次")
+        "battery_high" -> I18n.t("电量升到该值及以上时触发一次")
+        else -> I18n.t("从录制开始计时，达到后触发；0 = 不触发")
+    }
+    val min = when (type) {
+        "record_duration" -> 0
+        "battery_high" -> 2
+        else -> 1
+    }
+    val max = when (type) {
+        "record_duration" -> 9999
+        else -> 100
+    }
+    var text by remember(type, value) { mutableStateOf(value.toString()) }
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(label + " · " + I18n.t("阈值")) },
+        text = {
+            Column {
+                LabeledInputRow(
+                    title = I18n.t("阈值"),
+                    desc = desc,
+                    value = text,
+                    onValueChange = { text = it.filter(Char::isDigit) },
+                    numericOnly = true,
+                )
+            }
+        },
+        confirmButton = {
+            TextButton(onClick = {
+                val n = text.toIntOrNull() ?: return@TextButton
+                onSave(n.coerceIn(min, max))
+            }) { Text(I18n.t("确定")) }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss) { Text(I18n.t("取消")) }
+        },
+    )
+}
+
+@Composable
 internal fun NotificationContentDialog(
     content: String,
     onSave: (String) -> Unit,
