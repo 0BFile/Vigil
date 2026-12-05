@@ -26,6 +26,9 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.safeDrawingPadding
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.displayCutout
+import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -501,7 +504,13 @@ fun HistoryDetailScreen(
             modifier = Modifier
                 .fillMaxSize()
                 .background(MaterialTheme.colorScheme.background)
-                .then(if (fullscreen) Modifier else Modifier.safeDrawingPadding()),
+                .then(
+                    if (fullscreen) {
+                        Modifier.windowInsetsPadding(WindowInsets.displayCutout)
+                    } else {
+                        Modifier.safeDrawingPadding()
+                    },
+                ),
         ) {
             if (!fullscreen) {
                 TopMenu(
@@ -543,7 +552,13 @@ fun HistoryDetailScreen(
             modifier = Modifier
                 .fillMaxSize()
                 .background(MaterialTheme.colorScheme.background)
-                .then(if (fullscreen) Modifier else Modifier.safeDrawingPadding()),
+                .then(
+                    if (fullscreen) {
+                        Modifier.windowInsetsPadding(WindowInsets.displayCutout)
+                    } else {
+                        Modifier.safeDrawingPadding()
+                    },
+                ),
         ) {
             Column(modifier = Modifier.weight(if (fullscreen) 1f else 1.2f)) {
                 if (!fullscreen) {

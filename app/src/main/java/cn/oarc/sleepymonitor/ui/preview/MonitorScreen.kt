@@ -1180,7 +1180,7 @@ fun MonitorScreen() {
         screen = AppScreen.Settings
     }
 
-    LaunchedEffect(screen, forcePortrait) {
+    LaunchedEffect(screen, forcePortrait, isPortrait) {
         val act = context as? Activity
         if (act != null) {
             val cameraScreen = screen == AppScreen.Preview || screen == AppScreen.Debug
@@ -1193,11 +1193,14 @@ fun MonitorScreen() {
             }
         }
         val insets = WindowCompat.getInsetsController(act!!.window, act.window.decorView)
-        // 预览与调试都是沉浸式（隐藏状态栏）
-        if (screen == AppScreen.Preview || screen == AppScreen.Debug) {
-            insets.hide(WindowInsetsCompat.Type.statusBars())
+        val immersive = screen == AppScreen.Preview || screen == AppScreen.Debug
+        if (immersive) {
+            // 沉浸式：隐藏状态栏与导航栏，从边缘滑动可临时唤出
+            insets.systemBarsBehavior =
+                androidx.core.view.WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
+            insets.hide(WindowInsetsCompat.Type.systemBars())
         } else {
-            insets.show(WindowInsetsCompat.Type.statusBars())
+            insets.show(WindowInsetsCompat.Type.systemBars())
         }
     }
 
