@@ -1190,27 +1190,41 @@ private fun splitMarkerLabel(sec: Int): String {
     val h = sec / 3600
     val m = (sec % 3600) / 60
     val s = sec % 60
-    val time = if (h > 0) {
+    return if (h > 0) {
         String.format(java.util.Locale.US, "%02d:%02d:%02d", h, m, s)
     } else {
         String.format(java.util.Locale.US, "%02d:%02d", m, s)
     }
-    return "--------[$time]---------"
 }
 
 @Composable
 private fun SplitEventRow(label: String) {
-    Box(
+    val lineColor = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.32f)
+    Row(
         modifier = Modifier
             .fillMaxWidth()
             .padding(horizontal = 16.dp, vertical = 8.dp),
-        contentAlignment = Alignment.Center,
+        verticalAlignment = Alignment.CenterVertically,
     ) {
+        // 左右各一条横线延伸到内容两侧，时间居中显示
+        Box(
+            modifier = Modifier
+                .weight(1f)
+                .height(1.dp)
+                .background(lineColor),
+        )
         Text(
             text = label,
-            color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.65f),
+            color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.7f),
             fontSize = 12.sp,
             fontFamily = FontFamily.Monospace,
+            modifier = Modifier.padding(horizontal = 12.dp),
+        )
+        Box(
+            modifier = Modifier
+                .weight(1f)
+                .height(1.dp)
+                .background(lineColor),
         )
     }
 }

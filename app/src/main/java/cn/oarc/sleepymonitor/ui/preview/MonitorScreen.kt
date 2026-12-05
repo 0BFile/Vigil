@@ -510,8 +510,17 @@ fun MonitorScreen() {
         }
         if (target == appliedSkipRef.get()) return
         if (recorder.state.value !is RecordState.Recording) {
-            appliedSkipRef.set(target)
-            cameraManager.setRecordFrameSkip(target)
+            // 分片切换的空窗期：不要提前写 appliedSkipRef/recordFrameSkip，
+            // 否则下一段会按旧帧率启动，后续触发又会因 target == applied 而不再切换。
+            // 等录制真正开始后重试，确保触发帧率能被应用。
+            if (s.triggerFpsSwitch && sessionStartAt.get() > 0L &&
+                System.currentTimeMillis() < triggerUntil.get()
+            ) {
+                appScope.launch {
+                    delay(300L)
+                    applyTriggerFps()
+                }
+            }
             return
         }
         // 刚开录的片段不切，避免频繁切片；延迟到 1 秒后重试一次
