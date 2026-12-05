@@ -979,21 +979,49 @@ private fun ComponentPicker(
     onDismiss: () -> Unit,
     onPick: (String) -> Unit,
 ) {
-    if (!expanded) return
+    // 打开时挂载 Popup；关闭时先播放退出动画再卸载
+    var mounted by remember { mutableStateOf(expanded) }
+    val visibleState = remember { androidx.compose.animation.core.MutableTransitionState(false) }
+    LaunchedEffect(expanded) {
+        if (expanded) {
+            mounted = true
+            visibleState.targetState = true
+        } else {
+            visibleState.targetState = false
+            kotlinx.coroutines.delay(240)
+            mounted = false
+        }
+    }
+    if (!mounted) return
     val items = catalogOf(section)
     Popup(
         properties = PopupProperties(focusable = true, dismissOnBackPress = true),
     ) {
-        Box(
-            modifier = Modifier
-                .fillMaxSize()
-                .clickable(
-                    interactionSource = remember { MutableInteractionSource() },
-                    indication = null,
-                    onClick = { onDismiss() },
-                ),
-            contentAlignment = Alignment.BottomCenter,
-        ) {
+        Box(modifier = Modifier.fillMaxSize()) {
+            // 遮罩淡入淡出
+            AnimatedVisibility(
+                visibleState = visibleState,
+                enter = fadeIn(tween(180)),
+                exit = fadeOut(tween(160)),
+            ) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .background(MaterialTheme.colorScheme.scrim.copy(alpha = 0.35f))
+                        .clickable(
+                            interactionSource = remember { MutableInteractionSource() },
+                            indication = null,
+                            onClick = { onDismiss() },
+                        ),
+                )
+            }
+            // 底部面板上滑进入 / 下滑退出
+            AnimatedVisibility(
+                visibleState = visibleState,
+                enter = androidx.compose.animation.slideInVertically(tween(260)) { it } + fadeIn(tween(200)),
+                exit = androidx.compose.animation.slideOutVertically(tween(220)) { it } + fadeOut(tween(160)),
+                modifier = Modifier.align(Alignment.BottomCenter),
+            ) {
             Surface(
                 shape = RoundedCornerShape(topStart = 18.dp, topEnd = 18.dp),
                 color = MaterialTheme.colorScheme.surfaceContainerHigh,
@@ -1002,7 +1030,12 @@ private fun ComponentPicker(
                 modifier = Modifier
                     .fillMaxWidth()
                     .padding(horizontal = 8.dp, vertical = 12.dp)
-                    .heightIn(max = 420.dp),
+                    .heightIn(max = 420.dp)
+                    .clickable(
+                        interactionSource = remember { MutableInteractionSource() },
+                        indication = null,
+                        onClick = {},
+                    ),
             ) {
                 Column(modifier = Modifier.padding(vertical = 8.dp)) {
                     Text(
@@ -1041,6 +1074,7 @@ private fun ComponentPicker(
                         }
                     }
                 }
+            }
             }
         }
     }
