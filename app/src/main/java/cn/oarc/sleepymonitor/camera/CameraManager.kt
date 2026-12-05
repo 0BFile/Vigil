@@ -139,6 +139,14 @@ class CameraManager(private val context: Context) {
             .roundToInt()
             .coerceIn(1, DEFAULT_RECORD_FPS)
 
+    /** 当前预览/录制会话的目标帧率（调试页显示预览帧率用） */
+    val currentPreviewFps: Int
+        get() = if (sessionUseRecordFps) {
+            minOf(targetFpsMax, fpsForSkip(recordFrameSkip))
+        } else {
+            targetFpsMax.coerceIn(1, DEFAULT_RECORD_FPS)
+        }
+
     /** 调用方准备立刻重开录制：Finalize 时跳过「恢复预览帧率」的重绑 */
     @Volatile private var restartPending = false
 

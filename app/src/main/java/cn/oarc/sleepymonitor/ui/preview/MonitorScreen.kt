@@ -1669,6 +1669,7 @@ fun MonitorScreen() {
                         recordState = recordState,
                         onRequestLocation = onRequestLocation,
                         onOpenPermissions = openPermissionsSettings,
+                        previewFpsFallback = cameraManager.currentPreviewFps,
                         onToggleRecord = onToggleRecord,
                         onStartBoth = onStartBoth,
                         onToggleMonitor = onToggleMonitor,
@@ -2214,6 +2215,7 @@ private fun RightPanel(
     recordState: RecordState,
     onRequestLocation: () -> Unit,
     onOpenPermissions: () -> Unit,
+    previewFpsFallback: Int = 30,
     onToggleRecord: () -> Unit,
     onStartBoth: () -> Unit,
     onToggleMonitor: () -> Unit,
@@ -2293,6 +2295,7 @@ private fun RightPanel(
             notifyMissing = notifyMissing,
             requestPermissions = onRequestLocation,
             onOpenPermissions = onOpenPermissions,
+            previewFpsFallback = previewFpsFallback,
             debugMode = debugMode,
         )
     }
@@ -2342,6 +2345,7 @@ private fun BottomStatus(
     notifyMissing: Boolean,
     requestPermissions: () -> Unit,
     onOpenPermissions: () -> Unit,
+    previewFpsFallback: Int = 30,
     debugMode: Boolean = false,
 ) {
     Column(horizontalAlignment = Alignment.CenterHorizontally) {
@@ -2395,9 +2399,10 @@ private fun BottomStatus(
         val thermal = androidx.compose.runtime.key(debugTick) {
             cn.oarc.sleepymonitor.utils.RuntimeStats.thermal
         }
-        val fps = androidx.compose.runtime.key(debugTick) {
+        val measuredFps = androidx.compose.runtime.key(debugTick) {
             cn.oarc.sleepymonitor.utils.RuntimeStats.analysisFps
         }
+        val fps = if (measuredFps > 0f) measuredFps else previewFpsFallback.toFloat()
         val tempText = if (thermal != null && thermal.lastCelsius > 0f) {
             String.format(java.util.Locale.US, "%.0f°C", thermal.lastCelsius)
         } else {
