@@ -766,16 +766,6 @@ private fun SegmentSeekBar(
             size = Size(w, barH),
             cornerRadius = radius,
         )
-        // 已播放进度：白色 + Difference，叠在轨道上时使其下方区域反色
-        if (f > 0f) {
-            drawRoundRect(
-                color = Color.White,
-                topLeft = Offset(0f, top),
-                size = Size(w * f, barH),
-                cornerRadius = radius,
-                blendMode = androidx.compose.ui.graphics.BlendMode.Difference,
-            )
-        }
         // 事件区间：按类型着色并半透明叠加，重叠处自然混色
         ranges.forEach { (s, e, type) ->
             val x = (s * w).coerceIn(0f, w)
@@ -788,6 +778,16 @@ private fun SegmentSeekBar(
                 topLeft = Offset(x, top),
                 size = Size(segW, barH),
                 cornerRadius = androidx.compose.ui.geometry.CornerRadius(minOf(segW, barH) / 2f),
+            )
+        }
+        // 已播放进度：白色 + Difference，叠在轨道上时使其下方区域反色
+        if (f > 0f) {
+            drawRoundRect(
+                color = Color.White,
+                topLeft = Offset(0f, top),
+                size = Size(w * f, barH),
+                cornerRadius = radius,
+                blendMode = androidx.compose.ui.graphics.BlendMode.Difference,
             )
         }
     }
