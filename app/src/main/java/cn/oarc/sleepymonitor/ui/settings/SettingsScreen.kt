@@ -998,7 +998,11 @@ private fun RecordGroupPage(
                 },
                 desc = I18n.t("在文件夹内添加.nomedia"),
             )
-            SwitchSubRow(I18n.t("按每次开始分文件夹保存"), settings.folderPerStart) { v ->
+            SwitchSubRow(
+                title = I18n.t("按每次录制分文件夹保存"),
+                checked = settings.folderPerStart,
+                desc = I18n.t("方便在系统相册中显示为多个相册"),
+            ) { v ->
                 scope.launch { repo.setFolderPerStart(v) }
             }
             if (settings.advancedEnabled) {
@@ -1013,7 +1017,7 @@ private fun RecordGroupPage(
                 DropdownSubRow(
                     title = I18n.t("文件命名方式"),
                     options = listOf(
-                        Opt(FileHelper.PRESET_NAMING_PATTERN, I18n.t("预设 YYYY/MM/DD_HH:mm-HH:mm.type")),
+                        Opt(FileHelper.PRESET_NAMING_PATTERN, I18n.t("预设 YYYY/MM/DD_HH:mm-HH:mm")),
                         Opt("custom", I18n.t("自定义")),
                     ),
                     selectedValue = if (namingPattern == FileHelper.PRESET_NAMING_PATTERN || namingPattern.isBlank()) {
@@ -1048,7 +1052,7 @@ private fun RecordGroupPage(
                         modifier = Modifier.padding(start = 16.dp, end = 16.dp),
                     )
                     Text(
-                        text = I18n.t("p 分片序号 · Length 分片时长(分钟) · type 扩展名"),
+                        text = I18n.t("p 分片序号 · Length 分片时长(分钟)"),
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         fontSize = 12.sp,
                         lineHeight = 15.sp,
@@ -1341,11 +1345,15 @@ private fun NewDirectoryButton(onClick: () -> Unit) {
             Icon(
                 Icons.Filled.Create,
                 contentDescription = null,
-                tint = Color.White,
+                tint = MaterialTheme.colorScheme.onPrimary,
                 modifier = Modifier.size(20.dp),
             )
             Spacer(Modifier.width(10.dp))
-            Text(I18n.t("自定义位置"), color = Color.White, fontSize = 16.sp)
+            Text(
+                I18n.t("自定义位置"),
+                color = MaterialTheme.colorScheme.onPrimary,
+                fontSize = 16.sp,
+            )
         }
     }
 }

@@ -13,7 +13,7 @@ object FileHelper {
     const val DEFAULT_AUDIO_DIR = "Recordings/SleepyMonitor"
     const val APP_INTERNAL_VIDEO = "app://record/video"
     const val APP_INTERNAL_AUDIO = "app://record/audio"
-    const val PRESET_NAMING_PATTERN = "YYYY/MM/DD_HH:mm-HH:mm.type"
+    const val PRESET_NAMING_PATTERN = "YYYY/MM/DD_HH:mm-HH:mm"
 
     private const val IMPORT_AUDIO_SUBDIR = "import/audio"
     private const val FALLBACK_PATTERN = "yyyyMMdd_HHmmss"
@@ -199,6 +199,7 @@ object FileHelper {
         part: Int,
         ext: String = "mp4",
     ): String = previewRecordingName(pattern, sessionStartAt, lengthMinutes, part, ext)
+        .removeSuffix(".$ext")
 
     fun sessionStamp(at: Long = System.currentTimeMillis()): String =
         SimpleDateFormat("yyyyMMdd_HHmmss", Locale.US).format(Date(at))
@@ -225,6 +226,9 @@ object FileHelper {
         val endMinute = endCal.get(Calendar.MINUTE)
 
         var out = pattern
+            // 兼容旧模板中的 .type / type 占位符，扩展名统一由下方补上
+            .replace(".type", "")
+            .replace("type", "")
             .replace("yyyy", year.toString())
             .replace("YYYY", year.toString())
             .replace("YY", p2(year % 100))
@@ -244,9 +248,8 @@ object FileHelper {
                 WEEKDAYS_EN.getOrElse(cal.get(Calendar.DAY_OF_WEEK) - 2) { "Mon" },
             )
             .replace("Length", lengthMinutes.toString())
-            // type 必须在 p 之前替换，否则 "type" 中的 p 会先变成分片序号
-            .replace("type", ext)
             .replace("p", part.toString())
+            .trimEnd('.', ' ')
 
         if (!out.contains('.')) out += ".$ext"
         return sanitize(out)

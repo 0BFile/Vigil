@@ -262,7 +262,7 @@ class SettingsRepository(private val context: Context) {
             debugStart = p[Keys.DEBUG_START] ?: false,
             hideGallery = p[Keys.HIDE_GALLERY] ?: false,
             videoStoragePath = p[Keys.VIDEO_STORAGE_PATH] ?: "",
-            namingPattern = p[Keys.NAMING_PATTERN] ?: "yyyyMMdd_HHmm",
+            namingPattern = (p[Keys.NAMING_PATTERN] ?: "yyyyMMdd_HHmm").removeSuffix(".type"),
             segmentMinutes = p[Keys.SEGMENT_MINUTES] ?: 0,
             maxRecordMinutes = p[Keys.MAX_RECORD_MINUTES] ?: 0,
             locationIntervalMin = (p[Keys.LOCATION_INTERVAL_MIN] ?: 0).coerceAtLeast(0),

@@ -597,11 +597,11 @@ fun MonitorScreen() {
             s.namingPattern, sessionStartAt.get(), length, partIndex.get(), "mp4",
         )
         val name = if (partIndex.get() > 1 && !s.namingPattern.contains('p')) {
-            baseName.removeSuffix(".mp4") + "_p${partIndex.get()}.mp4"
+            baseName + "_p${partIndex.get()}"
         } else {
             baseName
         }
-        lastNameRef.set(name)
+        lastNameRef.set("$name.mp4")
         val withAudio = s.audioEnabled && s.storeAudio && audioPerm && !s.separateAV
         if (s.separateAV && s.audioEnabled && s.storeAudio && audioPerm && !AudioOnlyRecorder.isActive) {
             if (AudioOnlyRecorder.start(context)) {
