@@ -1611,7 +1611,6 @@ private fun ComponentParamDialog(
             host = value("host"),
             intervalSec = value("interval").toIntOrNull() ?: settings.pingIntervalSec,
             failCount = value("fails").toIntOrNull() ?: settings.pingFailCount,
-            globalFallback = true,
             onSave = { host, interval, fails ->
                 onSave(
                     card

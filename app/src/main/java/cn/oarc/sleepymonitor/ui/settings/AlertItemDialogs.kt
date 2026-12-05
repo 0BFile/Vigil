@@ -94,7 +94,6 @@ internal fun PingTargetDialog(
     host: String,
     intervalSec: Int,
     failCount: Int,
-    globalFallback: Boolean,
     onSave: (host: String, intervalSec: Int, failCount: Int) -> Unit,
     onDismiss: () -> Unit,
 ) {
@@ -108,11 +107,7 @@ internal fun PingTargetDialog(
             Column {
                 LabeledInputRow(
                     title = I18n.t("监测地址"),
-                    desc = if (globalFallback) {
-                        I18n.t("留空则使用全局 IP")
-                    } else {
-                        I18n.t("IP 或主机名；留空则不启用")
-                    },
+                    desc = I18n.t("IP 或主机名（必填）"),
                     value = hostText,
                     onValueChange = { hostText = it },
                 )
@@ -135,11 +130,14 @@ internal fun PingTargetDialog(
             }
         },
         confirmButton = {
-            TextButton(onClick = {
-                val interval = (intervalText.toIntOrNull() ?: 30).coerceIn(5, 3600)
-                val fails = (failText.toIntOrNull() ?: 3).coerceIn(1, 20)
-                onSave(hostText.trim(), interval, fails)
-            }) { Text(I18n.t("确定")) }
+            TextButton(
+                enabled = hostText.isNotBlank(),
+                onClick = {
+                    val interval = (intervalText.toIntOrNull() ?: 30).coerceIn(5, 3600)
+                    val fails = (failText.toIntOrNull() ?: 3).coerceIn(1, 20)
+                    onSave(hostText.trim(), interval, fails)
+                },
+            ) { Text(I18n.t("确定")) }
         },
         dismissButton = {
             TextButton(onClick = onDismiss) { Text(I18n.t("取消")) }

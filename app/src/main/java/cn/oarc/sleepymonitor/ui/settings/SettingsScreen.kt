@@ -1849,7 +1849,6 @@ private fun AlertsGroupPage(
             host = settings.pingHost,
             intervalSec = settings.pingIntervalSec,
             failCount = settings.pingFailCount,
-            globalFallback = false,
             onSave = { host, interval, fails ->
                 scope.launch {
                     repo.setPingHost(host)

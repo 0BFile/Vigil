@@ -100,9 +100,7 @@ class MappingRuleEngine(
     ): Boolean {
         if (type !in PING_TYPES) return true
         val eventTarget = extras["target"]?.toString() ?: return true
-        val host = card.param(SEC_TRIGGER, type, "host").trim()
-        val expected = if (host.isBlank()) "global" else "card:${card.id}:$type"
-        return eventTarget == expected
+        return eventTarget == "card:${card.id}:$type"
     }
 
     private fun actionParams(card: MappingCard, actionId: String): Map<String, String> =

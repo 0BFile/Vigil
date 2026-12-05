@@ -471,7 +471,9 @@ fun MonitorScreen() {
         appSettings.mappingCards, appSettings.alarmMode,
     ) {
         val targets = ArrayList<cn.oarc.sleepymonitor.rule.SystemTriggerMonitor.PingTarget>()
-        if (appSettings.pingEnabled && appSettings.pingHost.isNotBlank()) {
+        if (appSettings.alarmMode != "map" &&
+            appSettings.pingEnabled && appSettings.pingHost.isNotBlank()
+        ) {
             targets.add(
                 cn.oarc.sleepymonitor.rule.SystemTriggerMonitor.PingTarget(
                     key = "global",
