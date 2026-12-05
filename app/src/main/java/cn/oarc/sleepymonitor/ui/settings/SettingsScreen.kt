@@ -813,9 +813,6 @@ private fun SamplingGroupPage(
         Spacer(Modifier.height(12.dp))
         GroupSection(header = I18n.t("其他")) {
             if (settings.advancedEnabled) {
-                SwitchSubRow("curl", settings.curlEnabled) { v ->
-                    scope.launch { repo.setCurlEnabled(v) }
-                }
                 SwitchSubRow(I18n.t("高温自动降帧"), settings.highTempReduce) { v ->
                     scope.launch { repo.setHighTempReduce(v) }
                 }
@@ -850,48 +847,6 @@ private fun SamplingGroupPage(
                         numericOnly = true,
                     )
                 }
-                InputSubBlock(
-                    I18n.t("电量低于(%)"),
-                    "${settings.batteryLowPercent}",
-                    { v ->
-                        val n = v.toIntOrNull() ?: 20
-                        scope.launch { repo.setBatteryLowPercent(n.coerceIn(1, 99)) }
-                    },
-                    "20",
-                    numericOnly = true,
-                )
-                InputSubBlock(
-                    I18n.t("电量高于(%)"),
-                    "${settings.batteryHighPercent}",
-                    { v ->
-                        val n = v.toIntOrNull() ?: 90
-                        scope.launch { repo.setBatteryHighPercent(n.coerceIn(2, 100)) }
-                    },
-                    "90",
-                    numericOnly = true,
-                )
-                InputSubBlock(
-                    I18n.t("录制时长达到(分钟)"),
-                    "${settings.recordDurationMin}",
-                    { v ->
-                        val n = v.toIntOrNull() ?: 0
-                        scope.launch { repo.setRecordDurationMin(n.coerceIn(0, 9999)) }
-                    },
-                    I18n.t("0 表示不触发"),
-                    numericOnly = true,
-                )
-                if (settings.curlEnabled) {
-                    InputSubBlock(I18n.t("curl地址"), settings.curlUrl, { v ->
-                        scope.launch { repo.setCurlUrl(v) }
-                    }, "https://...")
-                    InputRow(I18n.t("curl保活发送间隔(s)"), settings.curlKeepalive, { v ->
-                        scope.launch { repo.setCurlKeepalive(v) }
-                    }, I18n.t("允许1位小数"))
-                }
-                SubRow(
-                    title = I18n.t("curl测试"),
-                    onClick = { testDialog = "curltest" },
-                )
                 SubRow(
                     title = I18n.t("ping测试"),
                     onClick = { testDialog = "ping" },
@@ -911,7 +866,6 @@ private fun SamplingGroupPage(
     }
 
     when (testDialog) {
-        "curltest" -> NetworkTestDialog(I18n.t("curl 测试"), settings.curlUrl, "curl") { testDialog = null }
         "ping" -> NetworkTestDialog(I18n.t("ping 测试"), "www.example.com", "ping") { testDialog = null }
         else -> if (testDialog != null) {
             RealTimeTestDialog(type = testDialog!!, onClose = { testDialog = null })
@@ -1436,6 +1390,7 @@ private fun AlertsGroupPage(
     var flashEditing by remember { mutableStateOf(false) }
     var recOpen by remember { mutableStateOf(false) }
     var ringOpen by remember { mutableStateOf(false) }
+    var curlTestOpen by remember { mutableStateOf(false) }
     LaunchedEffect(Unit) {
         android.util.Log.d(
             "SM-ALERT",
@@ -1481,6 +1436,41 @@ private fun AlertsGroupPage(
         if (settings.alarmMode == "map") {
             GroupSection(header = null) {
                 ConfigSetsSection(repo, settings, scope)
+            }
+        }
+        if (settings.alarmMode != "off") {
+            Spacer(Modifier.height(16.dp))
+            GroupSection(header = I18n.t("系统触发阈值")) {
+                InputSubBlock(
+                    I18n.t("电量低于(%)"),
+                    "${settings.batteryLowPercent}",
+                    { v ->
+                        val n = v.toIntOrNull() ?: 20
+                        scope.launch { repo.setBatteryLowPercent(n.coerceIn(1, 99)) }
+                    },
+                    "20",
+                    numericOnly = true,
+                )
+                InputSubBlock(
+                    I18n.t("电量高于(%)"),
+                    "${settings.batteryHighPercent}",
+                    { v ->
+                        val n = v.toIntOrNull() ?: 90
+                        scope.launch { repo.setBatteryHighPercent(n.coerceIn(2, 100)) }
+                    },
+                    "90",
+                    numericOnly = true,
+                )
+                InputSubBlock(
+                    I18n.t("录制时长达到(分钟)"),
+                    "${settings.recordDurationMin}",
+                    { v ->
+                        val n = v.toIntOrNull() ?: 0
+                        scope.launch { repo.setRecordDurationMin(n.coerceIn(0, 9999)) }
+                    },
+                    I18n.t("0 表示不触发"),
+                    numericOnly = true,
+                )
             }
         }
         when (settings.alarmMode) {
@@ -1767,12 +1757,18 @@ private fun AlertsGroupPage(
                     enter = expandVertically(tween(220)) + fadeIn(tween(200)),
                     exit = shrinkVertically(tween(180)) + fadeOut(tween(140)),
                 ) {
-                    InputSubBlock(
-                        I18n.t("curl 地址"),
-                        settings.curlUrl,
-                        { v -> scope.launch { repo.setCurlUrl(v) } },
-                        "https://...",
-                    )
+                    Column {
+                        InputSubBlock(
+                            I18n.t("curl 地址"),
+                            settings.curlUrl,
+                            { v -> scope.launch { repo.setCurlUrl(v) } },
+                            "https://...",
+                        )
+                        SubRow(
+                            title = I18n.t("curl测试"),
+                            onClick = { curlTestOpen = true },
+                        )
+                    }
                 }
                 AnimatedVisibility(
                     visible = "sms" in settings.alertActions || "call" in settings.alertActions,
@@ -1856,6 +1852,9 @@ private fun AlertsGroupPage(
             },
             onDismiss = { thresholdEditing = null },
         )
+    }
+    if (curlTestOpen) {
+        NetworkTestDialog(I18n.t("curl 测试"), settings.curlUrl, "curl") { curlTestOpen = false }
     }
 }
 

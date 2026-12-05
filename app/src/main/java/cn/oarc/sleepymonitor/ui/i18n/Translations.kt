@@ -289,6 +289,7 @@ val ZH_EN: Map<String, String> = mapOf(
     "电量低于(%)" to "Battery low (%)",
     "电量高于(%)" to "Battery high (%)",
     "录制时长达到(分钟)" to "Record duration reached (min)",
+    "系统触发阈值" to "System trigger thresholds",
     "0 表示不触发" to "0 = never",
     "权限中心：逐项查看授权状态，点击可跳转到系统设置" to "Permission centre: check each item and jump to system settings",
     "已开启（需在系统设置确认）" to "Enabled (confirm in system settings)",
