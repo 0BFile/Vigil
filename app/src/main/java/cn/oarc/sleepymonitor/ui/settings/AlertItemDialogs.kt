@@ -3,6 +3,7 @@ package cn.oarc.sleepymonitor.ui.settings
 import android.content.Context
 import android.media.RingtoneManager
 import android.widget.Toast
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -222,6 +223,8 @@ internal fun NotificationContentDialog(
                     onValueChange = { text = it },
                     placeholder = { Text(I18n.t("默认：{label} 触发 @ {time}")) },
                     minLines = 2,
+                    shape = RoundedCornerShape(12.dp),
+                    colors = longTextFieldColors(),
                     modifier = Modifier.fillMaxWidth(),
                 )
             }

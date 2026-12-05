@@ -28,7 +28,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
-import androidx.compose.material3.TextField
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -295,11 +295,13 @@ private fun ConfigSetsDialog(
             onDismissRequest = { renaming = null },
             title = { Text(I18n.t("重命名配置集")) },
             text = {
-                TextField(
+                OutlinedTextField(
                     value = text,
                     onValueChange = { text = it },
                     singleLine = true,
                     label = { Text(I18n.t("名称")) },
+                    shape = RoundedCornerShape(12.dp),
+                    colors = longTextFieldColors(),
                 )
             },
             confirmButton = {

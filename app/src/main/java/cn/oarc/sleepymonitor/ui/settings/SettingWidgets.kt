@@ -262,6 +262,16 @@ fun ToggleGroupBlock(
 }
 
 @Composable
+fun longTextFieldColors() = androidx.compose.material3.OutlinedTextFieldDefaults.colors(
+    focusedBorderColor = MaterialTheme.colorScheme.outline,
+    unfocusedBorderColor = MaterialTheme.colorScheme.outline.copy(alpha = 0.55f),
+    disabledBorderColor = MaterialTheme.colorScheme.outline.copy(alpha = 0.25f),
+    focusedContainerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+    unfocusedContainerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+    disabledContainerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+)
+
+@Composable
 fun InputSubBlock(
     title: String,
     value: String,
@@ -280,10 +290,7 @@ fun InputSubBlock(
             singleLine = true,
             placeholder = { Text(placeholder, fontSize = 14.sp) },
             shape = RoundedCornerShape(12.dp),
-            colors = androidx.compose.material3.OutlinedTextFieldDefaults.colors(
-                focusedContainerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
-                unfocusedContainerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
-            ),
+            colors = longTextFieldColors(),
             modifier = Modifier.fillMaxWidth(),
         )
     }

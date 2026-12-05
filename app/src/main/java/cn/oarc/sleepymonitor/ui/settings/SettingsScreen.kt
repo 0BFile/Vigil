@@ -26,7 +26,6 @@ import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -1973,7 +1972,6 @@ internal fun LabeledInputRow(
                 .widthIn(min = 60.dp, max = 130.dp)
                 .clip(RoundedCornerShape(8.dp))
                 .background(MaterialTheme.colorScheme.surfaceContainerHigh)
-                .border(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.35f), RoundedCornerShape(8.dp))
                 .padding(horizontal = 10.dp, vertical = 7.dp),
             contentAlignment = Alignment.CenterEnd,
         ) {
@@ -2783,6 +2781,8 @@ private fun PingTestDialog(
                     onValueChange = { host = it },
                     singleLine = true,
                     placeholder = { Text(I18n.t("输入网址或地址")) },
+                    shape = RoundedCornerShape(12.dp),
+                    colors = longTextFieldColors(),
                     modifier = Modifier.fillMaxWidth(),
                 )
                 Spacer(Modifier.height(4.dp))
@@ -2863,6 +2863,8 @@ private fun NetworkTestDialog(
                     onValueChange = { host = it },
                     singleLine = true,
                     placeholder = { Text(I18n.t("地址栏（从）")) },
+                    shape = RoundedCornerShape(12.dp),
+                    colors = longTextFieldColors(),
                     modifier = Modifier.fillMaxWidth(),
                 )
                 Spacer(Modifier.height(10.dp))

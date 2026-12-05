@@ -53,7 +53,7 @@ import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
-import androidx.compose.material3.TextField
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -591,11 +591,13 @@ private fun MappingCardView(
             onDismissRequest = { renaming = false },
             title = { Text(I18n.t("重命名映射卡")) },
             text = {
-                TextField(
+                OutlinedTextField(
                     value = text,
                     onValueChange = { text = it },
                     singleLine = true,
                     label = { Text(I18n.t("名称")) },
+                    shape = RoundedCornerShape(12.dp),
+                    colors = longTextFieldColors(),
                 )
             },
             confirmButton = {
@@ -1320,11 +1322,13 @@ private fun MappingCardFullScreen(
             onDismissRequest = { renaming = false },
             title = { Text(I18n.t("重命名映射卡")) },
             text = {
-                TextField(
+                OutlinedTextField(
                     value = text,
                     onValueChange = { text = it },
                     singleLine = true,
                     label = { Text(I18n.t("名称")) },
+                    shape = RoundedCornerShape(12.dp),
+                    colors = longTextFieldColors(),
                 )
             },
             confirmButton = {
@@ -1686,7 +1690,7 @@ private fun ComponentParamDialog(
                     Text(I18n.t("该项无需额外设置"), fontSize = 14.sp)
                 } else {
                     specs.forEach { spec ->
-                        TextField(
+                        OutlinedTextField(
                             value = draft[spec.key].orEmpty(),
                             onValueChange = { draft = draft + (spec.key to it) },
                             label = { Text(spec.label) },
@@ -1695,6 +1699,8 @@ private fun ComponentParamDialog(
                             keyboardOptions = KeyboardOptions(
                                 keyboardType = if (spec.numeric) KeyboardType.Number else KeyboardType.Text,
                             ),
+                            shape = RoundedCornerShape(12.dp),
+                            colors = longTextFieldColors(),
                             modifier = Modifier.fillMaxWidth().padding(bottom = 8.dp),
                         )
                     }
