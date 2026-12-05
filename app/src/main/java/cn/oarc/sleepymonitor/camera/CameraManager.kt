@@ -250,18 +250,15 @@ class CameraManager(private val context: Context) {
         // 录制前确保会话帧率与当前抽帧值一致；空闲预览不受影响。
         // 分片续录时 sessionUseRecordFps 可能仍为 true，但抽帧值可能已经切回非触发值，
         // 因此必须比较实际抽帧值，不能只看 sessionUseRecordFps。
-        val wantFpsSession = recordFrameSkip > 1
-        val sessionMatches = if (wantFpsSession) {
-            sessionUseRecordFps && sessionFrameSkip == recordFrameSkip
-        } else {
-            !sessionUseRecordFps
-        }
+        // 录制期间一律使用固定录制帧率（skip=1 -> 30fps，skip=6 -> 5fps），
+        // 这样触发时从非触发抽帧切到触发抽帧才能真正升到高帧率。
+        val sessionMatches = sessionUseRecordFps && sessionFrameSkip == recordFrameSkip
         if (!sessionMatches) {
             val pv = lastPreviewView
             val owner = lastLifecycleOwner
             val p = provider
             if (pv != null && owner != null && p != null) {
-                sessionUseRecordFps = wantFpsSession
+                sessionUseRecordFps = true
                 runCatching { rebind(p, pv, owner) }
             }
         }

@@ -503,8 +503,15 @@ fun MonitorScreen() {
             cameraManager.setRecordFrameSkip(target)
             return
         }
-        // 刚开录的片段不切，避免频繁切片
-        if (System.currentTimeMillis() - segmentStartAtRef.get() < 1000L) return
+        // 刚开录的片段不切，避免频繁切片；延迟到 1 秒后重试一次
+        val age = System.currentTimeMillis() - segmentStartAtRef.get()
+        if (age < 1000L) {
+            appScope.launch {
+                delay(1000L - age + 50L)
+                if (System.currentTimeMillis() < triggerUntil.get()) applyTriggerFps()
+            }
+            return
+        }
         appliedSkipRef.set(target)
         cameraManager.setRecordFrameSkip(target)
         cameraManager.setRestartPending(true)
@@ -1030,8 +1037,7 @@ fun MonitorScreen() {
         mappingEngine.enabled = latestSettings.alarmMode == "map"
         fun fire(type: String, label: String, durMs: Long, extras: Map<String, Any?> = emptyMap(), alertAllowed: Boolean = true) {
             val mode = latestSettings.alarmMode
-            if (mode != "map" && type !in s.alertTriggers) return
-            // 进入触发态窗口，抽帧率切到「触发时抽帧」；时长由设置决定（默认 10 秒）
+            // 触发窗口独立于告警触发项：即使没有勾选该告警触发，帧率切换也应生效
             val holdMs = latestSettings.triggerHoldSeconds.coerceAtLeast(1) * 1000L
             triggerUntil.set(System.currentTimeMillis() + holdMs)
             applyTriggerFps()
@@ -1042,6 +1048,7 @@ fun MonitorScreen() {
                     applyTriggerFps()
                 }
             }
+            if (mode != "map" && type !in s.alertTriggers) return
             // 无论是否告警，检测到的事件一律记录（历史/事件列表 + Room + 日志）
             EventSink.report(type, label, durMs, extras)
             cn.oarc.sleepymonitor.utils.RuntimeStats.noteTrigger(
