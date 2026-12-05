@@ -162,8 +162,7 @@ fun HistoryScreen(
         modifier = Modifier
             .fillMaxSize()
             .background(MaterialTheme.colorScheme.background)
-            .windowInsetsPadding(WindowInsets.safeDrawing)
-            .awayFromCutoutPadding(),
+            .windowInsetsPadding(WindowInsets.safeDrawing),
     ) {
         Row(
             modifier = Modifier
@@ -294,12 +293,7 @@ fun HistoryScreen(
             modifier = Modifier
                 .weight(1f)
                 .fillMaxWidth(),
-            contentPadding = androidx.compose.foundation.layout.PaddingValues(
-                start = 8.dp,
-                end = 8.dp,
-                top = 8.dp,
-                bottom = 8.dp + cn.oarc.sleepymonitor.ui.theme.rememberCutoutInfo().extent,
-            ),
+            contentPadding = androidx.compose.foundation.layout.PaddingValues(8.dp),
             verticalArrangement = Arrangement.spacedBy(8.dp),
             horizontalArrangement = Arrangement.spacedBy(8.dp),
         ) {

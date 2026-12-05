@@ -207,8 +207,7 @@ fun SettingsScreen(
         modifier = Modifier
             .fillMaxSize()
             .background(MaterialTheme.colorScheme.background)
-            .windowInsetsPadding(WindowInsets.safeDrawing)
-            .awayFromCutoutPadding(),
+            .windowInsetsPadding(WindowInsets.safeDrawing),
     ) {
         AnimatedContent(
             targetState = openGroup,
@@ -315,14 +314,13 @@ private fun SettingsMainList(
         )
         Spacer(Modifier.height(4.dp))
 
-        val cutout = cn.oarc.sleepymonitor.ui.theme.rememberCutoutInfo()
         LazyColumn(
             modifier = Modifier.weight(1f),
             contentPadding = androidx.compose.foundation.layout.PaddingValues(
                 start = 12.dp,
                 end = 12.dp,
                 top = 4.dp,
-                bottom = 4.dp + cutout.extent,
+                bottom = 4.dp,
             ),
             verticalArrangement = Arrangement.spacedBy(6.dp),
         ) {
