@@ -331,6 +331,7 @@ fun InputRow(
                 textStyle = androidx.compose.ui.text.TextStyle(
                     color = MaterialTheme.colorScheme.onSurface.copy(alpha = contentAlpha),
                     fontSize = 16.sp,
+                    textAlign = androidx.compose.ui.text.style.TextAlign.End,
                 ),
                 cursorBrush = androidx.compose.ui.graphics.SolidColor(MaterialTheme.colorScheme.primary),
                 modifier = Modifier.fillMaxWidth(),
