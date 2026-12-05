@@ -32,6 +32,7 @@ import androidx.compose.foundation.layout.displayCutout
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
@@ -394,8 +395,11 @@ fun HistoryDetailScreen(
             add(wallClock)
             if (playback.topShowFps) {
                 add(
-                    if (videoFps > 0f) String.format(java.util.Locale.US, "%.0f fps", videoFps)
-                    else "-- fps",
+                    if (videoFps > 0f) {
+                        "(" + String.format(java.util.Locale.US, "%.0f fps", videoFps) + ")"
+                    } else {
+                        "(-- fps)"
+                    },
                 )
             }
         }
@@ -976,39 +980,43 @@ private fun EventsSection(
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .background(MaterialTheme.colorScheme.background)
-                                .padding(start = 16.dp, end = 4.dp, top = 6.dp, bottom = 4.dp),
+                                .padding(start = 16.dp, end = 16.dp, top = 6.dp, bottom = 4.dp),
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
-                            Text(
-                                text = date,
-                                color = MaterialTheme.colorScheme.onPrimaryContainer,
-                                fontSize = 12.sp,
+                            // 日期胶囊：箭头内置，颜色与文字一致
+                            Row(
                                 modifier = Modifier
-                                    .background(
-                                        MaterialTheme.colorScheme.primaryContainer,
-                                        RoundedCornerShape(50),
-                                    )
-                                    .padding(horizontal = 10.dp, vertical = 3.dp),
-                            )
-                            Spacer(Modifier.weight(1f))
-                            IconButton(
-                                onClick = {
-                                    collapsedDates = if (collapsed) collapsedDates - date
-                                    else collapsedDates + date
-                                },
+                                    .clip(RoundedCornerShape(50))
+                                    .background(MaterialTheme.colorScheme.primaryContainer)
+                                    .clickable {
+                                        collapsedDates = if (collapsed) collapsedDates - date
+                                        else collapsedDates + date
+                                    }
+                                    .padding(start = 10.dp, end = 6.dp, top = 3.dp, bottom = 3.dp),
+                                verticalAlignment = Alignment.CenterVertically,
                             ) {
+                                Text(
+                                    text = date,
+                                    color = MaterialTheme.colorScheme.onPrimaryContainer,
+                                    fontSize = 12.sp,
+                                )
+                                Spacer(Modifier.width(4.dp))
                                 Icon(
                                     imageVector = if (collapsed) Icons.Filled.ExpandMore
                                     else Icons.Filled.ExpandLess,
                                     contentDescription = I18n.t(if (collapsed) "展开" else "收起"),
-                                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    tint = MaterialTheme.colorScheme.onPrimaryContainer,
+                                    modifier = Modifier.size(14.dp),
                                 )
                             }
                         }
                     }
                     if (date !in collapsedDates) {
-                        items(list) { e ->
-                            EventRow(e, baseEpochSec, timeFormat, showTypeIcon, onEventClick)
+                        // 逐项淡入/淡出 + 位移，收起/展开时平滑过渡
+                        itemsIndexed(list, key = { i, _ -> "e-$date-$i" }) { _, e ->
+                            Box(Modifier.animateItem()) {
+                                EventRow(e, baseEpochSec, timeFormat, showTypeIcon, onEventClick)
+                            }
                         }
                     }
                 }
