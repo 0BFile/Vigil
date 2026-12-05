@@ -226,6 +226,8 @@ internal var lastNavRoute: String = "p"
 object RecordingHooks {
     var isActive: (() -> Boolean)? = null
     var stopAll: (() -> Unit)? = null
+    var pauseForBackground: (() -> Unit)? = null
+    var leaveBehavior: String? = null
 }
 
 val LocalScreenTorch = androidx.compose.runtime.compositionLocalOf { false }
@@ -268,6 +270,8 @@ fun MonitorScreen() {
     var recordedParts by remember { mutableIntStateOf(0) }
     // 是否刚因抽帧为 0 暂停了实际录像（恢复时补一条 SPLIT）
     var detectOnlyPause by remember { mutableStateOf(false) }
+    // 视频因锁屏/后台暂时停止；恢复前台后需要续录
+    var resumeVideoAfterFallback by remember { mutableStateOf(false) }
     // 录制会话起点：分片续录时保持不变，用于计时连续累加
     val sessionStartAt = remember { java.util.concurrent.atomic.AtomicLong(0L) }
     var torchMode by remember { mutableIntStateOf(TORCH_OFF) }
@@ -531,6 +535,7 @@ fun MonitorScreen() {
         partIndex.set(1)
         recordedParts = 0
         detectOnlyPause = false
+        resumeVideoAfterFallback = false
         sessionStampRef.set(FileHelper.sessionStamp(now))
     }
 
@@ -759,7 +764,10 @@ fun MonitorScreen() {
                         if (s.folderPerStart) sessionStampRef.get() else null,
                     ) { ok -> if (!ok) Log.w("SM_SMB", "upload failed: ${SmbUploader.lastError}") }
                 }
-                if (segmentRestart && recordSession) {
+                if (resumeVideoAfterFallback && recordSession) {
+                    // 锁屏/后台切到隐式收音：保留录制会话，解锁后继续为新的视频分片
+                    // 分片序号已在切到隐式收音时递增，避免快速解锁时覆盖上一段
+                } else if (segmentRestart && recordSession) {
                     segmentRestart = false
                     partIndex.incrementAndGet()
                     partStartAt.set(System.currentTimeMillis())
@@ -769,6 +777,7 @@ fun MonitorScreen() {
                     sessionStartAt.set(0L)
                     recordSession = false
                     detectOnlyPause = false
+                    resumeVideoAfterFallback = false
                     Toast.makeText(
                         context,
                         cn.oarc.sleepymonitor.ui.i18n.stringsFor(appSettings.language).savedTo,
@@ -780,6 +789,7 @@ fun MonitorScreen() {
                 sessionStartAt.set(0L)
                 recordSession = false
                 detectOnlyPause = false
+                resumeVideoAfterFallback = false
                 segmentRestart = false
             }
             else -> {}
@@ -790,13 +800,21 @@ fun MonitorScreen() {
     var audioFallback by remember { mutableStateOf(false) }
 
     fun segmentToAudioFallback(reason: String) {
-        val active = recorder.state.value is RecordState.Recording ||
+        val recordingNow = recorder.state.value is RecordState.Recording
+        val active = recordSession || recordingNow ||
             cn.oarc.sleepymonitor.service.MonitorStateBus.monitoring.value ||
             AudioOnlyRecorder.isActive
         // 空闲时（未录制、未监测）不要启动隐式收音，否则回前台会被恢复成完整录像
         if (!active) return
-        if (recorder.state.value is RecordState.Recording) {
+        if (recordingNow) {
             RecordEventLogger.event("sys", I18n.t("切至隐式收音") + "($reason)")
+            // 空档按 0fps 分片记入日志；恢复后由 startRecordingNow 补一条续录 SPLIT
+            RecordEventLogger.split(reason, 0)
+            detectOnlyPause = true
+            resumeVideoAfterFallback = true
+            segmentRestart = false
+            partIndex.incrementAndGet()
+            cameraManager.setRestartPending(false)
             recorder.stop()
         }
         if (!AudioOnlyRecorder.isActive && latestSettings.audioEnabled &&
@@ -810,13 +828,23 @@ fun MonitorScreen() {
     }
 
     fun endAudioFallbackAndResumeFull() {
-        if (!audioFallback && !AudioOnlyRecorder.isActive) return
+        // 仅在前台恢复时续录；解锁但 App 仍在后台时保留隐式收音，等用户回到 App 再恢复
+        val owner = context as? androidx.lifecycle.LifecycleOwner
+        if (owner != null &&
+            !owner.lifecycle.currentState.isAtLeast(androidx.lifecycle.Lifecycle.State.RESUMED)
+        ) {
+            return
+        }
+        val hadAudio = audioFallback || AudioOnlyRecorder.isActive
+        if (!hadAudio && !resumeVideoAfterFallback) return
         if (AudioOnlyRecorder.isActive) {
             AudioOnlyRecorder.stopAndPublish(context, latestSettings.audioStoragePath)
             RecordEventLogger.event("sys", I18n.t("隐式收音结束"))
         }
         audioFallback = false
-        if (latestSettings.cameraEnabled &&
+        val shouldResumeVideo = resumeVideoAfterFallback
+        resumeVideoAfterFallback = false
+        if (shouldResumeVideo && recordSession && latestSettings.cameraEnabled &&
             hasPermission(context, Manifest.permission.CAMERA) &&
             recorder.state.value !is RecordState.Recording
         ) {
@@ -835,6 +863,7 @@ fun MonitorScreen() {
         RecordingHooks.stopAll = {
             recordSession = false
             detectOnlyPause = false
+            resumeVideoAfterFallback = false
             segmentRestart = false
             sessionStartAt.set(0L)
             recordSeconds = 0L
@@ -845,10 +874,18 @@ fun MonitorScreen() {
             overlayOn = false
             RecordEventLogger.end()
         }
+        RecordingHooks.pauseForBackground = {
+            segmentToAudioFallback(I18n.t("离开App"))
+        }
         onDispose {
             RecordingHooks.isActive = null
             RecordingHooks.stopAll = null
+            RecordingHooks.pauseForBackground = null
+            RecordingHooks.leaveBehavior = null
         }
+    }
+    LaunchedEffect(appSettings.leaveBehavior) {
+        RecordingHooks.leaveBehavior = appSettings.leaveBehavior
     }
 
     val permLifecycleOwner = androidx.lifecycle.compose.LocalLifecycleOwner.current
@@ -860,7 +897,7 @@ fun MonitorScreen() {
                 missingCount = missingPermissions(context).size
                 // 从后台返回：若状态卡在「录制中」但实际已停止，立即纠正
                 cameraManager.reconcileRecordState()
-                if (audioFallback) {
+                if (audioFallback || AudioOnlyRecorder.isActive || resumeVideoAfterFallback) {
                     endAudioFallbackAndResumeFull()
                 }
             }
@@ -903,6 +940,7 @@ fun MonitorScreen() {
                                 }
                                 recordSession = false
                                 detectOnlyPause = false
+                                resumeVideoAfterFallback = false
                                 sessionStartAt.set(0L)
                                 recordSeconds = 0L
                                 overlayOn = false
@@ -923,23 +961,27 @@ fun MonitorScreen() {
                                 }
                                 recordSession = false
                                 detectOnlyPause = false
+                                resumeVideoAfterFallback = false
                                 sessionStartAt.set(0L)
                                 recordSeconds = 0L
                                 overlayOn = false
                                 RecordEventLogger.end()
                             }
                             "keep" -> {
-                                resumePending = recordingNow || audioFallback
+                                resumePending = recordSession || recordingNow || audioFallback ||
+                                    resumeVideoAfterFallback
                                 segmentToAudioFallback(I18n.t("锁屏保持"))
                             }
                             else -> {
+                                resumePending = recordSession || recordingNow || audioFallback ||
+                                    resumeVideoAfterFallback
                                 segmentToAudioFallback(I18n.t("锁屏后台"))
                                 (ctx as? Activity)?.moveTaskToBack(true)
                             }
                         }
                     }
                     android.content.Intent.ACTION_USER_PRESENT -> {
-                        if (resumePending || audioFallback) {
+                        if (resumePending || audioFallback || resumeVideoAfterFallback) {
                             endAudioFallbackAndResumeFull()
                         }
                         resumePending = false
@@ -1003,10 +1045,17 @@ fun MonitorScreen() {
         if (recordSession) {
             recordSession = false
             detectOnlyPause = false
+            resumeVideoAfterFallback = false
+            segmentRestart = false
             sessionStartAt.set(0L)
             recordSeconds = 0L
             notifyAlert("record_stop", I18n.t("录制结束"))
             RecordEventLogger.event("sys", I18n.t("录制结束"))
+            if (AudioOnlyRecorder.isActive) {
+                AudioOnlyRecorder.stopAndPublish(context, latestSettings.audioStoragePath)
+                audioFallback = false
+                RecordEventLogger.event("sys", I18n.t("隐式收音结束"))
+            }
             if (recorder.state.value is RecordState.Recording) recorder.stop()
             RecordEventLogger.end()
             if (monitoring) RecordEventLogger.start(context, cacheOnly = true)
@@ -1049,6 +1098,7 @@ fun MonitorScreen() {
         if (monitoring) notifyAlert("monitor_end", I18n.t("监测结束"))
         recordSession = false
         detectOnlyPause = false
+        resumeVideoAfterFallback = false
         segmentRestart = false
         sessionStartAt.set(0L)
         recordSeconds = 0L

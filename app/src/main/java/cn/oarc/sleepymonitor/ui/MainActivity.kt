@@ -1,8 +1,12 @@
 package cn.oarc.sleepymonitor.ui
 
 import cn.oarc.sleepymonitor.ui.i18n.I18n
+import android.app.PictureInPictureParams
 import android.content.Intent
+import android.content.pm.PackageManager
+import android.content.res.Configuration
 import android.os.Bundle
+import android.util.Rational
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
@@ -41,6 +45,29 @@ class MainActivity : ComponentActivity() {
             cn.oarc.sleepymonitor.rule.ActionExecutors.notifyUserInput?.invoke("key")
         }
         return super.dispatchKeyEvent(event)
+    }
+
+    /** 离开 App 时优先进入画中画，保持相机预览和录制存活 */
+    override fun onUserLeaveHint() {
+        super.onUserLeaveHint()
+        if (isInPictureInPictureMode) return
+        if (cn.oarc.sleepymonitor.ui.preview.RecordingHooks.leaveBehavior != "overlay") return
+        if (cn.oarc.sleepymonitor.ui.preview.RecordingHooks.isActive?.invoke() != true) return
+        if (!packageManager.hasSystemFeature(PackageManager.FEATURE_PICTURE_IN_PICTURE)) return
+        val params = PictureInPictureParams.Builder()
+            .setAspectRatio(Rational(16, 9))
+            .build()
+        runCatching { enterPictureInPictureMode(params) }
+    }
+
+    override fun onPictureInPictureModeChanged(
+        isInPictureInPictureMode: Boolean,
+        newConfig: Configuration,
+    ) {
+        super.onPictureInPictureModeChanged(isInPictureInPictureMode, newConfig)
+        if (isInPictureInPictureMode) {
+            cn.oarc.sleepymonitor.service.OverlayWindowHelper.hide(this)
+        }
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -92,8 +119,17 @@ class MainActivity : ComponentActivity() {
                                                 cn.oarc.sleepymonitor.ui.preview.RecordingHooks.stopAll?.invoke()
                                         "overlay" -> {
                                             val active = cn.oarc.sleepymonitor.ui.preview.RecordingHooks.isActive?.invoke() == true
-                                            if (active && cn.oarc.sleepymonitor.service.OverlayWindowHelper.isShowing().not()) {
-                                                cn.oarc.sleepymonitor.service.OverlayWindowHelper.show(this@MainActivity)
+                                            if (active && !isInPictureInPictureMode && !isFinishing) {
+                                                // 画中画不可用时退化为隐式收音 + 悬浮提示，保证解锁/回前台后能续录
+                                                cn.oarc.sleepymonitor.ui.preview.RecordingHooks.pauseForBackground?.invoke()
+                                                if (cn.oarc.sleepymonitor.service.OverlayWindowHelper.isShowing().not()) {
+                                                    cn.oarc.sleepymonitor.service.OverlayWindowHelper.show(this@MainActivity)
+                                                }
+                                            }
+                                        }
+                                        "hidden" -> {
+                                            if (!isInPictureInPictureMode && !isFinishing) {
+                                                cn.oarc.sleepymonitor.ui.preview.RecordingHooks.pauseForBackground?.invoke()
                                             }
                                         }
                                         else -> Unit

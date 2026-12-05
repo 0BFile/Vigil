@@ -473,6 +473,7 @@ private fun GeneralGroupPage(
     scope: kotlinx.coroutines.CoroutineScope,
     settings: AppSettings,
 ) {
+    val context = LocalContext.current
     var pendingLeave by remember { mutableStateOf<String?>(null) }
     var pendingOverlay by remember { mutableStateOf<String?>(null) }
     Column(
@@ -568,6 +569,14 @@ private fun GeneralGroupPage(
                 onSelect = { v ->
                     if (v == "hidden") {
                         pendingLeave = "hidden"
+                    } else if (v == "overlay" &&
+                        !android.provider.Settings.canDrawOverlays(context)
+                    ) {
+                        Toast.makeText(
+                            context,
+                            I18n.t("未授予悬浮窗权限，已拒绝切换"),
+                            Toast.LENGTH_SHORT,
+                        ).show()
                     } else {
                         scope.launch { repo.setLeaveBehavior(v) }
                     }

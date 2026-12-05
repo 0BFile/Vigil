@@ -82,6 +82,8 @@ val ZH_EN: Map<String, String> = mapOf(
     "结束" to "Stop",
     "继续录制并显示悬浮窗" to "Keep recording & show floating window",
     "隐式录制" to "Hidden recording",
+    "离开App" to "Leaving app",
+    "未授予悬浮窗权限，已拒绝切换" to "Overlay permission is not granted; switch refused",
     "后台保活引导" to "Background keep-alive guide",
     "初次启动引导" to "Onboarding guide",
     "重新运行首次启动向导" to "Re-run the first-launch wizard",
