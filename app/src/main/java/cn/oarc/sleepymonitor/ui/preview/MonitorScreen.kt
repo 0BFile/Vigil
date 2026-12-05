@@ -1400,7 +1400,8 @@ fun MonitorScreen() {
                             .fillMaxWidth(),
                     ) {
                         // 视频按 4:3 的实际可用宽度占位，剩余宽度全部给面板（避免左侧出现大片空白）
-                        val avail = (maxWidth - LONG_SIDE_MARGIN - CUTOUT_BUFFER).coerceAtLeast(0.dp)
+                        // 刘海安全区已由外层 insets 处理，这里不再重复扣边距
+                        val avail = maxWidth
                         val chromeH = 44.dp + 51.dp
                         val naturalVideo = ((maxHeight - chromeH) * 4f / 3f).coerceAtLeast(0.dp)
                         val panelMin = PILL_UNIT * 3 + 16.dp
@@ -1410,7 +1411,6 @@ fun MonitorScreen() {
                         )
                         val panelW = (avail - videoW).coerceAtLeast(0.dp)
                         Row(modifier = Modifier.fillMaxSize()) {
-                        Spacer(Modifier.width(LONG_SIDE_MARGIN))
                         PreviewAndControls(
                             modifier = Modifier
                                 .width(videoW)
@@ -1442,7 +1442,6 @@ fun MonitorScreen() {
                                 .fillMaxHeight(),
                         )
                         }
-                        Spacer(Modifier.width(CUTOUT_BUFFER))
                     }
                 }
                 if (overlayActive) {
