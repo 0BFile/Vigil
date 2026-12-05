@@ -328,7 +328,9 @@ fun MonitorScreen() {
     }
     LaunchedEffect(recordQualitySetting, appSettings.frameSkipNormal, appSettings.frameSkipTrigger) {
         // 质量档位 / 录制抽帧变更需重绑才生效（录制中不重绑）
-        val skipNow = if (System.currentTimeMillis() < triggerUntil.get()) {
+        val skipNow = if (appSettings.triggerFpsSwitch &&
+            System.currentTimeMillis() < triggerUntil.get()
+        ) {
             appSettings.frameSkipTrigger
         } else {
             appSettings.frameSkipNormal
@@ -516,13 +518,19 @@ fun MonitorScreen() {
         if (sessionStartAt.get() == 0L) beginSession()
         FileHelper.nomediaWanted = s.hideGallery
         // 录制抽帧：触发窗口内用 frameSkipTrigger，否则用 frameSkipNormal（值越大帧率越低）
+        val inTriggerWindow = System.currentTimeMillis() < triggerUntil.get()
         val skipNow = if (segmentRestart && appliedSkipRef.get() > 0) {
             appliedSkipRef.get()
-        } else if (System.currentTimeMillis() < triggerUntil.get()) {
+        } else if (s.triggerFpsSwitch && inTriggerWindow) {
             s.frameSkipTrigger
         } else {
             s.frameSkipNormal
         }
+        android.util.Log.i(
+            "SM_FPS",
+            "start recording skip=$skipNow normal=${s.frameSkipNormal} " +
+                "trigger=${s.frameSkipTrigger} switch=${s.triggerFpsSwitch} window=$inTriggerWindow",
+        )
         appliedSkipRef.set(skipNow)
         cameraManager.setRecordFrameSkip(skipNow)
         cameraManager.setRestartPending(false)

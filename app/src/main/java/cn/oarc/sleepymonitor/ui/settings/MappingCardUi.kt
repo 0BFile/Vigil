@@ -35,7 +35,6 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Add
-import androidx.compose.material.icons.filled.ChevronRight
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.ContentCopy
 import androidx.compose.material.icons.filled.Delete
@@ -979,16 +978,18 @@ private fun ComponentPicker(
     onDismiss: () -> Unit,
     onPick: (String) -> Unit,
 ) {
-    // 打开时挂载 Popup；关闭时先播放退出动画再卸载
+    // 打开时挂载 Popup；关闭时先播放退出动画再卸载。
+    // show 先保持 false，等 Popup 完成一帧布局后再置 true，确保进入动画一定触发。
     var mounted by remember { mutableStateOf(expanded) }
-    val visibleState = remember { androidx.compose.animation.core.MutableTransitionState(false) }
+    var show by remember { mutableStateOf(false) }
     LaunchedEffect(expanded) {
         if (expanded) {
             mounted = true
-            visibleState.targetState = true
+            androidx.compose.runtime.withFrameNanos { }
+            show = true
         } else {
-            visibleState.targetState = false
-            kotlinx.coroutines.delay(240)
+            show = false
+            kotlinx.coroutines.delay(280)
             mounted = false
         }
     }
@@ -1000,8 +1001,8 @@ private fun ComponentPicker(
         Box(modifier = Modifier.fillMaxSize()) {
             // 遮罩淡入淡出
             AnimatedVisibility(
-                visibleState = visibleState,
-                enter = fadeIn(tween(180)),
+                visible = show,
+                enter = fadeIn(tween(220)),
                 exit = fadeOut(tween(160)),
             ) {
                 Box(
@@ -1017,9 +1018,9 @@ private fun ComponentPicker(
             }
             // 底部面板上滑进入 / 下滑退出
             AnimatedVisibility(
-                visibleState = visibleState,
-                enter = androidx.compose.animation.slideInVertically(tween(260)) { it } + fadeIn(tween(200)),
-                exit = androidx.compose.animation.slideOutVertically(tween(220)) { it } + fadeOut(tween(160)),
+                visible = show,
+                enter = androidx.compose.animation.slideInVertically(tween(300)) { it } + fadeIn(tween(240)),
+                exit = androidx.compose.animation.slideOutVertically(tween(240)) { it } + fadeOut(tween(180)),
                 modifier = Modifier.align(Alignment.BottomCenter),
             ) {
             Surface(

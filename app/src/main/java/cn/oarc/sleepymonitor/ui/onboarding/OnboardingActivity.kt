@@ -32,9 +32,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowForward
 import androidx.compose.material.icons.filled.CheckCircle
-import androidx.compose.material.icons.filled.KeyboardDoubleArrowRight
 import androidx.compose.material.icons.filled.Lightbulb
 import androidx.compose.material.icons.filled.LocationOn
 import androidx.compose.material.icons.filled.Mic
@@ -269,14 +267,12 @@ private fun WelcomePage(versionName: String, onSkip: () -> Unit, onNext: () -> U
         Spacer(Modifier.height(16.dp))
         NavButton(
             text = I18n.t("快速开始"),
-            icon = Icons.Filled.KeyboardDoubleArrowRight,
             outlined = true,
             onClick = onSkip,
         )
         Spacer(Modifier.height(12.dp))
         NavButton(
             text = I18n.t("下一步"),
-            icon = Icons.AutoMirrored.Filled.ArrowForward,
             outlined = false,
             onClick = onNext,
         )
@@ -285,7 +281,7 @@ private fun WelcomePage(versionName: String, onSkip: () -> Unit, onNext: () -> U
 }
 
 @Composable
-private fun NavButton(text: String, icon: ImageVector, outlined: Boolean, onClick: () -> Unit) {
+private fun NavButton(text: String, outlined: Boolean, onClick: () -> Unit) {
     if (outlined) {
         OutlinedButton(
             onClick = onClick,
@@ -304,8 +300,6 @@ private fun NavButton(text: String, icon: ImageVector, outlined: Boolean, onClic
                 ),
         ) {
             Text(text, fontSize = 16.sp)
-            Spacer(Modifier.width(6.dp))
-            Icon(icon, contentDescription = null, modifier = Modifier.size(18.dp))
         }
     } else {
         Button(
@@ -316,8 +310,6 @@ private fun NavButton(text: String, icon: ImageVector, outlined: Boolean, onClic
                 .height(48.dp),
         ) {
             Text(text, fontSize = 16.sp)
-            Spacer(Modifier.width(6.dp))
-            Icon(icon, contentDescription = null, modifier = Modifier.size(18.dp))
         }
     }
 }
@@ -418,8 +410,6 @@ private fun PrivacyPage(onOpenDoc: (String) -> Unit, onAgree: () -> Unit) {
                 .height(48.dp),
         ) {
             Text(I18n.t("同意并继续"), fontSize = 16.sp)
-            Spacer(Modifier.width(6.dp))
-            Icon(Icons.AutoMirrored.Filled.ArrowForward, contentDescription = null, modifier = Modifier.size(18.dp))
         }
         Spacer(Modifier.height(20.dp))
     }
@@ -467,8 +457,6 @@ private fun PermissionsPage(onDone: () -> Unit) {
                     .height(48.dp),
             ) {
                 Text(I18n.t("跳过"), fontSize = 15.sp)
-                Spacer(Modifier.width(4.dp))
-                Icon(Icons.Filled.KeyboardDoubleArrowRight, contentDescription = null, modifier = Modifier.size(17.dp))
             }
             Spacer(Modifier.width(12.dp))
             Button(
@@ -479,8 +467,6 @@ private fun PermissionsPage(onDone: () -> Unit) {
                     .height(48.dp),
             ) {
                 Text(I18n.t("下一步"), fontSize = 15.sp)
-                Spacer(Modifier.width(4.dp))
-                Icon(Icons.AutoMirrored.Filled.ArrowForward, contentDescription = null, modifier = Modifier.size(17.dp))
             }
         }
         Spacer(Modifier.height(20.dp))
@@ -612,8 +598,6 @@ private fun MultiSelectPage(
                 .height(48.dp),
         ) {
             Text(I18n.t("下一步"), fontSize = 16.sp)
-            Spacer(Modifier.width(6.dp))
-            Icon(Icons.AutoMirrored.Filled.ArrowForward, contentDescription = null, modifier = Modifier.size(18.dp))
         }
         Spacer(Modifier.height(20.dp))
     }
