@@ -148,40 +148,83 @@ fun HistoryDetailScreen(
     val loopState = androidx.compose.runtime.rememberUpdatedState(playback.loopPlayback)
     var restoredPosition by remember(item?.id) { mutableStateOf(false) }
 
-    val isVideoRecord = (item?.videoId ?: -1L) > 0
-    val videoUri = remember(isVideoRecord, item?.videoId) {
-        if (isVideoRecord) {
-            ContentUris.withAppendedId(MediaStore.Video.Media.EXTERNAL_CONTENT_URI, item!!.videoId)
+    val parts = item?.parts.orEmpty()
+    val fallbackVideoId = item?.videoId ?: -1L
+    val partUris = remember(item?.id, parts, fallbackVideoId) {
+        if (parts.isNotEmpty()) {
+            parts.map {
+                ContentUris.withAppendedId(MediaStore.Video.Media.EXTERNAL_CONTENT_URI, it.videoId)
+            }
+        } else if (fallbackVideoId > 0) {
+            listOf(ContentUris.withAppendedId(MediaStore.Video.Media.EXTERNAL_CONTENT_URI, fallbackVideoId))
         } else {
-            null
+            emptyList()
         }
     }
+    val partSeconds = remember(item?.id, parts, fallbackVideoId) {
+        if (parts.isNotEmpty()) {
+            parts.map { it.durationSec.coerceAtLeast(0) }
+        } else {
+            listOf((item?.durationSec ?: 0).coerceAtLeast(0))
+        }
+    }
+    val partStarts = remember(partSeconds) {
+        val starts = ArrayList<Int>(partSeconds.size)
+        var acc = 0
+        partSeconds.forEach { d ->
+            starts.add(acc)
+            acc += d
+        }
+        starts
+    }
+    val duration = (item?.durationSec ?: 1).coerceAtLeast(1)
+    var partIndex by remember(item?.id) { mutableIntStateOf(0) }
+    var pendingSeekSec by remember(item?.id) { mutableIntStateOf(-1) }
+    val firstVideoUri = partUris.firstOrNull()
+    val currentVideoUri = partUris.getOrNull(partIndex)
     val videoView = remember { VideoView(context) }
     var prepared by remember { mutableStateOf(false) }
 
-    LaunchedEffect(videoUri) {
+    LaunchedEffect(currentVideoUri, partIndex) {
         prepared = false
-        if (videoUri != null) {
+        if (currentVideoUri != null) {
             videoView.setOnPreparedListener { mp ->
                 mediaPlayer = mp
-                prepared = true
                 mp.isLooping = false
                 runCatching {
                     val v = if (muted) 0f else 1f
                     mp.setVolume(v, v)
                 }
                 runCatching { mp.playbackParams = mp.playbackParams.setSpeed(speed.toFloat()) }
+                val seek = pendingSeekSec
+                if (seek >= 0) {
+                    videoView.seekTo(seek * 1000)
+                    pendingSeekSec = -1
+                }
+                prepared = true
             }
             videoView.setOnCompletionListener {
-                if (loopState.value) {
-                    videoView.seekTo(0)
-                    positionFraction = 0f
-                    playing = true
+                val next = partIndex + 1
+                if (next < partUris.size) {
+                    // 同一次录制的下一个分片：自动接续播放
+                    pendingSeekSec = -1
+                    partIndex = next
+                } else if (loopState.value) {
+                    if (partUris.size <= 1) {
+                        videoView.seekTo(0)
+                        positionFraction = 0f
+                        playing = true
+                    } else {
+                        pendingSeekSec = -1
+                        partIndex = 0
+                        positionFraction = 0f
+                        playing = true
+                    }
                 } else {
                     playing = false
                 }
             }
-            videoView.setVideoURI(videoUri)
+            videoView.setVideoURI(currentVideoUri)
         }
     }
     // 记忆播放位置：准备完成后恢复（设置可能稍后才加载完）
@@ -189,10 +232,16 @@ fun HistoryDetailScreen(
         if (!prepared || !playback.rememberPosition || restoredPosition) return@LaunchedEffect
         val it = item ?: return@LaunchedEffect
         val saved = playbackPositionOf(playback.playbackPositions, it.id)
-        val maxSec = (videoView.duration / 1000).coerceAtLeast(1)
-        if (saved > 0 && saved < maxSec - 1) {
-            videoView.seekTo(saved * 1000)
-            positionFraction = saved.toFloat() / maxSec.toFloat()
+        if (saved > 0 && saved < duration - 1) {
+            val idx = partStarts.indexOfLast { it <= saved }.coerceAtLeast(0)
+            val rel = (saved - partStarts[idx]).coerceAtLeast(0)
+            positionFraction = (saved.toFloat() / duration.toFloat()).coerceIn(0f, 1f)
+            if (idx == partIndex) {
+                videoView.seekTo(rel * 1000)
+            } else {
+                pendingSeekSec = rel
+                partIndex = idx
+            }
         }
         restoredPosition = true
     }
@@ -223,7 +272,8 @@ fun HistoryDetailScreen(
         while (playback.rememberPosition && playing && prepared) {
             delay(5000)
             val it = item ?: break
-            settingsRepo.savePlaybackPosition(it.id, videoView.currentPosition / 1000)
+            val global = partStarts.getOrElse(partIndex) { 0 } + videoView.currentPosition / 1000
+            settingsRepo.savePlaybackPosition(it.id, global)
         }
     }
     DisposableEffect(item?.id) {
@@ -231,28 +281,31 @@ fun HistoryDetailScreen(
             if (playback.rememberPosition && prepared) {
                 val it = item
                 if (it != null) {
-                    settingsRepo.savePlaybackPositionAsync(it.id, videoView.currentPosition / 1000)
+                    val global = partStarts.getOrElse(partIndex) { 0 } + videoView.currentPosition / 1000
+                    settingsRepo.savePlaybackPositionAsync(it.id, global)
                 }
             }
         }
     }
-    LaunchedEffect(playing, prepared) {
-        while (playing && prepared && videoView.duration > 0) {
-            positionFraction = videoView.currentPosition.toFloat() / videoView.duration.toFloat()
+    LaunchedEffect(playing, prepared, partIndex) {
+        while (playing && prepared) {
+            val start = partStarts.getOrElse(partIndex) { 0 }
+            val global = start + videoView.currentPosition / 1000
+            positionFraction = (global.toFloat() / duration.toFloat()).coerceIn(0f, 1f)
             delay(300)
         }
     }
     // 判断视频是否为横向（宽 > 高），决定全屏时是否切到横屏播放
     val videoLandscape by androidx.compose.runtime.produceState(
         initialValue = false,
-        key1 = videoUri,
+        key1 = firstVideoUri,
     ) {
-        value = if (videoUri == null) false else kotlinx.coroutines.withContext(
+        value = if (firstVideoUri == null) false else kotlinx.coroutines.withContext(
             kotlinx.coroutines.Dispatchers.IO,
         ) {
             runCatching {
                 val mmr = android.media.MediaMetadataRetriever()
-                mmr.setDataSource(context, videoUri)
+                mmr.setDataSource(context, firstVideoUri)
                 val w = mmr.extractMetadata(android.media.MediaMetadataRetriever.METADATA_KEY_VIDEO_WIDTH)
                     ?.toIntOrNull() ?: 0
                 val h = mmr.extractMetadata(android.media.MediaMetadataRetriever.METADATA_KEY_VIDEO_HEIGHT)
@@ -280,17 +333,29 @@ fun HistoryDetailScreen(
     }
 
     val onShareItem: () -> Unit = {
-        val uri = videoUri
-        if (uri == null) {
-            Toast.makeText(context, I18n.t("无视频文件可分享"), Toast.LENGTH_SHORT).show()
-        } else {
-            val send = Intent(Intent.ACTION_SEND).apply {
-                type = "video/*"
-                putExtra(Intent.EXTRA_STREAM, uri)
-                addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+        when {
+            partUris.isEmpty() -> {
+                Toast.makeText(context, I18n.t("无视频文件可分享"), Toast.LENGTH_SHORT).show()
             }
-            runCatching {
-                context.startActivity(Intent.createChooser(send, I18n.t("分享记录")))
+            partUris.size == 1 -> {
+                val send = Intent(Intent.ACTION_SEND).apply {
+                    type = "video/*"
+                    putExtra(Intent.EXTRA_STREAM, partUris.first())
+                    addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                }
+                runCatching {
+                    context.startActivity(Intent.createChooser(send, I18n.t("分享记录")))
+                }
+            }
+            else -> {
+                val send = Intent(Intent.ACTION_SEND_MULTIPLE).apply {
+                    type = "video/*"
+                    putParcelableArrayListExtra(Intent.EXTRA_STREAM, ArrayList(partUris))
+                    addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                }
+                runCatching {
+                    context.startActivity(Intent.createChooser(send, I18n.t("分享记录")))
+                }
             }
         }
     }
@@ -322,14 +387,22 @@ fun HistoryDetailScreen(
         return
     }
 
-    val duration = item.durationSec.coerceAtLeast(1)
 
     fun fmt(sec: Int): String =
         String.format(java.util.Locale.US, "%02d:%02d", sec / 60, sec % 60)
 
     fun seekTo(sec: Int) {
-        positionFraction = (sec.toFloat() / duration).coerceIn(0f, 1f)
-        if (prepared) videoView.seekTo(sec * 1000)
+        val target = sec.coerceIn(0, duration)
+        positionFraction = (target.toFloat() / duration.toFloat()).coerceIn(0f, 1f)
+        if (partUris.isEmpty()) return
+        val idx = partStarts.indexOfLast { it <= target }.coerceAtLeast(0)
+        val rel = (target - partStarts[idx]).coerceAtLeast(0)
+        if (idx == partIndex) {
+            if (prepared) videoView.seekTo(rel * 1000) else pendingSeekSec = rel
+        } else {
+            pendingSeekSec = rel
+            partIndex = idx
+        }
     }
     fun seekBy(deltaSec: Int) {
         val target = ((positionFraction * duration).toInt() + deltaSec).coerceIn(0, duration)
@@ -353,13 +426,13 @@ fun HistoryDetailScreen(
             ?: item.location
     }
     // 文件帧率：优先用「总帧数 / 时长」，退化到元数据中的采集帧率
-    val videoFps by androidx.compose.runtime.produceState(initialValue = 0f, key1 = videoUri) {
-        value = if (videoUri == null) 0f else kotlinx.coroutines.withContext(
+    val videoFps by androidx.compose.runtime.produceState(initialValue = 0f, key1 = firstVideoUri) {
+        value = if (firstVideoUri == null) 0f else kotlinx.coroutines.withContext(
             kotlinx.coroutines.Dispatchers.IO,
         ) {
             runCatching {
                 val mmr = android.media.MediaMetadataRetriever()
-                mmr.setDataSource(context, videoUri)
+                mmr.setDataSource(context, firstVideoUri)
                 val frames = mmr.extractMetadata(
                     android.media.MediaMetadataRetriever.METADATA_KEY_VIDEO_FRAME_COUNT,
                 )?.toLongOrNull() ?: 0L
@@ -386,7 +459,7 @@ fun HistoryDetailScreen(
                 .background(Color.Black),
             contentAlignment = Alignment.Center,
         ) {
-            if (videoUri == null) {
+            if (partUris.isEmpty()) {
                 Text(cn.oarc.sleepymonitor.ui.i18n.LocalStrings.current.noVideoFile, color = Color.White.copy(alpha = 0.5f), fontSize = 15.sp)
             } else {
                 AndroidView(
@@ -517,7 +590,7 @@ fun HistoryDetailScreen(
             query = eventQuery,
             onQueryChange = { eventQuery = it },
             onEventClick = { e ->
-                if (videoUri == null) {
+                if (partUris.isEmpty()) {
                     Toast.makeText(context, detailStrings.cannotJump, Toast.LENGTH_SHORT).show()
                 } else {
                     // 跳转但保持当前播放/暂停状态

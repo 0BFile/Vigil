@@ -24,6 +24,14 @@ data class HistoryEvent(
 /** 录制日志里按间隔记录的位置；sec 为相对录制起点的秒数 */
 data class HistoryLocation(val sec: Int, val text: String)
 
+/** 同一次录制被分片/切帧率拆出的单个视频文件 */
+data class HistoryPart(
+    val videoId: Long,
+    val durationSec: Int,
+    val sizeBytes: Long,
+    val epochSec: Long,
+)
+
 data class HistoryItem(
     val id: Long,
     val videoId: Long = -1L,
@@ -36,6 +44,8 @@ data class HistoryItem(
     val startEpochSec: Long = 0L,
     /** 按时间记录的位置（回放时随进度切换） */
     val locations: List<HistoryLocation> = emptyList(),
+    /** 同一次录制的所有视频分片（按时长/大小/帧率切换拆分） */
+    val parts: List<HistoryPart> = emptyList(),
 ) {
     val sizeText: String
         get() {
@@ -203,9 +213,18 @@ object HistoryRepository {
         logs.sortByDescending { it.epochStart }
 
         val items = logs.map { log ->
-            val matched = videos.firstOrNull { v ->
+            // 同一次录制可能因时长/大小分片或触发切帧率产生多个视频文件；
+            // 它们都落在本次日志的时间范围内，按时间排序后作为一个历史记录。
+            val matchedParts = videos.filter { v ->
                 v.epochSec >= log.epochStart - 2 && v.epochSec <= log.epochEnd + 5
-            }
+            }.sortedBy { it.epochSec }
+            val matched = matchedParts.firstOrNull()
+            val totalDuration = matchedParts.sumOf { it.durationSec }
+                .takeIf { it > 0 }
+                ?: ((log.durationMs.coerceAtLeast(0L)) / 1000L).toInt()
+            val totalSize = matchedParts.sumOf { it.sizeBytes }
+                .takeIf { it > 0 }
+                ?: log.file.length()
             val locations = log.locations
             HistoryItem(
                 id = logIdFor(log.file.absolutePath),
@@ -213,11 +232,19 @@ object HistoryRepository {
                 startText = formatEpoch(log.epochStart) ?: "--",
                 // 列表卡片显示录制开始时的位置
                 location = locations.firstOrNull()?.text ?: "--",
-                sizeBytes = matched?.sizeBytes ?: log.file.length(),
-                durationSec = matched?.durationSec ?: ((log.durationMs.coerceAtLeast(0L)) / 1000L).toInt(),
+                sizeBytes = totalSize,
+                durationSec = totalDuration,
                 events = log.events,
                 startEpochSec = log.epochStart,
                 locations = locations,
+                parts = matchedParts.map {
+                    HistoryPart(
+                        videoId = it.id,
+                        durationSec = it.durationSec,
+                        sizeBytes = it.sizeBytes,
+                        epochSec = it.epochSec,
+                    )
+                },
             )
         }
 
@@ -353,14 +380,18 @@ object HistoryRepository {
 
     fun delete(context: Context, item: HistoryItem): Boolean {
         var mediaDeleted = false
-        if (item.videoId > 0) {
-            mediaDeleted = runCatching {
+        val ids = item.parts.map { it.videoId }.filter { it > 0 }.ifEmpty {
+            listOfNotNull(item.videoId.takeIf { it > 0 })
+        }
+        ids.forEach { id ->
+            val deleted = runCatching {
                 context.contentResolver.delete(
-                    ContentUris.withAppendedId(MediaStore.Video.Media.EXTERNAL_CONTENT_URI, item.videoId),
+                    ContentUris.withAppendedId(MediaStore.Video.Media.EXTERNAL_CONTENT_URI, id),
                     null,
                     null,
                 )
-            }.getOrDefault(0) > 0
+            }.getOrDefault(0)
+            if (deleted > 0) mediaDeleted = true
         }
         var logDeleted = false
         runCatching {
