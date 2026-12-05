@@ -27,6 +27,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.safeDrawingPadding
 import cn.oarc.sleepymonitor.ui.theme.awayFromCutoutPadding
+import cn.oarc.sleepymonitor.ui.theme.PredictiveBackScale
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.displayCutout
 import androidx.compose.foundation.layout.windowInsetsPadding
@@ -91,6 +92,7 @@ import androidx.compose.ui.text.withStyle
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -222,9 +224,6 @@ fun HistoryDetailScreen(
             delay(300)
         }
     }
-    // 全屏时返回键先退出全屏
-    androidx.activity.compose.BackHandler(enabled = fullscreen) { fullscreen = false }
-
     // 判断视频是否为横向（宽 > 高），决定全屏时是否切到横屏播放
     val videoLandscape by androidx.compose.runtime.produceState(
         initialValue = false,
@@ -478,15 +477,15 @@ fun HistoryDetailScreen(
     val chips: @Composable (Modifier) -> Unit = { m ->
         // 当前状态：只显示播放点 ±0.5 秒内仍处于有效区间的事件
         val posMs = (positionFraction * duration * 1000f).toLong()
-        val nearLabels = item.events
+        val nearChips = item.events
             .filter { e ->
                 val startMs = e.startSec * 1000L
                 val endMs = (e.endSec ?: e.startSec) * 1000L
                 posMs >= startMs - 500L && posMs <= endMs + 500L
             }
-            .map { it.label }
-            .distinct()
-        ChipsRow(modifier = m, labels = nearLabels)
+            .map { it.label to it.type }
+            .distinctBy { it.first }
+        ChipsRow(modifier = m, chips = nearChips)
     }
     val eventsSection: @Composable (Modifier) -> Unit = { m ->
         EventsSection(
@@ -511,8 +510,12 @@ fun HistoryDetailScreen(
     }
 
     if (isPortrait) {
+        PredictiveBackScale(
+            enabled = fullscreen,
+            onBack = { fullscreen = false },
+        ) { navModifier ->
         Column(
-            modifier = Modifier
+            modifier = navModifier
                 .fillMaxSize()
                 .background(MaterialTheme.colorScheme.background)
                 .then(
@@ -558,9 +561,14 @@ fun HistoryDetailScreen(
                 )
             }
         }
+        }
     } else {
+        PredictiveBackScale(
+            enabled = fullscreen,
+            onBack = { fullscreen = false },
+        ) { navModifier ->
         Row(
-            modifier = Modifier
+            modifier = navModifier
                 .fillMaxSize()
                 .background(MaterialTheme.colorScheme.background)
                 .then(
@@ -613,6 +621,7 @@ fun HistoryDetailScreen(
                     )
                 }
             }
+        }
         }
     }
 }
@@ -804,14 +813,14 @@ private fun SegmentSeekBar(
 }
 
 @Composable
-private fun ChipsRow(modifier: Modifier = Modifier, labels: List<String>) {
+private fun ChipsRow(modifier: Modifier = Modifier, chips: List<Pair<String, String>>) {
     Row(
         modifier = modifier
             .padding(horizontal = 12.dp)
             .horizontalScroll(rememberScrollState()),
         horizontalArrangement = Arrangement.spacedBy(8.dp),
     ) {
-        if (labels.isEmpty()) {
+        if (chips.isEmpty()) {
             Box(
                 modifier = Modifier
                     .clip(RoundedCornerShape(50))
@@ -821,14 +830,17 @@ private fun ChipsRow(modifier: Modifier = Modifier, labels: List<String>) {
                 Text(I18n.t("无事件"), color = MaterialTheme.colorScheme.onSurface, fontSize = 13.sp)
             }
         } else {
-            labels.forEach { label ->
+            chips.forEach { (label, type) ->
+                // 胶囊背景使用该类型的事件图标色；文字按背景亮度自动取黑/白
+                val bg = eventTypeColor(type)
+                val fg = if (bg.luminance() > 0.55f) Color.Black else Color.White
                 Box(
                     modifier = Modifier
                         .clip(RoundedCornerShape(50))
-                        .background(MaterialTheme.colorScheme.surfaceContainerHigh)
+                        .background(bg)
                         .padding(horizontal = 10.dp, vertical = 4.dp),
                 ) {
-                    Text(label, color = MaterialTheme.colorScheme.onSurface, fontSize = 13.sp)
+                    Text(label, color = fg, fontSize = 13.sp)
                 }
             }
         }
@@ -982,6 +994,17 @@ private fun EventsSection(
                 dateGroups.forEach { (date, list) ->
                     stickyHeader(key = "d-$date") {
                         val collapsed = date in collapsedDates
+                        // 收起时用中性灰；展开时保持强调色
+                        val pillBg = if (collapsed) {
+                            MaterialTheme.colorScheme.surfaceContainerHigh
+                        } else {
+                            MaterialTheme.colorScheme.primaryContainer
+                        }
+                        val pillFg = if (collapsed) {
+                            MaterialTheme.colorScheme.onSurfaceVariant
+                        } else {
+                            MaterialTheme.colorScheme.onPrimaryContainer
+                        }
                         Row(
                             modifier = Modifier
                                 .fillMaxWidth()
@@ -993,7 +1016,7 @@ private fun EventsSection(
                             Row(
                                 modifier = Modifier
                                     .clip(RoundedCornerShape(50))
-                                    .background(MaterialTheme.colorScheme.primaryContainer)
+                                    .background(pillBg)
                                     .clickable {
                                         collapsedDates = if (collapsed) collapsedDates - date
                                         else collapsedDates + date
@@ -1003,7 +1026,7 @@ private fun EventsSection(
                             ) {
                                 Text(
                                     text = date,
-                                    color = MaterialTheme.colorScheme.onPrimaryContainer,
+                                    color = pillFg,
                                     fontSize = 12.sp,
                                 )
                                 Spacer(Modifier.width(4.dp))
@@ -1011,7 +1034,7 @@ private fun EventsSection(
                                     imageVector = if (collapsed) Icons.Filled.ExpandMore
                                     else Icons.Filled.ExpandLess,
                                     contentDescription = I18n.t(if (collapsed) "展开" else "收起"),
-                                    tint = MaterialTheme.colorScheme.onPrimaryContainer,
+                                    tint = pillFg,
                                     modifier = Modifier.size(14.dp),
                                 )
                             }

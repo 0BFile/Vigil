@@ -11,7 +11,6 @@ import android.location.LocationManager
 import android.os.BatteryManager
 import android.util.Log
 import android.widget.Toast
-import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedContent
@@ -40,6 +39,7 @@ import androidx.compose.foundation.layout.displayCutout
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.windowInsetsPadding
 import cn.oarc.sleepymonitor.ui.theme.awayFromCutoutPadding
+import cn.oarc.sleepymonitor.ui.theme.PredictiveBackScale
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -953,6 +953,11 @@ fun MonitorScreen() {
             },
         ),
     ) { mutableStateOf(navRouteParse(lastNavRoute)) }
+    // 「缺少 X 项权限」点击后进入设置-权限
+    val openPermissionsSettings: () -> Unit = {
+        pendingSettingsGroup = "permissions"
+        screen = AppScreen.Settings
+    }
     val detectActive = recording || monitoring
     LaunchedEffect(detectActive, screen) {
         val s = latestDetection
@@ -1138,10 +1143,19 @@ fun MonitorScreen() {
         lastNavRoute = r
         settingsRepo.setLastRoute(r)
     }
-    BackHandler(enabled = screen != AppScreen.Preview) {
-        screen = when (val current = screen) {
-            is AppScreen.Detail -> AppScreen.History
-            else -> AppScreen.Preview
+    // 统一返回逻辑（预测返回手势完成时调用）
+    fun navigateBack() {
+        when (val current = screen) {
+            AppScreen.Debug -> {
+                navScope.launch {
+                    settingsRepo.setDebugStart(false)
+                    settingsRepo.setDiagEnabled(false)
+                }
+                pendingSettingsGroup = "experimental"
+                screen = AppScreen.Settings
+            }
+            is AppScreen.Detail -> screen = AppScreen.History
+            else -> screen = AppScreen.Preview
         }
     }
 
@@ -1181,15 +1195,6 @@ fun MonitorScreen() {
         }
     }
 
-    // 返回键：调试模式下退出调试并回到设置-高级页
-    BackHandler(enabled = screen == AppScreen.Debug) {
-        navScope.launch {
-            settingsRepo.setDebugStart(false)
-            settingsRepo.setDiagEnabled(false)
-        }
-        pendingSettingsGroup = "experimental"
-        screen = AppScreen.Settings
-    }
 
     LaunchedEffect(screen, forcePortrait, isPortrait) {
         val act = context as? Activity
@@ -1465,8 +1470,14 @@ fun MonitorScreen() {
                 }
         }
 
+        PredictiveBackScale(
+            enabled = screen != AppScreen.Preview,
+            onBack = { navigateBack() },
+            modifier = Modifier.fillMaxSize(),
+        ) { navModifier ->
         AnimatedContent(
             targetState = screen,
+            modifier = navModifier,
             transitionSpec = {
                 val rank: (AppScreen) -> Int = { sc0 ->
                     when (sc0) {
@@ -1504,6 +1515,7 @@ fun MonitorScreen() {
                         onToggleMonitor = onToggleMonitor,
                         onStopAll = onStopAll,
                         onRequestLocation = onRequestLocation,
+                        onOpenPermissions = openPermissionsSettings,
                     )
                 },
                 false,
@@ -1541,6 +1553,7 @@ fun MonitorScreen() {
                         notifyMissing = appSettings.notifyMissingPerm,
                         recordState = recordState,
                         onRequestLocation = onRequestLocation,
+                        onOpenPermissions = openPermissionsSettings,
                         onToggleRecord = onToggleRecord,
                         onStartBoth = onStartBoth,
                         onToggleMonitor = onToggleMonitor,
@@ -1568,6 +1581,7 @@ fun MonitorScreen() {
         }
         // 一次性标记：设置页组合后清空，避免下次进设置又被跳到高级页
         LaunchedEffect(Unit) { pendingSettingsGroup = null }
+        }
         }
         }
         if (showOverlayConfirm) {
@@ -1958,6 +1972,7 @@ private fun RightPanel(
     topPadding: Dp,
     recordState: RecordState,
     onRequestLocation: () -> Unit,
+    onOpenPermissions: () -> Unit,
     onToggleRecord: () -> Unit,
     onStartBoth: () -> Unit,
     onToggleMonitor: () -> Unit,
@@ -2036,6 +2051,7 @@ private fun RightPanel(
             disabledHardware = disabledHardware,
             notifyMissing = notifyMissing,
             requestPermissions = onRequestLocation,
+            onOpenPermissions = onOpenPermissions,
             debugMode = debugMode,
         )
     }
@@ -2084,6 +2100,7 @@ private fun BottomStatus(
     disabledHardware: String,
     notifyMissing: Boolean,
     requestPermissions: () -> Unit,
+    onOpenPermissions: () -> Unit,
     debugMode: Boolean = false,
 ) {
     Column(horizontalAlignment = Alignment.CenterHorizontally) {
@@ -2099,7 +2116,9 @@ private fun BottomStatus(
                         fontSize = 16.sp,
                         lineHeight = 18.sp,
                         modifier = Modifier
-                            .background(Color(0x33FF9800), shape = RoundedCornerShape(50))
+                            .clip(RoundedCornerShape(50))
+                            .background(Color(0x33FF9800))
+                            .clickable { onOpenPermissions() }
                             .padding(horizontal = 10.dp, vertical = 3.dp),
                     )
                 }

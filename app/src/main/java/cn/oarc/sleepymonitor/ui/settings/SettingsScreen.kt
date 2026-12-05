@@ -17,7 +17,6 @@ import androidx.compose.material3.LocalTextStyle
 import androidx.compose.material.icons.filled.MoreHoriz
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.FileUpload
-import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedContent
@@ -49,6 +48,7 @@ import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.windowInsetsPadding
 import cn.oarc.sleepymonitor.ui.theme.awayFromCutoutPadding
+import cn.oarc.sleepymonitor.ui.theme.PredictiveBackScale
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.lazy.items
@@ -201,10 +201,12 @@ fun SettingsScreen(
             g.children.any { it.contains(query, ignoreCase = true) }
     }
 
-    BackHandler(enabled = openGroup != null) { openGroup = null }
-
+    PredictiveBackScale(
+        enabled = openGroup != null,
+        onBack = { openGroup = null },
+    ) { navModifier ->
     Column(
-        modifier = Modifier
+        modifier = navModifier
             .fillMaxSize()
             .background(MaterialTheme.colorScheme.background)
             .windowInsetsPadding(WindowInsets.safeDrawing),
@@ -247,6 +249,7 @@ fun SettingsScreen(
                 )
             }
         }
+    }
     }
 }
 
@@ -363,7 +366,10 @@ private fun SettingsDetailPage(
     onOpenHelp: () -> Unit,
 ) {
     var openSub by remember { mutableStateOf<String?>(null) }
-    BackHandler(enabled = openSub != null) { openSub = null }
+    PredictiveBackScale(
+        enabled = openSub != null,
+        onBack = { openSub = null },
+    ) { navModifier ->
     AnimatedContent(
         targetState = openSub,
         transitionSpec = {
@@ -376,7 +382,7 @@ private fun SettingsDetailPage(
             }
         },
         label = "settings-subnav",
-        modifier = Modifier
+        modifier = navModifier
             .fillMaxSize()
             .background(MaterialTheme.colorScheme.background),
     ) { sub ->
@@ -434,6 +440,7 @@ private fun SettingsDetailPage(
                 }
             }
         }
+    }
     }
 }
 

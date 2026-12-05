@@ -7,7 +7,6 @@ import android.os.Bundle
 import android.webkit.WebView
 import android.webkit.WebViewClient
 import androidx.activity.ComponentActivity
-import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -72,6 +71,7 @@ import androidx.compose.ui.viewinterop.AndroidView
 import cn.oarc.sleepymonitor.data.AppSettings
 import cn.oarc.sleepymonitor.data.SettingsRepository
 import cn.oarc.sleepymonitor.ui.theme.SleepyMonitorTheme
+import cn.oarc.sleepymonitor.ui.theme.PredictiveBackScale
 import kotlinx.coroutines.launch
 
 private val PERMISSIONS = arrayOf(
@@ -127,15 +127,17 @@ private fun OnboardingFlow(repo: SettingsRepository) {
     var guideMode by remember { mutableStateOf(true) }
     var docAsset by remember { mutableStateOf<String?>(null) }
 
-    BackHandler(enabled = docAsset != null) { docAsset = null }
-    BackHandler(enabled = docAsset == null && page > PAGE_WELCOME) {
-        page = when (page) {
-            PAGE_ACTIONS -> PAGE_TRIGGERS
-            PAGE_OTHER -> PAGE_ACTIONS
-            else -> PAGE_PRIVACY
-        }
-    }
-
+    PredictiveBackScale(
+        enabled = docAsset == null && page > PAGE_WELCOME,
+        onBack = {
+            page = when (page) {
+                PAGE_ACTIONS -> PAGE_TRIGGERS
+                PAGE_OTHER -> PAGE_ACTIONS
+                else -> PAGE_PRIVACY
+            }
+        },
+    ) { navModifier ->
+    Box(modifier = navModifier.fillMaxSize()) {
     PageScaffold {
         when (page) {
             PAGE_WELCOME -> WelcomePage(
@@ -170,9 +172,18 @@ private fun OnboardingFlow(repo: SettingsRepository) {
             )
         }
     }
+    }
+    }
 
     docAsset?.let { asset ->
-        DocViewer(assetName = asset, onClose = { docAsset = null })
+        PredictiveBackScale(
+            enabled = true,
+            onBack = { docAsset = null },
+        ) { navModifier ->
+        Box(modifier = navModifier.fillMaxSize()) {
+            DocViewer(assetName = asset, onClose = { docAsset = null })
+        }
+        }
     }
 }
 

@@ -1,7 +1,6 @@
 package cn.oarc.sleepymonitor.ui.history
 
 import cn.oarc.sleepymonitor.ui.i18n.I18n
-import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.expandVertically
@@ -88,6 +87,7 @@ import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.windowInsetsPadding
 import cn.oarc.sleepymonitor.ui.theme.awayFromCutoutPadding
+import cn.oarc.sleepymonitor.ui.theme.PredictiveBackScale
 
 import android.content.Intent
 import android.widget.Toast
@@ -125,11 +125,6 @@ fun HistoryScreen(
     val scope = androidx.compose.runtime.rememberCoroutineScope()
     val isPortrait = LocalConfiguration.current.orientation == Configuration.ORIENTATION_PORTRAIT
 
-    BackHandler(enabled = selectionMode) {
-        selectionMode = false
-        selected = emptySet()
-    }
-
     // 搜索：按空格分词，全部命中才算匹配（匹配文件名/日期/位置/时长/大小/事件类型与标签）
     val searchTokens = query.trim().lowercase()
         .split(' ', '\t', '\n')
@@ -152,7 +147,14 @@ fun HistoryScreen(
         SortMode.DurationAsc -> filtered.sortedBy { it.durationSec }
     }
 
-    Box(modifier = Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) {
+    PredictiveBackScale(
+        enabled = selectionMode,
+        onBack = {
+            selectionMode = false
+            selected = emptySet()
+        },
+    ) { navModifier ->
+    Box(modifier = navModifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) {
     androidx.compose.animation.AnimatedVisibility(
         visible = appeared,
         enter = fadeIn(tween(260)) +
@@ -398,6 +400,7 @@ fun HistoryScreen(
                 }
             }
         }
+    }
     }
     }
     }
