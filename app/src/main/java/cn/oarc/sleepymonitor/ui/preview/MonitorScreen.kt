@@ -1255,7 +1255,10 @@ fun MonitorScreen() {
                 Column(
                     modifier = Modifier
                         .fillMaxSize()
-                        .background(pvBg()),
+                        // 黑底先铺满整窗，再让内容避让刘海，两侧因此是黑色而不是主题灰
+                        .background(pvBg())
+                        .windowInsetsPadding(WindowInsets.displayCutout)
+                        .awayFromCutoutPadding(),
                 ) {
                     BoxWithConstraints(modifier = Modifier.fillMaxWidth()) {
                         val previewWidth = maxWidth - SIDE_COLUMN_WIDTH * 2
@@ -1386,7 +1389,10 @@ fun MonitorScreen() {
                 Column(
                     modifier = Modifier
                         .fillMaxSize()
-                        .background(pvBg()),
+                        // 黑底先铺满整窗，再让内容避让刘海，两侧因此是黑色而不是主题灰
+                        .background(pvBg())
+                        .windowInsetsPadding(WindowInsets.displayCutout)
+                        .awayFromCutoutPadding(),
                 ) {
                     BoxWithConstraints(
                         modifier = Modifier
@@ -1394,7 +1400,7 @@ fun MonitorScreen() {
                             .fillMaxWidth(),
                     ) {
                         // 视频按 4:3 的实际可用宽度占位，剩余宽度全部给面板（避免左侧出现大片空白）
-                        val avail = maxWidth
+                        val avail = (maxWidth - LONG_SIDE_MARGIN - CUTOUT_BUFFER).coerceAtLeast(0.dp)
                         val chromeH = 44.dp + 51.dp
                         val naturalVideo = ((maxHeight - chromeH) * 4f / 3f).coerceAtLeast(0.dp)
                         val panelMin = PILL_UNIT * 3 + 16.dp
@@ -1404,6 +1410,7 @@ fun MonitorScreen() {
                         )
                         val panelW = (avail - videoW).coerceAtLeast(0.dp)
                         Row(modifier = Modifier.fillMaxSize()) {
+                        Spacer(Modifier.width(LONG_SIDE_MARGIN))
                         PreviewAndControls(
                             modifier = Modifier
                                 .width(videoW)
@@ -1435,6 +1442,7 @@ fun MonitorScreen() {
                                 .fillMaxHeight(),
                         )
                         }
+                        Spacer(Modifier.width(CUTOUT_BUFFER))
                     }
                 }
                 if (overlayActive) {
