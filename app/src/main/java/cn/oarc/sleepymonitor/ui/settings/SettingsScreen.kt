@@ -4,12 +4,8 @@ import cn.oarc.sleepymonitor.ui.i18n.I18n
 import android.Manifest
 import android.content.Context
 import android.content.Intent
-import android.media.RingtoneManager
 import android.widget.Toast
 import android.content.pm.PackageManager
-import java.text.SimpleDateFormat
-import java.util.Date
-import java.util.Locale
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.heightIn
@@ -49,6 +45,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.windowInsetsPadding
 import cn.oarc.sleepymonitor.ui.theme.awayFromCutoutPadding
 import cn.oarc.sleepymonitor.ui.theme.PredictiveBackScale
+import cn.oarc.sleepymonitor.utils.WindowSnapshot
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.lazy.items
@@ -191,6 +188,18 @@ fun SettingsScreen(
     val settings by repo.settings.collectAsState(initial = AppSettings())
     var query by remember { mutableStateOf("") }
     var openGroup by remember { mutableStateOf<String?>(settingsGroup) }
+    var groupBackdrop by remember { mutableStateOf<android.graphics.Bitmap?>(null) }
+    fun openGroupWithBackdrop(id: String) {
+        val act = context as? android.app.Activity
+        if (act == null) {
+            openGroup = id
+            return
+        }
+        WindowSnapshot.capture(act) { bmp ->
+            groupBackdrop = bmp
+            openGroup = id
+        }
+    }
     LaunchedEffect(settingsGroup) {
         if (settingsGroup != null) openGroup = settingsGroup
     }
@@ -204,6 +213,7 @@ fun SettingsScreen(
     PredictiveBackScale(
         enabled = openGroup != null,
         onBack = { openGroup = null },
+        backdrop = groupBackdrop,
     ) { navModifier ->
     Column(
         modifier = navModifier
@@ -230,9 +240,9 @@ fun SettingsScreen(
                     query = query,
                     onQueryChange = { query = it },
                     filtered = filtered,
-                    onOpenGroup = { openGroup = it },
+                    onOpenGroup = { openGroupWithBackdrop(it) },
                     onBack = onBack,
-                    onOpenHelp = { openGroup = "help" },
+                    onOpenHelp = { openGroupWithBackdrop("help") },
                 )
             } else if (g == "help") {
                 cn.oarc.sleepymonitor.ui.help.HelpScreen(onBack = { openGroup = null })
@@ -365,10 +375,24 @@ private fun SettingsDetailPage(
     onEnterDebug: () -> Unit,
     onOpenHelp: () -> Unit,
 ) {
+    val context = androidx.compose.ui.platform.LocalContext.current
     var openSub by remember { mutableStateOf<String?>(null) }
+    var subBackdrop by remember { mutableStateOf<android.graphics.Bitmap?>(null) }
+    fun openSubWithBackdrop(id: String) {
+        val act = context as? android.app.Activity
+        if (act == null) {
+            openSub = id
+            return
+        }
+        WindowSnapshot.capture(act) { bmp ->
+            subBackdrop = bmp
+            openSub = id
+        }
+    }
     PredictiveBackScale(
         enabled = openSub != null,
         onBack = { openSub = null },
+        backdrop = subBackdrop,
     ) { navModifier ->
     AnimatedContent(
         targetState = openSub,
@@ -407,8 +431,8 @@ private fun SettingsDetailPage(
                 when (groupId) {
                     "general" -> GeneralGroupPage(repo, scope, settings)
                     "sampling" -> SamplingGroupPage(repo, scope, settings)
-                    "record" -> RecordGroupPage(repo, scope, settings, onOpenStorage = { openSub = "storage" })
-                    "alerts" -> AlertsGroupPage(repo, scope, settings, pluginsVisible = true, onOpenPlugins = { openSub = "plugins" })
+                    "record" -> RecordGroupPage(repo, scope, settings, onOpenStorage = { openSubWithBackdrop("storage") })
+                    "alerts" -> AlertsGroupPage(repo, scope, settings, pluginsVisible = true, onOpenPlugins = { openSubWithBackdrop("plugins") })
                     "permissions" -> PermissionsGroupPage(repo, scope, settings)
                     "about" -> AboutGroupPage(settings, onOpenHelp)
                     "playback" -> PlaybackGroupPage(repo, scope, settings)
@@ -1370,49 +1394,14 @@ private fun AlertsGroupPage(
         )
     }
 
-    val sysPresets = remember(context) {
-        runCatching {
-            val items = mutableListOf<Pair<String, String>>()
-            listOf(
-                I18n.t("闹铃") to RingtoneManager.TYPE_ALARM,
-                I18n.t("提示音") to RingtoneManager.TYPE_NOTIFICATION,
-            ).forEach { (groupLabel, type) ->
-                val rm = RingtoneManager(context)
-                rm.setType(type)
-                rm.cursor.let { cursor ->
-                    val titleIdx = cursor.getColumnIndexOrThrow(android.provider.MediaStore.Audio.Media.TITLE)
-                    val idIdx = cursor.getColumnIndexOrThrow(android.provider.MediaStore.Audio.Media._ID)
-                    while (cursor.moveToNext()) {
-                        val title = cursor.getString(titleIdx) ?: continue
-                        val id = cursor.getLong(idIdx)
-                        val uri = android.content.ContentUris.withAppendedId(
-                            android.provider.MediaStore.Audio.Media.INTERNAL_CONTENT_URI,
-                            id,
-                        )
-                        items += "$groupLabel·$title" to "sys:$uri"
-                    }
-                }
-            }
-            items
-        }.getOrDefault(emptyList())
-    }
+    val sysPresets = remember(context) { systemRingtonePresets(context) }
     val pickSound = androidx.activity.compose.rememberLauncherForActivityResult(
         androidx.activity.result.contract.ActivityResultContracts.OpenDocument(),
     ) { uri ->
         if (uri == null) return@rememberLauncherForActivityResult
         scope.launch {
             val saved = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
-                runCatching {
-                    val dir = cn.oarc.sleepymonitor.utils.FileHelper.importAudioDir(context)
-                    val displayName = queryAudioDisplayName(context, uri)
-                        ?: "audio_" + SimpleDateFormat("HHmmss_SSS", Locale.US).format(Date())
-                    val safeName = displayName.replace(Regex("[\\\\/:*?\"<>|]"), "_")
-                    val dest = java.io.File(dir, safeName)
-                    context.contentResolver.openInputStream(uri)?.use { input ->
-                        dest.outputStream().use { output -> input.copyTo(output) }
-                    } ?: return@runCatching null
-                    dest.name
-                }.getOrNull()
+                importAudioFromUri(context, uri)
             }
             if (saved != null && saved !in settings.soundFiles) {
                 repo.setSoundFiles(settings.soundFiles + saved)
@@ -1757,65 +1746,23 @@ private fun AlertsGroupPage(
         Spacer(Modifier.height(24.dp))
     }
     if (editingNotif) {
-        var text by remember { mutableStateOf(settings.notificationContent) }
-        AlertDialog(
-            onDismissRequest = { editingNotif = false },
-            title = { Text(I18n.t("自定义通知"), fontWeight = FontWeight.Bold) },
-            text = {
-                Column {
-                    Text(
-                        I18n.t("支持占位符：{label} 触发项名称、{time} 触发时间"),
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        fontSize = 13.sp,
-                        lineHeight = 18.sp,
-                    )
-                    Spacer(Modifier.height(10.dp))
-                    OutlinedTextField(
-                        value = text,
-                        onValueChange = { text = it },
-                        placeholder = { Text(I18n.t("默认：{label} 触发 @ {time}")) },
-                        minLines = 2,
-                        modifier = Modifier.fillMaxWidth(),
-                    )
-                }
+        NotificationContentDialog(
+            content = settings.notificationContent,
+            onSave = { text ->
+                scope.launch { repo.setNotificationContent(text) }
+                editingNotif = false
             },
-            confirmButton = {
-                TextButton(onClick = {
-                    scope.launch { repo.setNotificationContent(text.trim()) }
-                    editingNotif = false
-                }) { Text(I18n.t("确定")) }
-            },
-            dismissButton = {
-                TextButton(onClick = { editingNotif = false }) { Text(I18n.t("取消")) }
-            },
+            onDismiss = { editingNotif = false },
         )
     }
     if (flashEditing) {
-        var timesText by remember { mutableStateOf(settings.flashTimes.toString()) }
-        AlertDialog(
-            onDismissRequest = { flashEditing = false },
-            title = { Text(I18n.t("闪光灯设定")) },
-            text = {
-                Column {
-                    LabeledInputRow(
-                        title = I18n.t("闪烁次数"),
-                        desc = I18n.t("0 = 无限循环（监测结束后自动停止）"),
-                        value = timesText,
-                        onValueChange = { timesText = it.filter(Char::isDigit) },
-                        numericOnly = true,
-                    )
-                }
+        FlashlightSettingsDialog(
+            times = settings.flashTimes,
+            onSave = { t ->
+                scope.launch { repo.setFlashTimes(t) }
+                flashEditing = false
             },
-            confirmButton = {
-                TextButton(onClick = {
-                    val t = timesText.toIntOrNull() ?: return@TextButton
-                    scope.launch { repo.setFlashTimes(t) }
-                    flashEditing = false
-                }) { Text(I18n.t("确定")) }
-            },
-            dismissButton = {
-                TextButton(onClick = { flashEditing = false }) { Text(I18n.t("取消")) }
-            },
+            onDismiss = { flashEditing = false },
         )
     }
     thresholdEditing?.let { type ->
@@ -1831,60 +1778,22 @@ private fun AlertsGroupPage(
             "accel" -> settings.accelDurMs
             else -> settings.audioDurMs
         }
-        val label = when (type) {
-            "motion" -> I18n.t("画面变化")
-            "human" -> I18n.t("人形检测")
-            "accel" -> I18n.t("设备移动")
-            else -> I18n.t("音量超阈")
-        }
-        var sensText by remember(type) { mutableStateOf(curSens.toString()) }
-        var durText by remember(type) { mutableStateOf(curDur.toString()) }
-        AlertDialog(
-            onDismissRequest = { thresholdEditing = null },
-            title = { Text(label + " · " + I18n.t("阈值")) },
-            text = {
-                Column {
-                    val sensDesc = when (type) {
-                        "audio" -> I18n.t("dB，越大越难触发")
-                        "human" -> I18n.t("所需可见关键点数")
-                        "accel" -> I18n.t("m/s² 变化幅度")
-                        else -> I18n.t("% 画面变化像素占比")
+        ThresholdDialog(
+            type = type,
+            sens = curSens,
+            durMs = curDur,
+            onSave = { s, d ->
+                scope.launch {
+                    when (type) {
+                        "motion" -> repo.setMotionThreshold(s, d)
+                        "human" -> repo.setHumanThreshold(s, d)
+                        "accel" -> repo.setAccelThreshold(s, d)
+                        else -> repo.setAudioThreshold(s, d)
                     }
-                    LabeledInputRow(
-                        title = I18n.t("灵敏度"),
-                        desc = sensDesc,
-                        value = sensText,
-                        onValueChange = { sensText = it.filter(Char::isDigit) },
-                        numericOnly = true,
-                    )
-                    Spacer(Modifier.height(14.dp))
-                    LabeledInputRow(
-                        title = I18n.t("持续时间"),
-                        desc = I18n.t("毫秒；0 = 瞬时事件"),
-                        value = durText,
-                        onValueChange = { durText = it.filter(Char::isDigit) },
-                        numericOnly = true,
-                    )
                 }
+                thresholdEditing = null
             },
-            confirmButton = {
-                TextButton(onClick = {
-                    val s = sensText.toIntOrNull() ?: return@TextButton
-                    val d = durText.toIntOrNull() ?: 0
-                    scope.launch {
-                        when (type) {
-                            "motion" -> repo.setMotionThreshold(s, d)
-                            "human" -> repo.setHumanThreshold(s, d)
-                            "accel" -> repo.setAccelThreshold(s, d)
-                            else -> repo.setAudioThreshold(s, d)
-                        }
-                    }
-                    thresholdEditing = null
-                }) { Text(I18n.t("确定")) }
-            },
-            dismissButton = {
-                TextButton(onClick = { thresholdEditing = null }) { Text(I18n.t("取消")) }
-            },
+            onDismiss = { thresholdEditing = null },
         )
     }
 }
@@ -1963,7 +1872,7 @@ private fun AlertBlock(content: @Composable () -> Unit) {
 }
 
 @Composable
-private fun LabeledInputRow(
+internal fun LabeledInputRow(
     title: String,
     desc: String,
     value: String,
@@ -2014,7 +1923,7 @@ private fun LabeledInputRow(
 }
 
 @Composable
-private fun SelectPopupDialog(
+internal fun SelectPopupDialog(
     title: String,
     items: List<UpdatableItem>,
     selectedToken: String,
@@ -2099,7 +2008,7 @@ private fun SelectPopupDialog(
     )
 }
 
-private data class UpdatableItem(
+internal data class UpdatableItem(
     val token: String,
     val title: String,
     val onDelete: (() -> Unit)? = null,
@@ -2218,7 +2127,7 @@ private fun PluginManagerPage(
         Spacer(Modifier.height(24.dp))
     }
 }
-private fun queryAudioDisplayName(ctx: Context, uri: android.net.Uri): String? =
+internal fun queryAudioDisplayName(ctx: Context, uri: android.net.Uri): String? =
     runCatching {
         ctx.contentResolver.query(uri, arrayOf(android.provider.OpenableColumns.DISPLAY_NAME), null, null, null)
             ?.use { c -> if (c.moveToFirst()) c.getString(0) else null }

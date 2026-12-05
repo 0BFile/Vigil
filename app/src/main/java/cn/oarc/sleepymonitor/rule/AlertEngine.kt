@@ -75,7 +75,8 @@ class AlertEngine(
         DiagLog.log(context, TAG, "executeAction id=$actionId label=$label params=$params")
         return when (actionId) {
             "notification" -> {
-                fireNotification(AlertAction.AppNotification(label, time))
+                // 映射卡可单独设定通知内容；留空时使用全局内容
+                fireNotification(AlertAction.AppNotification(label, time), params["text"])
                 true
             }
             "flashlight" -> {
@@ -84,15 +85,11 @@ class AlertEngine(
                 true
             }
             "sound_record" -> {
-                val uri = params["file"]?.takeIf { it.isNotBlank() }?.let { android.net.Uri.parse(it) }
-                    ?: resolveRecordUri()
-                firePlay(CHANNEL_REC, uri)
+                firePlay(CHANNEL_REC, resolveSoundToken(params["file"]))
                 true
             }
             "ring" -> {
-                val uri = params["file"]?.takeIf { it.isNotBlank() }?.let { android.net.Uri.parse(it) }
-                    ?: resolveRingUri()
-                firePlay(CHANNEL_RING, uri)
+                firePlay(CHANNEL_RING, resolveRingToken(params["file"]))
                 true
             }
             "curl" -> ActionExecutors.httpRequest(
@@ -191,12 +188,13 @@ class AlertEngine(
         torch(false)
     }
 
-    private fun renderContent(label: String, time: String): String =
-        notificationContent.ifBlank { I18n.t("{label} 触发 @ {time}") }
+    private fun renderContent(label: String, time: String, template: String? = null): String =
+        (template?.takeIf { it.isNotBlank() }
+            ?: notificationContent.ifBlank { I18n.t("{label} 触发 @ {time}") })
             .replace("{label}", label)
             .replace("{time}", time)
 
-    private fun fireNotification(action: AlertAction.AppNotification) {
+    private fun fireNotification(action: AlertAction.AppNotification, template: String? = null) {
         val granted = ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) ==
             PackageManager.PERMISSION_GRANTED ||
             android.os.Build.VERSION.SDK_INT < android.os.Build.VERSION_CODES.TIRAMISU
@@ -213,7 +211,7 @@ class AlertEngine(
             val notification = NotificationCompat.Builder(context, CHANNEL_ID)
                 .setSmallIcon(context.applicationInfo.icon)
                 .setContentTitle(I18n.t("Sleepy Monitor 告警"))
-                .setContentText(renderContent(action.label, action.time))
+                .setContentText(renderContent(action.label, action.time, template))
                 .setAutoCancel(true)
                 .build()
             NotificationManagerCompat.from(context).notify(NOTIFICATION_ID, notification)
@@ -249,16 +247,39 @@ class AlertEngine(
     fun isMotionSuppressed(): Boolean =
         flashJob?.isActive == true || System.currentTimeMillis() < flashEndAt
 
-    private fun resolveRecordUri(): Uri? = when {
-        recordSoundToken.startsWith("file:") -> {
-            val f = File(FileHelper.importAudioDir(context), recordSoundToken.removePrefix("file:"))
-            if (f.exists()) Uri.fromFile(f) else null
-        }
-        else -> null
-    }
+    private fun resolveRecordUri(): Uri? = soundUri(recordSoundToken)
 
     private fun resolveRingUri(): Uri? =
         if (ringSoundToken.startsWith("sys:")) Uri.parse(ringSoundToken.removePrefix("sys:")) else null
+
+    /** 录音令牌：支持裸文件名、file: 前缀、content/文件 URI */
+    private fun soundUri(token: String?): Uri? {
+        val t = token.orEmpty().trim()
+        if (t.isEmpty()) return null
+        return when {
+            t.startsWith("file:") -> {
+                val f = File(FileHelper.importAudioDir(context), t.removePrefix("file:"))
+                if (f.exists()) Uri.fromFile(f) else null
+            }
+            t.startsWith("content:") || t.startsWith("http") -> Uri.parse(t)
+            else -> {
+                val f = File(FileHelper.importAudioDir(context), t)
+                if (f.exists()) Uri.fromFile(f) else null
+            }
+        }
+    }
+
+    private fun resolveSoundToken(token: String?): Uri? = soundUri(token) ?: resolveRecordUri()
+
+    /** 铃声令牌：支持 sys: 前缀、content URI；留空回退全局铃声 */
+    private fun resolveRingToken(token: String?): Uri? {
+        val t = token.orEmpty().trim()
+        return when {
+            t.isEmpty() -> resolveRingUri()
+            t.startsWith("sys:") -> Uri.parse(t.removePrefix("sys:"))
+            else -> Uri.parse(t)
+        }
+    }
 
     private fun firePlay(channel: String, uri: Uri?) {
         val source = uri

@@ -28,6 +28,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.safeDrawingPadding
 import cn.oarc.sleepymonitor.ui.theme.awayFromCutoutPadding
 import cn.oarc.sleepymonitor.ui.theme.PredictiveBackScale
+import cn.oarc.sleepymonitor.utils.WindowSnapshot
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.displayCutout
 import androidx.compose.foundation.layout.windowInsetsPadding
@@ -119,6 +120,23 @@ fun HistoryDetailScreen(
     var playing by remember { mutableStateOf(false) }
     var muted by remember(playback.defaultMuted) { mutableStateOf(playback.defaultMuted) }
     var fullscreen by remember { mutableStateOf(false) }
+    var fullscreenBackdrop by remember { mutableStateOf<android.graphics.Bitmap?>(null) }
+    fun setFullscreen(on: Boolean) {
+        if (on == fullscreen) return
+        if (!on) {
+            fullscreen = false
+            return
+        }
+        val act = context as? android.app.Activity
+        if (act == null) {
+            fullscreen = true
+            return
+        }
+        WindowSnapshot.capture(act) { bmp ->
+            fullscreenBackdrop = bmp
+            fullscreen = true
+        }
+    }
     // 事件搜索 / 排序 / 筛选
     var searchOpen by remember { mutableStateOf(false) }
     var eventQuery by remember { mutableStateOf("") }
@@ -471,7 +489,7 @@ fun HistoryDetailScreen(
             },
             onSeekBack = { seekBy(-playback.seekStepSec) },
             onSeekForward = { seekBy(playback.seekStepSec) },
-            onToggleFullscreen = { fullscreen = !fullscreen },
+            onToggleFullscreen = { setFullscreen(!fullscreen) },
         )
     }
     val chips: @Composable (Modifier) -> Unit = { m ->
@@ -513,6 +531,7 @@ fun HistoryDetailScreen(
         PredictiveBackScale(
             enabled = fullscreen,
             onBack = { fullscreen = false },
+            backdrop = fullscreenBackdrop,
         ) { navModifier ->
         Column(
             modifier = navModifier
@@ -566,6 +585,7 @@ fun HistoryDetailScreen(
         PredictiveBackScale(
             enabled = fullscreen,
             onBack = { fullscreen = false },
+            backdrop = fullscreenBackdrop,
         ) { navModifier ->
         Row(
             modifier = navModifier

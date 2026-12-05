@@ -125,6 +125,7 @@ import cn.oarc.sleepymonitor.sensor.AccelMonitor
 import cn.oarc.sleepymonitor.utils.EventSink
 import cn.oarc.sleepymonitor.utils.FileHelper
 import cn.oarc.sleepymonitor.utils.RecordEventLogger
+import cn.oarc.sleepymonitor.utils.WindowSnapshot
 import cn.oarc.sleepymonitor.utils.AudioOnlyRecorder
 import cn.oarc.sleepymonitor.utils.SmbUploader
 import cn.oarc.sleepymonitor.ui.biometric.awaitBiometric
@@ -953,10 +954,23 @@ fun MonitorScreen() {
             },
         ),
     ) { mutableStateOf(navRouteParse(lastNavRoute)) }
+    // 上一页快照（预测返回时显示在移动中的页面背后）
+    var rootBackdrop by remember { mutableStateOf<android.graphics.Bitmap?>(null) }
+    fun openScreen(target: AppScreen) {
+        val act = context as? Activity
+        if (act == null) {
+            screen = target
+            return
+        }
+        WindowSnapshot.capture(act) { bmp ->
+            rootBackdrop = bmp
+            screen = target
+        }
+    }
     // 「缺少 X 项权限」点击后进入设置-权限
     val openPermissionsSettings: () -> Unit = {
         pendingSettingsGroup = "permissions"
-        screen = AppScreen.Settings
+        openScreen(AppScreen.Settings)
     }
     val detectActive = recording || monitoring
     LaunchedEffect(detectActive, screen) {
@@ -1296,7 +1310,7 @@ fun MonitorScreen() {
                                     !started ->
                                         CircleIconButton(
                                             icon = Icons.Filled.Settings,
-                                            onClick = { guardBiometric(AppScreen.Settings) { screen = AppScreen.Settings } },
+                                            onClick = { guardBiometric(AppScreen.Settings) { openScreen(AppScreen.Settings) } },
                                         )
                                     overlayEnabled ->
                                         CircleIconButton(
@@ -1359,7 +1373,7 @@ fun MonitorScreen() {
                                 } else {
                                     CircleIconButton(
                                         icon = Icons.Filled.History,
-                                        onClick = { guardBiometric(AppScreen.History) { screen = AppScreen.History } },
+                                        onClick = { guardBiometric(AppScreen.History) { openScreen(AppScreen.History) } },
                                     )
                                 }
                                 if (!started) {
@@ -1438,8 +1452,8 @@ fun MonitorScreen() {
                             started = started,
                             onToggleOverlay = onToggleOverlay,
                             onRotateToPortrait = onRotateToPortrait,
-                            onOpenHistory = { guardBiometric(AppScreen.History) { screen = AppScreen.History } },
-                            onOpenSettings = { guardBiometric(AppScreen.Settings) { screen = AppScreen.Settings } },
+                            onOpenHistory = { guardBiometric(AppScreen.History) { openScreen(AppScreen.History) } },
+                            onOpenSettings = { guardBiometric(AppScreen.Settings) { openScreen(AppScreen.Settings) } },
                             // 调试态：左上角 debug 图标 + 右方关闭按钮
                             debugMode = debugMode,
                             onExitDebug = onExitDebug,
@@ -1473,6 +1487,7 @@ fun MonitorScreen() {
         PredictiveBackScale(
             enabled = screen != AppScreen.Preview,
             onBack = { navigateBack() },
+            backdrop = rootBackdrop,
             modifier = Modifier.fillMaxSize(),
         ) { navModifier ->
         AnimatedContent(
@@ -1523,7 +1538,7 @@ fun MonitorScreen() {
             )
             is AppScreen.History -> HistoryScreen(
                 onBack = { screen = AppScreen.Preview },
-                onOpenDetail = { s2 -> screen = AppScreen.Detail(s2) },
+                onOpenDetail = { s2 -> openScreen(AppScreen.Detail(s2)) },
             )
             AppScreen.Settings -> SettingsScreen(
                 onBack = { screen = AppScreen.Preview },
@@ -1535,7 +1550,7 @@ fun MonitorScreen() {
                     }
                     // 调试页默认横屏
                     forcePortrait = false
-                    screen = AppScreen.Debug
+                    openScreen(AppScreen.Debug)
                 },
             )
             AppScreen.Debug -> previewLayout(

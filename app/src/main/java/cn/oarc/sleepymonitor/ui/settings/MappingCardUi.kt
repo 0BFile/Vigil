@@ -69,6 +69,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.zIndex
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
@@ -146,7 +147,12 @@ private fun catalogOf(section: String): List<ComponentDef> = when (section) {
 private fun labelOf(section: String, id: String): String =
     catalogOf(section).firstOrNull { it.id == id }?.label ?: id
 
-private data class ParamSpec(val key: String, val label: String, val numeric: Boolean = true)
+private data class ParamSpec(
+    val key: String,
+    val label: String,
+    val numeric: Boolean = true,
+    val placeholder: String? = null,
+)
 
 private fun paramSpecs(section: String, id: String): List<ParamSpec> = when (section) {
     SEC_TRIGGER -> when (id) {
@@ -164,14 +170,18 @@ private fun paramSpecs(section: String, id: String): List<ParamSpec> = when (sec
         else -> listOf(ParamSpec("expr", I18n.t("表达式"), false))
     }
     else -> when (id) {
+        "notification" -> listOf(ParamSpec("text", I18n.t("通知内容"), false))
         "flashlight" -> listOf(ParamSpec("times", I18n.t("闪烁次数")))
         "sound_record", "ring" -> listOf(ParamSpec("file", I18n.t("音频文件"), false))
-        "curl" -> listOf(ParamSpec("url", I18n.t("地址"), false))
-        "sms" -> listOf(ParamSpec("text", I18n.t("内容"), false))
-        "call" -> listOf(ParamSpec("number", I18n.t("号码"), false))
-        "overlay" -> listOf(ParamSpec("mode", I18n.t("模式"), false))
+        "curl" -> listOf(ParamSpec("url", I18n.t("curl 地址"), false, "https://..."))
+        "sms" -> listOf(
+            ParamSpec("number", I18n.t("号码"), false, "10086"),
+            ParamSpec("text", I18n.t("内容"), false),
+        )
+        "call" -> listOf(ParamSpec("number", I18n.t("号码"), false, "10086"))
+        "overlay" -> listOf(ParamSpec("mode", I18n.t("模式"), false, I18n.t("进入 / 退出")))
         "screen_light" -> listOf(ParamSpec("level", I18n.t("亮度(0-100)")))
-        "wait" -> listOf(ParamSpec("seconds", I18n.t("秒")))
+        "wait" -> listOf(ParamSpec("seconds", I18n.t("等待秒数")))
         else -> emptyList()
     }
 }
@@ -292,6 +302,9 @@ fun MappingCardsSection(
                 ) {
                     MappingCardView(
                         card = card,
+                        settings = settings,
+                        repo = repo,
+                        scope = scope,
                         onUpdate = { next -> persist(shown.map { if (it.id == card.id) next else it }) },
                         onCopy = {
                             val copy = card.copy(
@@ -349,6 +362,9 @@ fun MappingCardsSection(
     if (fullCard != null) {
         MappingCardFullScreen(
             card = fullCard,
+            settings = settings,
+            repo = repo,
+            scope = scope,
             onBack = { fullScreenId = null },
             onUpdate = { next -> persist(shown.map { if (it.id == next.id) next else it }) },
             onCopy = {
@@ -442,6 +458,9 @@ private fun sectionTitle(section: String): String = when (section) {
 @Composable
 private fun MappingCardView(
     card: MappingCard,
+    settings: AppSettings,
+    repo: SettingsRepository,
+    scope: CoroutineScope,
     onUpdate: (MappingCard) -> Unit,
     onCopy: () -> Unit,
     onDelete: () -> Unit,
@@ -450,6 +469,7 @@ private fun MappingCardView(
 ) {
     var renaming by remember { mutableStateOf(false) }
     var moreOpen by remember { mutableStateOf(false) }
+    var editing by remember { mutableStateOf<Pair<String, String>?>(null) }
 
     Column(
         modifier = Modifier
@@ -529,6 +549,7 @@ private fun MappingCardView(
             ComponentChipStrip(
                 card = card,
                 section = SEC_TRIGGER,
+                onItemClick = { id -> editing = SEC_TRIGGER to id },
                 onAdd = { id -> onUpdate(card.copy(triggerIds = card.triggerIds + id)) },
                 onRemove = { id -> onUpdate(card.copy(triggerIds = card.triggerIds - id)) },
             )
@@ -540,6 +561,7 @@ private fun MappingCardView(
             ComponentChipStrip(
                 card = card,
                 section = SEC_MONITOR,
+                onItemClick = { id -> editing = SEC_MONITOR to id },
                 onAdd = { id -> onUpdate(card.copy(monitorIds = card.monitorIds + id)) },
                 onRemove = { id -> onUpdate(card.copy(monitorIds = card.monitorIds - id)) },
             )
@@ -547,6 +569,7 @@ private fun MappingCardView(
             ComponentChipStrip(
                 card = card,
                 section = SEC_ACTION,
+                onItemClick = { id -> editing = SEC_ACTION to id },
                 onAdd = { id -> onUpdate(card.copy(actionIds = card.actionIds + id)) },
                 onRemove = { id -> onUpdate(card.copy(actionIds = card.actionIds - id)) },
             )
@@ -575,6 +598,20 @@ private fun MappingCardView(
             dismissButton = {
                 TextButton(onClick = { renaming = false }) { Text(I18n.t("取消")) }
             },
+        )
+    }
+
+    val target = editing
+    if (target != null) {
+        ComponentParamDialog(
+            section = target.first,
+            componentId = target.second,
+            card = card,
+            settings = settings,
+            repo = repo,
+            scope = scope,
+            onDismiss = { editing = null },
+            onSave = { updated -> onUpdate(updated); editing = null },
         )
     }
 }
@@ -665,6 +702,7 @@ private fun ChoiceText(
 private fun ComponentChipStrip(
     card: MappingCard,
     section: String,
+    onItemClick: (String) -> Unit,
     onAdd: (String) -> Unit,
     onRemove: (String) -> Unit,
 ) {
@@ -688,6 +726,7 @@ private fun ComponentChipStrip(
                 modifier = Modifier
                     .clip(RoundedCornerShape(50))
                     .background(MaterialTheme.colorScheme.secondaryContainer)
+                    .clickable { onItemClick(id) }
                     .padding(start = 10.dp, end = 4.dp, top = 5.dp, bottom = 5.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
@@ -1020,6 +1059,9 @@ private fun MenuItem(
 @Composable
 private fun MappingCardFullScreen(
     card: MappingCard,
+    settings: AppSettings,
+    repo: SettingsRepository,
+    scope: CoroutineScope,
     onBack: () -> Unit,
     onUpdate: (MappingCard) -> Unit,
     onCopy: () -> Unit,
@@ -1194,6 +1236,9 @@ private fun MappingCardFullScreen(
             section = target.first,
             componentId = target.second,
             card = card,
+            settings = settings,
+            repo = repo,
+            scope = scope,
             onDismiss = { editing = null },
             onSave = { updated -> onUpdate(updated); editing = null },
         )
@@ -1405,9 +1450,99 @@ private fun ComponentParamDialog(
     section: String,
     componentId: String,
     card: MappingCard,
+    settings: AppSettings,
+    repo: SettingsRepository,
+    scope: CoroutineScope,
     onDismiss: () -> Unit,
     onSave: (MappingCard) -> Unit,
 ) {
+    fun value(key: String): String = card.param(section, componentId, key)
+
+    // 与全局触发阈值完全相同的弹窗
+    if (section == SEC_TRIGGER && componentId in setOf("motion", "human", "audio", "accel")) {
+        val sensKey = when (componentId) {
+            "motion" -> "amp"
+            "human" -> "points"
+            "audio" -> "db"
+            else -> "g"
+        }
+        val defaultSens = when (componentId) {
+            "motion" -> settings.motionSens
+            "human" -> settings.humanSens
+            "audio" -> settings.audioSens
+            else -> settings.accelSens
+        }
+        val defaultDur = when (componentId) {
+            "motion" -> settings.motionDurMs
+            "human" -> settings.humanDurMs
+            "audio" -> settings.audioDurMs
+            else -> settings.accelDurMs
+        }
+        ThresholdDialog(
+            type = componentId,
+            sens = value(sensKey).toIntOrNull() ?: defaultSens,
+            durMs = value("dur").toIntOrNull() ?: defaultDur,
+            onSave = { s, d ->
+                onSave(
+                    card
+                        .withParam(section, componentId, sensKey, s.toString())
+                        .withParam(section, componentId, "dur", d.toString()),
+                )
+            },
+            onDismiss = onDismiss,
+        )
+        return
+    }
+
+    // 与全局「自定义通知」完全相同的弹窗（映射卡保存自己的内容，留空则用全局）
+    if (section == SEC_ACTION && componentId == "notification") {
+        NotificationContentDialog(
+            content = value("text").ifBlank { settings.notificationContent },
+            onSave = { text -> onSave(card.withParam(section, componentId, "text", text)) },
+            onDismiss = onDismiss,
+        )
+        return
+    }
+
+    // 与全局「闪光灯设定」完全相同的弹窗
+    if (section == SEC_ACTION && componentId == "flashlight") {
+        FlashlightSettingsDialog(
+            times = value("times").toIntOrNull() ?: settings.flashTimes,
+            onSave = { times -> onSave(card.withParam(section, componentId, "times", times.toString())) },
+            onDismiss = onDismiss,
+        )
+        return
+    }
+
+    // 与全局「选择音频」相同的资源列表与导入入口
+    if (section == SEC_ACTION && componentId == "sound_record") {
+        MappingSoundDialog(
+            card = card,
+            section = section,
+            componentId = componentId,
+            settings = settings,
+            repo = repo,
+            scope = scope,
+            onDismiss = onDismiss,
+            onSave = onSave,
+        )
+        return
+    }
+
+    // 与全局「选择铃声」相同的资源列表
+    if (section == SEC_ACTION && componentId == "ring") {
+        MappingRingDialog(
+            card = card,
+            section = section,
+            componentId = componentId,
+            settings = settings,
+            onDismiss = onDismiss,
+            onSave = onSave,
+        )
+        return
+    }
+
+    // 其余项目沿用统一输入弹窗（标签与全局一致）
     val specs = paramSpecs(section, componentId)
     val values = specs.associate { spec -> spec.key to card.param(section, componentId, spec.key) }
     var draft by remember { mutableStateOf(values) }
@@ -1426,6 +1561,7 @@ private fun ComponentParamDialog(
                             onValueChange = { draft = draft + (spec.key to it) },
                             label = { Text(spec.label) },
                             singleLine = true,
+                            placeholder = spec.placeholder?.let { { Text(it) } },
                             keyboardOptions = KeyboardOptions(
                                 keyboardType = if (spec.numeric) KeyboardType.Number else KeyboardType.Text,
                             ),
@@ -1446,5 +1582,91 @@ private fun ComponentParamDialog(
             }) { Text(I18n.t("确定")) }
         },
         dismissButton = { TextButton(onClick = onDismiss) { Text(I18n.t("取消")) } },
+    )
+}
+
+@Composable
+private fun MappingSoundDialog(
+    card: MappingCard,
+    section: String,
+    componentId: String,
+    settings: AppSettings,
+    repo: SettingsRepository,
+    scope: CoroutineScope,
+    onDismiss: () -> Unit,
+    onSave: (MappingCard) -> Unit,
+) {
+    val context = LocalContext.current
+    val picker = androidx.activity.compose.rememberLauncherForActivityResult(
+        androidx.activity.result.contract.ActivityResultContracts.OpenDocument(),
+    ) { uri ->
+        if (uri == null) return@rememberLauncherForActivityResult
+        scope.launch {
+            val saved = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                importAudioFromUri(context, uri)
+            }
+            if (saved != null && saved !in settings.soundFiles) {
+                repo.setSoundFiles(settings.soundFiles + saved)
+            }
+        }
+    }
+    val current = card.param(section, componentId, "file")
+    SelectPopupDialog(
+        title = I18n.t("选择音频"),
+        items = buildList {
+            settings.soundFiles.sorted().forEach { name ->
+                add(
+                    UpdatableItem(
+                        token = name,
+                        title = name,
+                        onDelete = {
+                            scope.launch {
+                                kotlin.runCatching {
+                                    cn.oarc.sleepymonitor.utils.FileHelper.importAudioFile(context, name).delete()
+                                }
+                                repo.setSoundFiles(settings.soundFiles - name)
+                                if (settings.soundSelected == name) repo.setSoundSelected("")
+                            }
+                            if (current == name) {
+                                onSave(card.withParam(section, componentId, "file", ""))
+                            } else {
+                                onDismiss()
+                            }
+                        },
+                    ),
+                )
+            }
+        },
+        selectedToken = current.ifBlank { settings.soundSelected },
+        onConfirm = { sel -> onSave(card.withParam(section, componentId, "file", sel)) },
+        onDismiss = onDismiss,
+        onImport = {
+            // 不关闭弹窗，保持 launcher 注册；导入完成后列表会自动刷新
+            picker.launch(arrayOf("audio/*"))
+        },
+    )
+}
+
+@Composable
+private fun MappingRingDialog(
+    card: MappingCard,
+    section: String,
+    componentId: String,
+    settings: AppSettings,
+    onDismiss: () -> Unit,
+    onSave: (MappingCard) -> Unit,
+) {
+    val context = LocalContext.current
+    val presets = remember(context) { systemRingtonePresets(context) }
+    val current = card.param(section, componentId, "file")
+    SelectPopupDialog(
+        title = I18n.t("选择铃声"),
+        items = buildList {
+            add(UpdatableItem("", I18n.t("默认闹铃（系统）")))
+            presets.forEach { (title, token) -> add(UpdatableItem(token, title)) }
+        },
+        selectedToken = current.ifBlank { settings.ringSelected },
+        onConfirm = { sel -> onSave(card.withParam(section, componentId, "file", sel)) },
+        onDismiss = onDismiss,
     )
 }
