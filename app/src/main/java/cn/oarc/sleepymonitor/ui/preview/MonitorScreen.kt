@@ -39,6 +39,7 @@ import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.displayCutout
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.windowInsetsPadding
+import cn.oarc.sleepymonitor.ui.theme.awayFromCutoutPadding
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -1248,6 +1249,7 @@ fun MonitorScreen() {
                     modifier = Modifier
                         .fillMaxSize()
                         .windowInsetsPadding(WindowInsets.displayCutout)
+                        .awayFromCutoutPadding()
                         .background(pvBg()),
                 ) {
                     BoxWithConstraints(modifier = Modifier.fillMaxWidth()) {
@@ -1380,6 +1382,7 @@ fun MonitorScreen() {
                     modifier = Modifier
                         .fillMaxSize()
                         .windowInsetsPadding(WindowInsets.displayCutout)
+                        .awayFromCutoutPadding()
                         .background(pvBg()),
                 ) {
                     BoxWithConstraints(

@@ -26,6 +26,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.safeDrawingPadding
+import cn.oarc.sleepymonitor.ui.theme.awayFromCutoutPadding
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.displayCutout
 import androidx.compose.foundation.layout.windowInsetsPadding
@@ -508,7 +509,7 @@ fun HistoryDetailScreen(
                     if (fullscreen) {
                         Modifier.windowInsetsPadding(WindowInsets.displayCutout)
                     } else {
-                        Modifier.safeDrawingPadding()
+                        Modifier.safeDrawingPadding().awayFromCutoutPadding()
                     },
                 ),
         ) {
@@ -556,7 +557,7 @@ fun HistoryDetailScreen(
                     if (fullscreen) {
                         Modifier.windowInsetsPadding(WindowInsets.displayCutout)
                     } else {
-                        Modifier.safeDrawingPadding()
+                        Modifier.safeDrawingPadding().awayFromCutoutPadding()
                     },
                 ),
         ) {

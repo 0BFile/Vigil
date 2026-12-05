@@ -17,6 +17,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.safeDrawingPadding
+import cn.oarc.sleepymonitor.ui.theme.awayFromCutoutPadding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -66,7 +67,8 @@ fun HelpScreen(onBack: () -> Unit) {
         modifier = Modifier
             .fillMaxSize()
             .background(MaterialTheme.colorScheme.background)
-            .safeDrawingPadding(),
+            .safeDrawingPadding()
+            .awayFromCutoutPadding(),
     ) {
         Row(
             modifier = Modifier
@@ -92,7 +94,8 @@ fun HelpScreen(onBack: () -> Unit) {
         LazyColumn(
             modifier = Modifier.fillMaxSize(),
             contentPadding = androidx.compose.foundation.layout.PaddingValues(
-                start = 12.dp, end = 12.dp, top = 4.dp, bottom = 24.dp,
+                start = 12.dp, end = 12.dp, top = 4.dp,
+                bottom = 24.dp + cn.oarc.sleepymonitor.ui.theme.rememberCutoutInfo().extent,
             ),
             verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
