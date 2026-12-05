@@ -45,6 +45,9 @@ data class CameraItem(
     val cameraId: String,
     val lensFacing: Int,
     val zoomLabel: String?,
+    /** CameraX/Camera2 支持的光学/数码变焦范围，用于后摄多镜头选择 */
+    val minZoom: Float = 1f,
+    val maxZoom: Float = 1f,
 )
 
 class CameraManager(private val context: Context) {
@@ -56,6 +59,7 @@ class CameraManager(private val context: Context) {
     private var lensFacing: Int = CameraSelector.LENS_FACING_BACK
     private var currentCameraId: String? = null
     private var torchOn: Boolean = false
+    private var pendingZoomRatio: Float? = null
     var watermarkMode: String = "none"
         private set
     private var overlayEffect: androidx.camera.effects.OverlayEffect? = null
@@ -162,6 +166,26 @@ class CameraManager(private val context: Context) {
         camera?.cameraControl?.enableTorch(on)
     }
 
+    /** 后摄镜头切换：设置变焦倍率；尚未绑定时记录下来，绑定完成后自动应用。 */
+    fun setZoomRatio(ratio: Float) {
+        pendingZoomRatio = ratio.coerceAtLeast(0.1f)
+        applyZoomIfPossible()
+    }
+
+    private fun applyZoomIfPossible() {
+        val ratio = pendingZoomRatio ?: return
+        val cam = camera ?: return
+        runCatching {
+            val state = cam.cameraInfo.zoomState.value
+            val r = if (state != null) {
+                ratio.coerceIn(state.minZoomRatio, state.maxZoomRatio)
+            } else {
+                ratio
+            }
+            cam.cameraControl.setZoomRatio(r)
+        }
+    }
+
     fun release() {
         sessionUseRecordFps = false
         // 作废尚未回调的异步绑定
@@ -183,19 +207,36 @@ class CameraManager(private val context: Context) {
         val result = mutableListOf<CameraItem>()
         try {
             val cm = context.getSystemService(Context.CAMERA_SERVICE) as SystemCameraManager
-            val backCameras = mutableListOf<Pair<String, Float>>()
+            val backCameras = mutableListOf<Triple<String, Float, Pair<Float, Float>>>()
             for (id in cm.cameraIdList) {
                 val chars = cm.getCameraCharacteristics(id)
                 when (chars.get(CameraCharacteristics.LENS_FACING)) {
                     CameraCharacteristics.LENS_FACING_FRONT ->
                         result.add(CameraItem(id, CameraSelector.LENS_FACING_FRONT, null))
-                    CameraCharacteristics.LENS_FACING_BACK ->
-                        backCameras.add(id to computeEquivFocal(chars))
+                    CameraCharacteristics.LENS_FACING_BACK -> {
+                        val range = if (android.os.Build.VERSION.SDK_INT >= 30) {
+                            chars.get(CameraCharacteristics.CONTROL_ZOOM_RATIO_RANGE)
+                        } else {
+                            null
+                        }
+                        val minZoom = range?.lower ?: 1f
+                        val maxZoom = range?.upper
+                            ?: (chars.get(CameraCharacteristics.SCALER_AVAILABLE_MAX_DIGITAL_ZOOM) ?: 1f)
+                        backCameras.add(Triple(id, computeEquivFocal(chars), minZoom to maxZoom))
+                    }
                     else -> {}
                 }
             }
-            for ((id, equiv) in backCameras) {
-                result.add(CameraItem(id, CameraSelector.LENS_FACING_BACK, formatZoom(equiv / 26.0)))
+            for ((id, equiv, zoom) in backCameras) {
+                result.add(
+                    CameraItem(
+                        cameraId = id,
+                        lensFacing = CameraSelector.LENS_FACING_BACK,
+                        zoomLabel = formatZoom(equiv / 26.0),
+                        minZoom = zoom.first,
+                        maxZoom = zoom.second,
+                    ),
+                )
             }
         } catch (_: Exception) {
         }
@@ -480,6 +521,7 @@ class CameraManager(private val context: Context) {
                 )
             }
             if (torchOn) camera?.cameraControl?.enableTorch(true)
+            applyZoomIfPossible()
         } catch (_: Exception) {
             camera = null
         }

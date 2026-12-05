@@ -48,6 +48,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.BatteryChargingFull
+import androidx.compose.material.icons.filled.ArrowDropDown
 import androidx.compose.material.icons.filled.Bluetooth
 import androidx.compose.material.icons.filled.FlashAuto
 import androidx.compose.material.icons.filled.FlashOff
@@ -87,6 +88,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableLongStateOf
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.listSaver
@@ -266,6 +268,8 @@ fun MonitorScreen() {
     var overlayOn by remember { mutableStateOf(false) }
     var cameraItems by remember { mutableStateOf<List<CameraItem>>(emptyList()) }
     var selectedCameraId by remember { mutableStateOf<String?>(null) }
+    // 后摄镜头倍率（0.5x/1x/2x/3x），切换镜头后保持
+    var rearZoom by rememberSaveable { mutableFloatStateOf(1f) }
 
     val activeCamItem = cameraItems.firstOrNull { it.cameraId == selectedCameraId }
     val isFrontCamera = activeCamItem?.lensFacing == CameraSelector.LENS_FACING_FRONT
@@ -940,6 +944,10 @@ fun MonitorScreen() {
         selectedCameraId = id
         cameraManager.bindCameraById(id, previewView, lifecycleOwner)
     }
+    val onSetRearZoom = { ratio: Float ->
+        rearZoom = ratio
+        cameraManager.setZoomRatio(ratio)
+    }
     val anyActive = recording || monitoring
     val overlayActive = overlayOn && anyActive && overlayEnabled
     var showOverlayConfirm by remember { mutableStateOf(false) }
@@ -1347,6 +1355,8 @@ fun MonitorScreen() {
                                         items = cameraItems,
                                         selectedId = selectedCameraId,
                                         onSelect = onSelectCamera,
+                                        zoom = rearZoom,
+                                        onZoom = onSetRearZoom,
                                     )
                                 }
                                 when {
@@ -1492,6 +1502,8 @@ fun MonitorScreen() {
                             cameraItems = cameraItems,
                             selectedCameraId = selectedCameraId,
                             onSelectCamera = onSelectCamera,
+                            rearZoom = rearZoom,
+                            onSetRearZoom = onSetRearZoom,
                             started = started,
                             onToggleOverlay = onToggleOverlay,
                             onRotateToPortrait = onRotateToPortrait,
@@ -1698,6 +1710,8 @@ internal fun PreviewAndControls(
     cameraItems: List<CameraItem>,
     selectedCameraId: String?,
     onSelectCamera: (String) -> Unit,
+    rearZoom: Float,
+    onSetRearZoom: (Float) -> Unit,
     started: Boolean,
     onToggleOverlay: () -> Unit,
     onRotateToPortrait: () -> Unit,
@@ -1789,6 +1803,8 @@ internal fun PreviewAndControls(
                 cameraItems = cameraItems,
                 selectedCameraId = selectedCameraId,
                 onSelectCamera = onSelectCamera,
+                rearZoom = rearZoom,
+                onSetRearZoom = onSetRearZoom,
                 started = started,
                 overlayOn = overlayOn,
                 overlayEnabled = overlayEnabled,
@@ -1861,6 +1877,8 @@ private fun BottomControlsRow(
     cameraItems: List<CameraItem>,
     selectedCameraId: String?,
     onSelectCamera: (String) -> Unit,
+    rearZoom: Float,
+    onSetRearZoom: (Float) -> Unit,
     started: Boolean,
     overlayOn: Boolean,
     overlayEnabled: Boolean,
@@ -1880,6 +1898,8 @@ private fun BottomControlsRow(
                 items = cameraItems,
                 selectedId = selectedCameraId,
                 onSelect = onSelectCamera,
+                zoom = rearZoom,
+                onZoom = onSetRearZoom,
             )
         } else {
             Spacer(Modifier.width(1.dp))
@@ -1957,13 +1977,28 @@ private fun CameraSelectRow(
     items: List<CameraItem>,
     selectedId: String?,
     onSelect: (String) -> Unit,
+    zoom: Float,
+    onZoom: (Float) -> Unit,
 ) {
     Row(
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(8.dp),
     ) {
+        val primaryBackId = items.firstOrNull {
+            it.lensFacing == CameraSelector.LENS_FACING_BACK
+        }?.cameraId
         items.forEach { item ->
-            CameraButton(item = item, isUsed = item.cameraId == selectedId, onSelect = onSelect)
+            if (item.cameraId == primaryBackId) {
+                RearLensButton(
+                    item = item,
+                    isUsed = item.cameraId == selectedId,
+                    zoom = zoom,
+                    onSelect = onSelect,
+                    onZoom = onZoom,
+                )
+            } else {
+                CameraButton(item = item, isUsed = item.cameraId == selectedId, onSelect = onSelect)
+            }
         }
     }
 }
@@ -1973,13 +2008,101 @@ private fun CameraSelectColumn(
     items: List<CameraItem>,
     selectedId: String?,
     onSelect: (String) -> Unit,
+    zoom: Float,
+    onZoom: (Float) -> Unit,
 ) {
     Column(
         verticalArrangement = Arrangement.spacedBy(8.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
+        val primaryBackId = items.firstOrNull {
+            it.lensFacing == CameraSelector.LENS_FACING_BACK
+        }?.cameraId
         items.forEach { item ->
-            CameraButton(item = item, isUsed = item.cameraId == selectedId, onSelect = onSelect)
+            if (item.cameraId == primaryBackId) {
+                RearLensButton(
+                    item = item,
+                    isUsed = item.cameraId == selectedId,
+                    zoom = zoom,
+                    onSelect = onSelect,
+                    onZoom = onZoom,
+                )
+            } else {
+                CameraButton(item = item, isUsed = item.cameraId == selectedId, onSelect = onSelect)
+            }
+        }
+    }
+}
+
+@Composable
+private fun lensPresets(item: CameraItem): List<Float> {
+    val min = item.minZoom.coerceAtLeast(0.1f)
+    val max = item.maxZoom.coerceAtLeast(min)
+    return buildList {
+        if (min < 0.8f) add(min)
+        add(1f)
+        if (max >= 1.99f) add(2f)
+        if (max >= 2.99f) add(3f)
+    }.filter { it >= min - 0.01f && it <= max + 0.01f }
+        .distinctBy { (it * 10).toInt() }
+}
+
+private fun zoomText(ratio: Float): String =
+    if (ratio % 1f < 0.05f) "${ratio.toInt()}x"
+    else String.format(Locale.US, "%.1fx", ratio)
+
+/** 后摄多镜头：点击展开 0.5x/1x/2x/3x，通过 CameraX 变焦切换镜头。 */
+@Composable
+private fun RearLensButton(
+    item: CameraItem,
+    isUsed: Boolean,
+    zoom: Float,
+    onSelect: (String) -> Unit,
+    onZoom: (Float) -> Unit,
+) {
+    val presets = lensPresets(item)
+    var menuOpen by remember { mutableStateOf(false) }
+    val background = if (isUsed) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surface
+    val foreground = if (isUsed) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurface
+    Box {
+        IconButton(
+            onClick = {
+                if (presets.size <= 1) onSelect(item.cameraId) else menuOpen = true
+            },
+            modifier = Modifier
+                .size(CONTROL)
+                .clip(CircleShape)
+                .background(background),
+        ) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(zoomText(zoom), color = foreground, fontSize = 12.sp)
+                if (presets.size > 1) {
+                    Icon(
+                        Icons.Filled.ArrowDropDown,
+                        contentDescription = I18n.t("选择后摄镜头"),
+                        tint = foreground,
+                        modifier = Modifier.size(14.dp),
+                    )
+                }
+            }
+        }
+        DropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
+            presets.forEach { ratio ->
+                DropdownMenuItem(
+                    text = {
+                        Text(
+                            zoomText(ratio),
+                            color = if (ratio == zoom) MaterialTheme.colorScheme.primary
+                            else Color.Unspecified,
+                        )
+                    },
+                    onClick = {
+                        menuOpen = false
+                        onZoom(ratio)
+                        if (!isUsed) onSelect(item.cameraId)
+                    },
+                )
+            }
         }
     }
 }
