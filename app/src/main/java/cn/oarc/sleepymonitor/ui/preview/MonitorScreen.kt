@@ -262,6 +262,8 @@ fun MonitorScreen() {
     val recording = recordState is RecordState.Recording
     val monitoring by MonitorStateBus.monitoring.collectAsState()
     var recordSeconds by remember { mutableLongStateOf(0L) }
+    // 录制会话起点：分片续录时保持不变，用于计时连续累加
+    val sessionStartAt = remember { java.util.concurrent.atomic.AtomicLong(0L) }
     var torchMode by remember { mutableIntStateOf(TORCH_OFF) }
     var overlayOn by remember { mutableStateOf(false) }
     var cameraItems by remember { mutableStateOf<List<CameraItem>>(emptyList()) }
@@ -374,11 +376,17 @@ fun MonitorScreen() {
     LaunchedEffect(recording) {
         if (recording) {
             while (true) {
-                delay(1000)
-                recordSeconds++
+                val start = sessionStartAt.get()
+                recordSeconds = if (start > 0L) {
+                    ((System.currentTimeMillis() - start) / 1000L).coerceAtLeast(0L)
+                } else {
+                    recordSeconds + 1L
+                }
+                delay(500L)
             }
-        } else {
-            recordSeconds = 0
+        } else if (sessionStartAt.get() == 0L) {
+            // 真正结束才归零；分片切换期间 sessionStartAt 仍保留
+            recordSeconds = 0L
         }
     }
 
@@ -471,7 +479,6 @@ fun MonitorScreen() {
         if (sysTriggerActive) systemTriggers.start() else systemTriggers.stop()
         onDispose { systemTriggers.stop() }
     }
-    val sessionStartAt = remember { java.util.concurrent.atomic.AtomicLong(0L) }
     val partStartAt = remember { java.util.concurrent.atomic.AtomicLong(0L) }
     val partIndex = remember { java.util.concurrent.atomic.AtomicInteger(1) }
     val sessionStampRef = remember { java.util.concurrent.atomic.AtomicReference<String?>(null) }

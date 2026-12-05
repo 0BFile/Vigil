@@ -305,7 +305,7 @@ fun HistoryDetailScreen(
         ) {
             runCatching {
                 val mmr = android.media.MediaMetadataRetriever()
-                mmr.setDataSource(context, firstVideoUri)
+                mmr.setDataSource(context, currentVideoUri)
                 val w = mmr.extractMetadata(android.media.MediaMetadataRetriever.METADATA_KEY_VIDEO_WIDTH)
                     ?.toIntOrNull() ?: 0
                 val h = mmr.extractMetadata(android.media.MediaMetadataRetriever.METADATA_KEY_VIDEO_HEIGHT)
@@ -426,8 +426,8 @@ fun HistoryDetailScreen(
             ?: item.location
     }
     // 文件帧率：优先用「总帧数 / 时长」，退化到元数据中的采集帧率
-    val videoFps by androidx.compose.runtime.produceState(initialValue = 0f, key1 = firstVideoUri) {
-        value = if (firstVideoUri == null) 0f else kotlinx.coroutines.withContext(
+    val videoFps by androidx.compose.runtime.produceState(initialValue = 0f, key1 = currentVideoUri) {
+        value = if (currentVideoUri == null) 0f else kotlinx.coroutines.withContext(
             kotlinx.coroutines.Dispatchers.IO,
         ) {
             runCatching {
