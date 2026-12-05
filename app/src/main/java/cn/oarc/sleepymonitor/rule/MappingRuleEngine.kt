@@ -49,13 +49,19 @@ class MappingRuleEngine(
      * 事件入口：type 为触发组件 id（motion / human / audio / accel / monitor_start / …）。
      * @return 实际执行了动作的卡片数量
      */
-    fun onEvent(type: String, label: String, cards: List<MappingCard>): Int {
+    fun onEvent(
+        type: String,
+        label: String,
+        cards: List<MappingCard>,
+        extras: Map<String, Any?> = emptyMap(),
+    ): Int {
         if (!enabled) return 0
         val now = System.currentTimeMillis()
         var firedCards = 0
         cards.forEach { card ->
             if (!card.enabled) return@forEach
             if (card.triggerIds.isEmpty() || type !in card.triggerIds) return@forEach
+            if (!targetMatches(card, type, extras)) return@forEach
             if (now - (lastFiredAt[card.id] ?: 0L) < DEBOUNCE_MS) return@forEach
             if (!conditionsSatisfied(card, now)) {
                 Log.i(TAG, "card=${card.name} trigger=$type conditions not satisfied")
@@ -85,6 +91,18 @@ class MappingRuleEngine(
             if (executed > 0) firedCards++
         }
         return firedCards
+    }
+
+    private fun targetMatches(
+        card: MappingCard,
+        type: String,
+        extras: Map<String, Any?>,
+    ): Boolean {
+        if (type !in PING_TYPES) return true
+        val eventTarget = extras["target"]?.toString() ?: return true
+        val host = card.param(SEC_TRIGGER, type, "host").trim()
+        val expected = if (host.isBlank()) "global" else "card:${card.id}:$type"
+        return eventTarget == expected
     }
 
     private fun actionParams(card: MappingCard, actionId: String): Map<String, String> =
@@ -151,5 +169,6 @@ class MappingRuleEngine(
         )
         private const val DEBOUNCE_MS = 800L
         private const val CONDITION_WINDOW_MS = 3000L
+        private val PING_TYPES = setOf("ping_lost", "ping_online")
     }
 }

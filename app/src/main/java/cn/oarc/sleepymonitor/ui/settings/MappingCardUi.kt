@@ -161,6 +161,11 @@ private fun paramSpecs(section: String, id: String): List<ParamSpec> = when (sec
         "accel" -> listOf(ParamSpec("dur", I18n.t("持续时间(ms)")), ParamSpec("g", I18n.t("灵敏度(m/s²)")))
         "battery_low", "battery_high" -> listOf(ParamSpec("percent", I18n.t("电量(%)")))
         "record_duration" -> listOf(ParamSpec("minutes", I18n.t("时长(分钟)")))
+        "ping_lost", "ping_online" -> listOf(
+            ParamSpec("host", I18n.t("监测地址"), false, I18n.t("主机名或 IP")),
+            ParamSpec("interval", I18n.t("检测间隔(秒)")),
+            ParamSpec("fails", I18n.t("连续失败次数")),
+        )
         else -> emptyList()
     }
     SEC_MONITOR -> when (id) {
@@ -188,6 +193,9 @@ private fun paramSpecs(section: String, id: String): List<ParamSpec> = when (sec
 }
 
 private fun componentSummary(card: MappingCard, section: String, id: String): String {
+    if (section == SEC_TRIGGER && id in setOf("ping_lost", "ping_online")) {
+        return card.param(section, id, "host")
+    }
     val specs = paramSpecs(section, id)
     if (specs.isEmpty()) return ""
     val parts = specs.mapNotNull { spec ->
@@ -1591,6 +1599,26 @@ private fun ComponentParamDialog(
                     }
                 }
                 onSave(card.withParam(section, componentId, key, v.toString()))
+            },
+            onDismiss = onDismiss,
+        )
+        return
+    }
+
+    // 每个 ping 组件可单独设置监测 IP；留空则沿用全局 IP
+    if (section == SEC_TRIGGER && componentId in setOf("ping_lost", "ping_online")) {
+        PingTargetDialog(
+            host = value("host"),
+            intervalSec = value("interval").toIntOrNull() ?: settings.pingIntervalSec,
+            failCount = value("fails").toIntOrNull() ?: settings.pingFailCount,
+            globalFallback = true,
+            onSave = { host, interval, fails ->
+                onSave(
+                    card
+                        .withParam(section, componentId, "host", host)
+                        .withParam(section, componentId, "interval", interval.toString())
+                        .withParam(section, componentId, "fails", fails.toString()),
+                )
             },
             onDismiss = onDismiss,
         )

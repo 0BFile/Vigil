@@ -1366,6 +1366,7 @@ private fun AlertsGroupPage(
     var ringOpen by remember { mutableStateOf(false) }
     var curlTestOpen by remember { mutableStateOf(false) }
     var sysThresholdEditing by remember { mutableStateOf<String?>(null) }
+    var pingEditing by remember { mutableStateOf<String?>(null) }
     LaunchedEffect(Unit) {
         android.util.Log.d(
             "SM-ALERT",
@@ -1411,44 +1412,6 @@ private fun AlertsGroupPage(
         if (settings.alarmMode == "map") {
             GroupSection(header = null) {
                 ConfigSetsSection(repo, settings, scope)
-            }
-        }
-        Spacer(Modifier.height(16.dp))
-        GroupSection(header = I18n.t("IP 监测")) {
-            SwitchSubRow(
-                I18n.t("使用ping监测IP"),
-                settings.pingEnabled,
-                desc = I18n.t("目标地址 · 检测间隔 · 连续失败次数"),
-            ) { v ->
-                scope.launch { repo.setPingEnabled(v) }
-            }
-            if (settings.pingEnabled) {
-                InputSubBlock(
-                    I18n.t("监测地址"),
-                    settings.pingHost,
-                    { v -> scope.launch { repo.setPingHost(v) } },
-                    I18n.t("主机名或 IP"),
-                )
-                InputSubBlock(
-                    I18n.t("检测间隔(秒)"),
-                    "${settings.pingIntervalSec}",
-                    { v ->
-                        val n = v.toIntOrNull() ?: 30
-                        scope.launch { repo.setPingIntervalSec(n.coerceIn(5, 3600)) }
-                    },
-                    "30",
-                    numericOnly = true,
-                )
-                InputSubBlock(
-                    I18n.t("连续失败次数"),
-                    "${settings.pingFailCount}",
-                    { v ->
-                        val n = v.toIntOrNull() ?: 3
-                        scope.launch { repo.setPingFailCount(n.coerceIn(1, 20)) }
-                    },
-                    "3",
-                    numericOnly = true,
-                )
             }
         }
         when (settings.alarmMode) {
@@ -1577,6 +1540,12 @@ private fun AlertsGroupPage(
                             } else {
                                 I18n.t("0 表示不触发")
                             }
+                        "ping_lost", "ping_online" ->
+                            if (settings.pingEnabled && settings.pingHost.isNotBlank()) {
+                                settings.pingHost
+                            } else {
+                                I18n.t("未设置")
+                            }
                         else -> null
                     }
                     AlertCheckRow(
@@ -1591,6 +1560,8 @@ private fun AlertsGroupPage(
                         onEdit = when (id) {
                             "battery_low", "battery_high", "record_duration" ->
                                 ({ sysThresholdEditing = id })
+                            "ping_lost", "ping_online" ->
+                                ({ pingEditing = id })
                             else -> null
                         },
                     )
@@ -1871,6 +1842,24 @@ private fun AlertsGroupPage(
                 sysThresholdEditing = null
             },
             onDismiss = { sysThresholdEditing = null },
+        )
+    }
+    pingEditing?.let {
+        PingTargetDialog(
+            host = settings.pingHost,
+            intervalSec = settings.pingIntervalSec,
+            failCount = settings.pingFailCount,
+            globalFallback = false,
+            onSave = { host, interval, fails ->
+                scope.launch {
+                    repo.setPingHost(host)
+                    repo.setPingIntervalSec(interval)
+                    repo.setPingFailCount(fails)
+                    repo.setPingEnabled(host.isNotBlank())
+                }
+                pingEditing = null
+            },
+            onDismiss = { pingEditing = null },
         )
     }
 }

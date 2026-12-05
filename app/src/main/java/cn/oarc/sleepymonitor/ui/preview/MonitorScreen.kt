@@ -468,13 +468,43 @@ fun MonitorScreen() {
     DisposableEffect(
         appSettings.pingEnabled, appSettings.pingHost, appSettings.pingIntervalSec,
         appSettings.pingFailCount, appSettings.batteryLowPercent, appSettings.batteryHighPercent,
+        appSettings.mappingCards, appSettings.alarmMode,
     ) {
+        val targets = ArrayList<cn.oarc.sleepymonitor.rule.SystemTriggerMonitor.PingTarget>()
+        if (appSettings.pingEnabled && appSettings.pingHost.isNotBlank()) {
+            targets.add(
+                cn.oarc.sleepymonitor.rule.SystemTriggerMonitor.PingTarget(
+                    key = "global",
+                    host = appSettings.pingHost,
+                    intervalSec = appSettings.pingIntervalSec,
+                    failCount = appSettings.pingFailCount,
+                ),
+            )
+        }
+        if (appSettings.alarmMode == "map") {
+            val cards = cn.oarc.sleepymonitor.data.MappingCard.decodeCached(appSettings.mappingCards)
+            for (card in cards) {
+                if (!card.enabled) continue
+                for (id in listOf("ping_lost", "ping_online")) {
+                    if (id !in card.triggerIds) continue
+                    val host = card.param("trigger", id, "host").trim()
+                    if (host.isBlank()) continue
+                    targets.add(
+                        cn.oarc.sleepymonitor.rule.SystemTriggerMonitor.PingTarget(
+                            key = "card:${card.id}:$id",
+                            host = host,
+                            intervalSec = card.param("trigger", id, "interval")
+                                .toIntOrNull() ?: appSettings.pingIntervalSec,
+                            failCount = card.param("trigger", id, "fails")
+                                .toIntOrNull() ?: appSettings.pingFailCount,
+                        ),
+                    )
+                }
+            }
+        }
         systemTriggers.updateConfig(
             cn.oarc.sleepymonitor.rule.SystemTriggerMonitor.Config(
-                pingEnabled = appSettings.pingEnabled,
-                pingHost = appSettings.pingHost,
-                pingIntervalSec = appSettings.pingIntervalSec,
-                pingFailCount = appSettings.pingFailCount,
+                pingTargets = targets,
                 batteryLowPercent = appSettings.batteryLowPercent,
                 batteryHighPercent = appSettings.batteryHighPercent,
             ),
@@ -1141,6 +1171,10 @@ fun MonitorScreen() {
         mappingEngine.enabled = latestSettings.alarmMode == "map"
         fun fire(type: String, label: String, durMs: Long, extras: Map<String, Any?> = emptyMap(), alertAllowed: Boolean = true) {
             val mode = latestSettings.alarmMode
+            // 映射卡自定义 IP 的 ping 事件只在映射模式下处理，避免切模式瞬间触发全局告警
+            val cardPing = (type == "ping_lost" || type == "ping_online") &&
+                extras["target"]?.toString()?.startsWith("card:") == true
+            if (cardPing && mode != "map") return
             // 触发窗口独立于告警触发项：即使没有勾选该告警触发，帧率切换也应生效
             val holdMs = latestSettings.triggerHoldSeconds.coerceAtLeast(1) * 1000L
             triggerUntil.set(System.currentTimeMillis() + holdMs)
@@ -1169,7 +1203,7 @@ fun MonitorScreen() {
             if (latestSettings.alarmMode == "map") {
                 mappingEngine.enabled = true
                 val cards = cn.oarc.sleepymonitor.data.MappingCard.decodeCached(latestSettings.mappingCards)
-                mappingEngine.onEvent(type, label, cards)
+                mappingEngine.onEvent(type, label, cards, extras)
             } else {
                 mappingEngine.enabled = false
                 engine.onTrigger(type, label)

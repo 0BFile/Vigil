@@ -90,6 +90,64 @@ internal fun ThresholdDialog(
 }
 
 @Composable
+internal fun PingTargetDialog(
+    host: String,
+    intervalSec: Int,
+    failCount: Int,
+    globalFallback: Boolean,
+    onSave: (host: String, intervalSec: Int, failCount: Int) -> Unit,
+    onDismiss: () -> Unit,
+) {
+    var hostText by remember(host) { mutableStateOf(host) }
+    var intervalText by remember(intervalSec) { mutableStateOf(intervalSec.toString()) }
+    var failText by remember(failCount) { mutableStateOf(failCount.toString()) }
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(I18n.t("使用ping监测IP")) },
+        text = {
+            Column {
+                LabeledInputRow(
+                    title = I18n.t("监测地址"),
+                    desc = if (globalFallback) {
+                        I18n.t("留空则使用全局 IP")
+                    } else {
+                        I18n.t("IP 或主机名；留空则不启用")
+                    },
+                    value = hostText,
+                    onValueChange = { hostText = it },
+                )
+                Spacer(Modifier.height(14.dp))
+                LabeledInputRow(
+                    title = I18n.t("检测间隔(秒)"),
+                    desc = I18n.t("5 - 3600 秒"),
+                    value = intervalText,
+                    onValueChange = { intervalText = it.filter(Char::isDigit) },
+                    numericOnly = true,
+                )
+                Spacer(Modifier.height(14.dp))
+                LabeledInputRow(
+                    title = I18n.t("连续失败次数"),
+                    desc = I18n.t("达到该次数后判定为离线"),
+                    value = failText,
+                    onValueChange = { failText = it.filter(Char::isDigit) },
+                    numericOnly = true,
+                )
+            }
+        },
+        confirmButton = {
+            TextButton(onClick = {
+                val interval = (intervalText.toIntOrNull() ?: 30).coerceIn(5, 3600)
+                val fails = (failText.toIntOrNull() ?: 3).coerceIn(1, 20)
+                onSave(hostText.trim(), interval, fails)
+            }) { Text(I18n.t("确定")) }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss) { Text(I18n.t("取消")) }
+        },
+    )
+}
+
+@Composable
 internal fun SystemThresholdDialog(
     type: String,
     value: Int,

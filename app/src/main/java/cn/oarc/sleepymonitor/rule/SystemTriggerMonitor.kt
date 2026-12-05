@@ -28,11 +28,15 @@ class SystemTriggerMonitor(
     private val onEvent: (type: String, label: String, extras: Map<String, Any?>) -> Unit,
 ) {
 
+    data class PingTarget(
+        val key: String,
+        val host: String,
+        val intervalSec: Int = 30,
+        val failCount: Int = 3,
+    )
+
     data class Config(
-        val pingEnabled: Boolean = false,
-        val pingHost: String = "",
-        val pingIntervalSec: Int = 30,
-        val pingFailCount: Int = 3,
+        val pingTargets: List<PingTarget> = emptyList(),
         val batteryLowPercent: Int = 20,
         val batteryHighPercent: Int = 90,
     )
@@ -50,8 +54,15 @@ class SystemTriggerMonitor(
 
     private var lastBatteryPercent = -1
     private var lastBluetoothOn = false
-    private var pingFailStreak = 0
-    private var pingOnline: Boolean? = null
+
+    private data class PingState(
+        var host: String = "",
+        var lastCheckAt: Long = 0L,
+        var fails: Int = 0,
+        var online: Boolean? = null,
+    )
+
+    private val pingStates = java.util.concurrent.ConcurrentHashMap<String, PingState>()
 
     private var receiverRegistered = false
     private var networkCallback: ConnectivityManager.NetworkCallback? = null
@@ -184,31 +195,60 @@ class SystemTriggerMonitor(
         pingJob = scope.launch {
             while (isActive && running) {
                 val cfg = config
-                if (cfg.pingEnabled && cfg.pingHost.isNotBlank()) {
-                    val ok = ActionExecutors.ping(cfg.pingHost)
-                    val wasOnline = pingOnline
+                val targets = cfg.pingTargets
+                val activeKeys = targets.map { it.key }.toSet()
+                pingStates.keys.toList().forEach { key ->
+                    if (key !in activeKeys) pingStates.remove(key)
+                }
+                val now = System.currentTimeMillis()
+                targets.forEach { target ->
+                    if (target.host.isBlank()) return@forEach
+                    val st = pingStates.getOrPut(target.key) { PingState() }
+                    if (st.host != target.host) {
+                        // 目标地址变更后重新判断在线状态
+                        st.host = target.host
+                        st.fails = 0
+                        st.online = null
+                        st.lastCheckAt = 0L
+                    }
+                    val intervalMs = target.intervalSec.coerceIn(5, 3600) * 1000L
+                    if (st.lastCheckAt != 0L && now - st.lastCheckAt < intervalMs) {
+                        return@forEach
+                    }
+                    st.lastCheckAt = now
+                    val ok = ActionExecutors.ping(target.host)
+                    val wasOnline = st.online
                     if (ok) {
-                        pingFailStreak = 0
+                        st.fails = 0
                         if (wasOnline == false) {
-                            pingOnline = true
-                            emit("ping_online", I18n.t("IP 恢复在线"), mapOf("host" to cfg.pingHost))
+                            st.online = true
+                            emit(
+                                "ping_online",
+                                I18n.t("IP 恢复在线"),
+                                mapOf("host" to target.host, "target" to target.key),
+                            )
+                        } else {
+                            st.online = true
                         }
                     } else {
-                        pingFailStreak++
+                        st.fails++
                         if (wasOnline != false &&
-                            pingFailStreak >= cfg.pingFailCount.coerceAtLeast(1)
+                            st.fails >= target.failCount.coerceAtLeast(1)
                         ) {
-                            pingOnline = false
+                            st.online = false
                             emit(
                                 "ping_lost",
                                 I18n.t("IP 变为离线"),
-                                mapOf("host" to cfg.pingHost, "fails" to pingFailStreak),
+                                mapOf(
+                                    "host" to target.host,
+                                    "target" to target.key,
+                                    "fails" to st.fails,
+                                ),
                             )
                         }
                     }
-                    pingOnline = if (ok) true else pingOnline
                 }
-                delay(config.pingIntervalSec.coerceIn(5, 3600) * 1000L)
+                delay(1000L)
             }
         }
     }
