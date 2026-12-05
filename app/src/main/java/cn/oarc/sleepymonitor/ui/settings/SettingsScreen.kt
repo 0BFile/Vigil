@@ -816,37 +816,10 @@ private fun SamplingGroupPage(
                 SwitchSubRow(I18n.t("高温自动降帧"), settings.highTempReduce) { v ->
                     scope.launch { repo.setHighTempReduce(v) }
                 }
-                SwitchSubRow(I18n.t("启用 IP 监测(ping)"), settings.pingEnabled) { v ->
-                    scope.launch { repo.setPingEnabled(v) }
-                }
-                if (settings.pingEnabled) {
-                    InputSubBlock(
-                        I18n.t("监测地址"),
-                        settings.pingHost,
-                        { v -> scope.launch { repo.setPingHost(v) } },
-                        I18n.t("主机名或 IP"),
-                    )
-                    InputSubBlock(
-                        I18n.t("检测间隔(秒)"),
-                        "${settings.pingIntervalSec}",
-                        { v ->
-                            val n = v.toIntOrNull() ?: 30
-                            scope.launch { repo.setPingIntervalSec(n.coerceIn(5, 3600)) }
-                        },
-                        "30",
-                        numericOnly = true,
-                    )
-                    InputSubBlock(
-                        I18n.t("连续失败次数"),
-                        "${settings.pingFailCount}",
-                        { v ->
-                            val n = v.toIntOrNull() ?: 3
-                            scope.launch { repo.setPingFailCount(n.coerceIn(1, 20)) }
-                        },
-                        "3",
-                        numericOnly = true,
-                    )
-                }
+                SubRow(
+                    title = I18n.t("curl测试"),
+                    onClick = { testDialog = "curltest" },
+                )
                 SubRow(
                     title = I18n.t("ping测试"),
                     onClick = { testDialog = "ping" },
@@ -866,6 +839,7 @@ private fun SamplingGroupPage(
     }
 
     when (testDialog) {
+        "curltest" -> NetworkTestDialog(I18n.t("curl 测试"), settings.curlUrl, "curl") { testDialog = null }
         "ping" -> NetworkTestDialog(I18n.t("ping 测试"), "www.example.com", "ping") { testDialog = null }
         else -> if (testDialog != null) {
             RealTimeTestDialog(type = testDialog!!, onClose = { testDialog = null })
@@ -1437,6 +1411,44 @@ private fun AlertsGroupPage(
         if (settings.alarmMode == "map") {
             GroupSection(header = null) {
                 ConfigSetsSection(repo, settings, scope)
+            }
+        }
+        Spacer(Modifier.height(16.dp))
+        GroupSection(header = I18n.t("IP 监测")) {
+            SwitchSubRow(
+                I18n.t("使用ping监测IP"),
+                settings.pingEnabled,
+                desc = I18n.t("目标地址 · 检测间隔 · 连续失败次数"),
+            ) { v ->
+                scope.launch { repo.setPingEnabled(v) }
+            }
+            if (settings.pingEnabled) {
+                InputSubBlock(
+                    I18n.t("监测地址"),
+                    settings.pingHost,
+                    { v -> scope.launch { repo.setPingHost(v) } },
+                    I18n.t("主机名或 IP"),
+                )
+                InputSubBlock(
+                    I18n.t("检测间隔(秒)"),
+                    "${settings.pingIntervalSec}",
+                    { v ->
+                        val n = v.toIntOrNull() ?: 30
+                        scope.launch { repo.setPingIntervalSec(n.coerceIn(5, 3600)) }
+                    },
+                    "30",
+                    numericOnly = true,
+                )
+                InputSubBlock(
+                    I18n.t("连续失败次数"),
+                    "${settings.pingFailCount}",
+                    { v ->
+                        val n = v.toIntOrNull() ?: 3
+                        scope.launch { repo.setPingFailCount(n.coerceIn(1, 20)) }
+                    },
+                    "3",
+                    numericOnly = true,
+                )
             }
         }
         when (settings.alarmMode) {

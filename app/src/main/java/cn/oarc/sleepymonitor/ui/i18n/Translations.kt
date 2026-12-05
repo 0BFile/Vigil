@@ -282,6 +282,8 @@ val ZH_EN: Map<String, String> = mapOf(
     "高温" to "HOT",
     "高温自动降帧" to "Auto frame-drop when hot",
     "启用 IP 监测(ping)" to "Enable IP monitoring (ping)",
+    "使用ping监测IP" to "Monitor IP with ping",
+    "目标地址 · 检测间隔 · 连续失败次数" to "Target host · check interval · consecutive failures",
     "监测地址" to "Monitor host",
     "主机名或 IP" to "Hostname or IP",
     "检测间隔(秒)" to "Check interval (s)",
