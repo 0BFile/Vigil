@@ -32,6 +32,13 @@ data class HistoryPart(
     val epochSec: Long,
 )
 
+/** 日志中的分片点；sec 为相对录制起点的秒数，fps 为下一分片的实际帧率 */
+data class HistorySplit(
+    val sec: Int,
+    val fps: Int,
+    val reason: String,
+)
+
 data class HistoryItem(
     val id: Long,
     val videoId: Long = -1L,
@@ -46,6 +53,10 @@ data class HistoryItem(
     val locations: List<HistoryLocation> = emptyList(),
     /** 同一次录制的所有视频分片（按时长/大小/帧率切换拆分） */
     val parts: List<HistoryPart> = emptyList(),
+    /** 第一段录制的实际帧率 */
+    val initialFps: Int = 0,
+    /** 分片点（事件列表用分隔线展示） */
+    val splits: List<HistorySplit> = emptyList(),
 ) {
     val sizeText: String
         get() {
@@ -92,6 +103,8 @@ object HistoryRepository {
         val durationMs: Long,
         val events: List<HistoryEvent>,
         val locations: List<HistoryLocation> = emptyList(),
+        val initialFps: Int = 0,
+        val splits: List<HistorySplit> = emptyList(),
     )
 
     private val evTokenRegex = Regex("""(\w+)=(?:"([^"]*)"|(\S+))""")
@@ -237,6 +250,8 @@ object HistoryRepository {
                 events = log.events,
                 startEpochSec = log.epochStart,
                 locations = locations,
+                initialFps = log.initialFps,
+                splits = log.splits,
                 parts = matchedParts.map {
                     HistoryPart(
                         videoId = it.id,
@@ -294,6 +309,8 @@ object HistoryRepository {
         val merged = mergeAdjacent(real, mergeGaps)
 
         val locations = parseLocations(lines)
+        val initialFps = parseInitialFps(lines)
+        val splits = parseSplits(lines)
 
         val endLine = lines.lastOrNull { it.startsWith("END ") }
         if (endLine != null) {
@@ -327,7 +344,27 @@ object HistoryRepository {
 
         DiagLog.recordParse(context, f.name, invalid + torn, torn, invalid, problems)
         val end = if (durationMs > 0) start + durationMs / 1000L else start + f.lastModified() / 1000L % 60
-        return LogEntry(f, start, end, durationMs, events, locations)
+        return LogEntry(f, start, end, durationMs, events, locations, initialFps, splits)
+    }
+
+    private fun parseInitialFps(lines: List<String>): Int =
+        lines.firstOrNull { it.startsWith("FPS ") }
+            ?.let { line ->
+                Regex("""\bvalue=(\d+)""").find(line)?.groupValues?.get(1)?.toIntOrNull()
+            } ?: 0
+
+    private fun parseSplits(lines: List<String>): List<HistorySplit> {
+        return lines.mapNotNull { line ->
+            if (!line.startsWith("SPLIT ")) return@mapNotNull null
+            val t = Regex("""\bt=(\S+)""").find(line)?.groupValues?.get(1)
+                ?: return@mapNotNull null
+            val fps = Regex("""\bfps=(\d+)""").find(line)?.groupValues?.get(1)?.toIntOrNull() ?: 0
+            val reason = Regex("""\breason=(?:"([^"]*)"|(\S+))""").find(line)?.let { m ->
+                m.groupValues[1].ifEmpty { m.groupValues[2] }
+            } ?: ""
+            val sec = ClockFmt.clockToMs(t)?.let { (it / 1000L).toInt() } ?: 0
+            HistorySplit(sec, fps, reason)
+        }.sortedBy { it.sec }
     }
 
     /** 解析 LOC 行（可带 t=HH:MM:SS 相对时间），按时间排序并去重 */

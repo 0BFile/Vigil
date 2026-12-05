@@ -494,6 +494,10 @@ fun MonitorScreen() {
         sessionStampRef.set(FileHelper.sessionStamp(now))
     }
 
+    /** 当前抽帧值对应的实际录制帧率（上限为用户设置的最大帧率）。 */
+    fun currentFps(skip: Int): Int =
+        minOf(latestSettings.fpsMax.coerceIn(1, 60), (30 / skip.coerceAtLeast(1)).coerceIn(1, 30))
+
     // 触发窗口变化时切换抽帧：录制中会结束当前片段并以新帧率接续（有最小片段保护）
     fun applyTriggerFps() {
         val s = latestSettings
@@ -512,13 +516,18 @@ fun MonitorScreen() {
         }
         // 刚开录的片段不切，避免频繁切片；延迟到 1 秒后重试一次
         val age = System.currentTimeMillis() - segmentStartAtRef.get()
-        if (age < 1000L) {
+        if (System.currentTimeMillis() - segmentStartAtRef.get() < 1000L) {
             appScope.launch {
                 delay(1000L - age + 50L)
                 if (System.currentTimeMillis() < triggerUntil.get()) applyTriggerFps()
             }
             return
         }
+        val inTrigger = System.currentTimeMillis() < triggerUntil.get()
+        RecordEventLogger.split(
+            if (inTrigger) I18n.t("触发切帧率") else I18n.t("恢复非触发帧率"),
+            currentFps(target),
+        )
         appliedSkipRef.set(target)
         cameraManager.setRecordFrameSkip(target)
         cameraManager.setRestartPending(true)
@@ -528,7 +537,8 @@ fun MonitorScreen() {
 
     fun startRecordingNow() {
         val s = latestSettings
-        if (sessionStartAt.get() == 0L) beginSession()
+        val firstSegment = sessionStartAt.get() == 0L
+        if (firstSegment) beginSession()
         FileHelper.nomediaWanted = s.hideGallery
         // 录制抽帧：触发窗口内用 frameSkipTrigger，否则用 frameSkipNormal（值越大帧率越低）
         val inTriggerWindow = System.currentTimeMillis() < triggerUntil.get()
@@ -546,6 +556,7 @@ fun MonitorScreen() {
         )
         appliedSkipRef.set(skipNow)
         cameraManager.setRecordFrameSkip(skipNow)
+        if (firstSegment) RecordEventLogger.fps(currentFps(skipNow))
         cameraManager.setRestartPending(false)
         segmentStartAtRef.set(System.currentTimeMillis())
         val stamp = sessionStampRef.get()
@@ -631,6 +642,10 @@ fun MonitorScreen() {
             }
             if (durationSplit || sizeSplit) {
                 segmentRestart = true
+                RecordEventLogger.split(
+                    if (sizeSplit) I18n.t("达到分片大小") else I18n.t("达到分片时长"),
+                    currentFps(appliedSkipRef.get()),
+                )
                 RecordEventLogger.event(
                     "sys",
                     (if (sizeSplit) I18n.t("达到分片大小") else I18n.t("达到分片时长")) +

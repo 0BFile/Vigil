@@ -305,7 +305,7 @@ fun HistoryDetailScreen(
         ) {
             runCatching {
                 val mmr = android.media.MediaMetadataRetriever()
-                mmr.setDataSource(context, currentVideoUri)
+                mmr.setDataSource(context, firstVideoUri)
                 val w = mmr.extractMetadata(android.media.MediaMetadataRetriever.METADATA_KEY_VIDEO_WIDTH)
                     ?.toIntOrNull() ?: 0
                 val h = mmr.extractMetadata(android.media.MediaMetadataRetriever.METADATA_KEY_VIDEO_HEIGHT)
@@ -432,7 +432,7 @@ fun HistoryDetailScreen(
         ) {
             runCatching {
                 val mmr = android.media.MediaMetadataRetriever()
-                mmr.setDataSource(context, firstVideoUri)
+                mmr.setDataSource(context, currentVideoUri)
                 val frames = mmr.extractMetadata(
                     android.media.MediaMetadataRetriever.METADATA_KEY_VIDEO_FRAME_COUNT,
                 )?.toLongOrNull() ?: 0L
@@ -451,6 +451,13 @@ fun HistoryDetailScreen(
             }.getOrDefault(0f)
         }
     }
+
+    // 日志记录了每段录制的实际目标帧率；优先使用它，旧日志回退到容器元数据
+    val loggedFps = remember(item?.initialFps, item?.splits, partIndex) {
+        if (partIndex == 0) item?.initialFps ?: 0
+        else item?.splits?.getOrNull(partIndex - 1)?.fps ?: 0
+    }
+    val displayFps = if (loggedFps > 0) loggedFps.toFloat() else videoFps
 
     val videoBox: @Composable (Modifier) -> Unit = { m ->
         Box(
@@ -491,8 +498,8 @@ fun HistoryDetailScreen(
             add(wallClock)
             if (playback.topShowFps) {
                 add(
-                    if (videoFps > 0f) {
-                        "(" + String.format(java.util.Locale.US, "%.0f fps", videoFps) + ")"
+                    if (displayFps > 0f) {
+                        "(" + String.format(java.util.Locale.US, "%.0f fps", displayFps) + ")"
                     } else {
                         "(-- fps)"
                     },
@@ -582,6 +589,7 @@ fun HistoryDetailScreen(
         EventsSection(
             modifier = m,
             events = item.events,
+            splits = item.splits,
             baseEpochSec = item.startEpochSec,
             timeFormat = playback.eventTimeFormat,
             showDate = playback.eventShowDate,
@@ -949,6 +957,7 @@ private fun ChipsRow(modifier: Modifier = Modifier, chips: List<Pair<String, Str
 private fun EventsSection(
     modifier: Modifier = Modifier,
     events: List<HistoryEvent>,
+    splits: List<HistorySplit>,
     baseEpochSec: Long,
     timeFormat: String,
     showDate: Boolean,
@@ -964,12 +973,26 @@ private fun EventsSection(
     var typeFilter by remember { mutableStateOf(emptySet<String>()) }
 
     val types = remember(events) { events.map { it.type }.distinct().sorted() }
+    val splitEvents = remember(splits) {
+        splits.map { split ->
+            HistoryEvent(
+                label = splitMarkerLabel(split.sec),
+                startSec = split.sec,
+                endSec = split.sec,
+                type = "__split__",
+            )
+        }
+    }
 
-    val visible = remember(events, query, sortMode, typeFilter, timeFormat, baseEpochSec) {
-        val filtered = events
+    val visible = remember(events, splits, query, sortMode, typeFilter, timeFormat, baseEpochSec) {
+        // 分片分隔线只在默认时间正序、无搜索/筛选时显示
+        val includeSplits = query.isBlank() && typeFilter.isEmpty() && sortMode == EventSort.TimeAsc
+        val source = if (includeSplits) events + splitEvents else events
+        val filtered = source
             .filter { typeFilter.isEmpty() || it.type in typeFilter }
             .filter { e ->
-                query.isBlank() ||
+                e.type == "__split__" ||
+                    query.isBlank() ||
                     e.label.contains(query, ignoreCase = true) ||
                     eventTypeLabel(e.type).contains(query, ignoreCase = true) ||
                     eventRangeText(baseEpochSec, e, timeFormat).contains(query, ignoreCase = true)
@@ -1141,17 +1164,54 @@ private fun EventsSection(
                         // 逐项淡入/淡出 + 位移，收起/展开时平滑过渡
                         itemsIndexed(list, key = { i, _ -> "e-$date-$i" }) { _, e ->
                             Box(Modifier.animateItem()) {
-                                EventRow(e, baseEpochSec, timeFormat, showTypeIcon, onEventClick)
+                                if (e.type == "__split__") {
+                                    SplitEventRow(e.label)
+                                } else {
+                                    EventRow(e, baseEpochSec, timeFormat, showTypeIcon, onEventClick)
+                                }
                             }
                         }
                     }
                 }
             } else {
                 items(visible) { e ->
-                    EventRow(e, baseEpochSec, timeFormat, showTypeIcon, onEventClick)
+                    if (e.type == "__split__") {
+                        SplitEventRow(e.label)
+                    } else {
+                        EventRow(e, baseEpochSec, timeFormat, showTypeIcon, onEventClick)
+                    }
                 }
             }
         }
+    }
+}
+
+private fun splitMarkerLabel(sec: Int): String {
+    val h = sec / 3600
+    val m = (sec % 3600) / 60
+    val s = sec % 60
+    val time = if (h > 0) {
+        String.format(java.util.Locale.US, "%02d:%02d:%02d", h, m, s)
+    } else {
+        String.format(java.util.Locale.US, "%02d:%02d", m, s)
+    }
+    return "--------[$time]---------"
+}
+
+@Composable
+private fun SplitEventRow(label: String) {
+    Box(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 16.dp, vertical = 8.dp),
+        contentAlignment = Alignment.Center,
+    ) {
+        Text(
+            text = label,
+            color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.65f),
+            fontSize = 12.sp,
+            fontFamily = FontFamily.Monospace,
+        )
     }
 }
 

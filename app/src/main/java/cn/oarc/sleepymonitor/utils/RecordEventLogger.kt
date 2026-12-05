@@ -125,6 +125,26 @@ object RecordEventLogger {
         }
     }
 
+    /** 记录本段录制的实际帧率（不是事件，不进入事件列表） */
+    fun fps(value: Int) {
+        if (lazyPending) materialize()
+        val f = activeTarget() ?: return
+        runCatching {
+            val elapsed = ClockFmt.msToClock((System.currentTimeMillis() - startMs).coerceAtLeast(0L))
+            f.appendText("FPS t=$elapsed value=$value\n")
+        }
+    }
+
+    /** 记录分片点及下一分片的实际帧率（不是事件，事件列表单独渲染分隔线） */
+    fun split(reason: String, fps: Int) {
+        if (lazyPending) materialize()
+        val f = activeTarget() ?: return
+        runCatching {
+            val elapsed = ClockFmt.msToClock((System.currentTimeMillis() - startMs).coerceAtLeast(0L))
+            f.appendText("SPLIT t=$elapsed fps=$fps reason=${sanitizeLabel(reason)}\n")
+        }
+    }
+
     fun event(type: String, label: String, durMs: Long = 0L, extras: Map<String, Any?> = emptyMap()) {
         if (lazyPending) materialize()
         val f = activeTarget() ?: return
