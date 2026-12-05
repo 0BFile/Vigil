@@ -163,7 +163,6 @@ private val timeFormat = SimpleDateFormat("HH:mm:ss", Locale.getDefault())
 private const val TORCH_OFF = 0
 private const val TORCH_ON = 1
 private const val TORCH_AUTO = 2
-private const val TRIGGER_WINDOW_MS = 5000L
 
 private const val LOC_TAG = "SM-LOC"
 
@@ -519,7 +518,7 @@ fun MonitorScreen() {
         FileHelper.nomediaWanted = s.hideGallery
         // 录制抽帧：触发窗口内用 frameSkipTrigger，否则用 frameSkipNormal（值越大帧率越低）
         val inTriggerWindow = System.currentTimeMillis() < triggerUntil.get()
-        val skipNow = if (segmentRestart && appliedSkipRef.get() > 0) {
+        val skipNow = if (segmentRestart && s.triggerFpsSwitch && appliedSkipRef.get() > 0) {
             appliedSkipRef.get()
         } else if (s.triggerFpsSwitch && inTriggerWindow) {
             s.frameSkipTrigger
@@ -1032,12 +1031,13 @@ fun MonitorScreen() {
         fun fire(type: String, label: String, durMs: Long, extras: Map<String, Any?> = emptyMap(), alertAllowed: Boolean = true) {
             val mode = latestSettings.alarmMode
             if (mode != "map" && type !in s.alertTriggers) return
-            // 进入触发态窗口，抽帧率切到「触发时抽帧」
-            triggerUntil.set(System.currentTimeMillis() + TRIGGER_WINDOW_MS)
+            // 进入触发态窗口，抽帧率切到「触发时抽帧」；时长由设置决定（默认 10 秒）
+            val holdMs = latestSettings.triggerHoldSeconds.coerceAtLeast(1) * 1000L
+            triggerUntil.set(System.currentTimeMillis() + holdMs)
             applyTriggerFps()
             // 窗口结束后恢复「非触发时抽帧」
             appScope.launch {
-                delay(TRIGGER_WINDOW_MS + 150L)
+                delay(holdMs + 150L)
                 if (System.currentTimeMillis() >= triggerUntil.get()) {
                     applyTriggerFps()
                 }

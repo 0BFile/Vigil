@@ -988,6 +988,17 @@ private fun RecordGroupPage(
                     numericOnly = true,
                     enabled = settings.cameraEnabled,
                 )
+                InputRow(
+                    title = I18n.t("触发后保持时间(秒)"),
+                    value = "${settings.triggerHoldSeconds}",
+                    onValueChange = { v ->
+                        val n = v.toIntOrNull() ?: 10
+                        scope.launch { repo.setTriggerHoldSeconds(n.coerceIn(1, 3600)) }
+                    },
+                    placeholder = I18n.t("正整数，默认 10"),
+                    numericOnly = true,
+                    enabled = settings.cameraEnabled,
+                )
                 // 抽帧大于 1 时的副作用提醒：录制期间预览也会降帧
                 if (settings.frameSkipNormal > 1 || settings.frameSkipTrigger > 1) {
                     val recordingFps = minOf(
@@ -1007,7 +1018,8 @@ private fun RecordGroupPage(
                     scope.launch { repo.setTriggerFpsSwitch(v) }
                 }
                 Text(
-                    text = I18n.t("说明：录制时每 X 个画面只录 1 个（降低录制帧率），值越大存储占用越小；检测触发后 5 秒内使用「触发时抽帧」，其余时间使用「非触发时抽帧」"),
+                    text = I18n.t("说明：录制时每 X 个画面只录 1 个（降低录制帧率），值越大存储占用越小；检测触发后保持「触发时抽帧」%d 秒，之后使用「非触发时抽帧」")
+                        .format(settings.triggerHoldSeconds),
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     fontSize = 12.sp,
                     lineHeight = 15.sp,

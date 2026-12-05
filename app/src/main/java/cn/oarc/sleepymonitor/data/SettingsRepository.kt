@@ -121,6 +121,7 @@ val SPLIT_SIZE_MB = intPreferencesKey("split_size_mb")
     val SEEK_STEP = intPreferencesKey("seek_step_sec")
     val PLAYBACK_POSITIONS = stringPreferencesKey("playback_positions")
     val TRIGGER_FPS_SWITCH = booleanPreferencesKey("trigger_fps_switch")
+    val TRIGGER_HOLD_SECONDS = intPreferencesKey("trigger_hold_seconds")
 }
 
 data class AppSettings(
@@ -233,6 +234,8 @@ data class AppSettings(
     val playbackPositions: String = "",
     /** 触发窗口内切换录制帧率（会结束当前片段，默认关闭） */
     val triggerFpsSwitch: Boolean = false,
+    /** 触发结束后保持「触发时抽帧」的秒数，默认 10；必须为正整数 */
+    val triggerHoldSeconds: Int = 10,
 )
 
 class SettingsRepository(private val context: Context) {
@@ -347,6 +350,7 @@ splitSizeMb = p[Keys.SPLIT_SIZE_MB] ?: 2048,
             seekStepSec = (p[Keys.SEEK_STEP] ?: 5).coerceIn(1, 60),
             playbackPositions = p[Keys.PLAYBACK_POSITIONS] ?: "",
             triggerFpsSwitch = p[Keys.TRIGGER_FPS_SWITCH] ?: false,
+            triggerHoldSeconds = (p[Keys.TRIGGER_HOLD_SECONDS] ?: 10).coerceAtLeast(1),
         )
     }
 
@@ -401,6 +405,10 @@ splitSizeMb = p[Keys.SPLIT_SIZE_MB] ?: 2048,
 
     suspend fun setTriggerFpsSwitch(v: Boolean) {
         context.dataStore.edit { it[Keys.TRIGGER_FPS_SWITCH] = v }
+    }
+
+    suspend fun setTriggerHoldSeconds(v: Int) {
+        context.dataStore.edit { it[Keys.TRIGGER_HOLD_SECONDS] = v.coerceAtLeast(1) }
     }
 
     suspend fun setEventTimeFormat(v: String) {

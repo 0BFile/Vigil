@@ -115,6 +115,8 @@ class CameraManager(private val context: Context) {
      * 只有真正录制时才降帧，避免空闲预览被抽帧设置拖到极低帧率。
      */
     @Volatile private var sessionUseRecordFps = false
+    /** 当前已绑定会话实际使用的录制抽帧值；用于判断新片段是否需要重建 */
+    @Volatile private var sessionFrameSkip = 1
 
     /** 用户设定的录制帧率范围（设置-画面-帧率范围） */
     private var targetFpsMin: Int = 15
@@ -188,6 +190,7 @@ class CameraManager(private val context: Context) {
 
     fun release() {
         sessionUseRecordFps = false
+        sessionFrameSkip = 1
         // 作废尚未回调的异步绑定
         bindGeneration.incrementAndGet()
         if (activeRecording != null) {
@@ -244,13 +247,21 @@ class CameraManager(private val context: Context) {
     }
 
     fun startRecording(request: RecordRequest) {
-        // 录制前按抽帧重建会话（仅当确实需要降帧），空闲预览不受影响
-        if (recordFrameSkip > 1 && !sessionUseRecordFps) {
+        // 录制前确保会话帧率与当前抽帧值一致；空闲预览不受影响。
+        // 分片续录时 sessionUseRecordFps 可能仍为 true，但抽帧值可能已经切回非触发值，
+        // 因此必须比较实际抽帧值，不能只看 sessionUseRecordFps。
+        val wantFpsSession = recordFrameSkip > 1
+        val sessionMatches = if (wantFpsSession) {
+            sessionUseRecordFps && sessionFrameSkip == recordFrameSkip
+        } else {
+            !sessionUseRecordFps
+        }
+        if (!sessionMatches) {
             val pv = lastPreviewView
             val owner = lastLifecycleOwner
             val p = provider
             if (pv != null && owner != null && p != null) {
-                sessionUseRecordFps = true
+                sessionUseRecordFps = wantFpsSession
                 runCatching { rebind(p, pv, owner) }
             }
         }
@@ -520,6 +531,7 @@ class CameraManager(private val context: Context) {
                     analysis,
                 )
             }
+            sessionFrameSkip = if (sessionUseRecordFps) recordFrameSkip else 1
             if (torchOn) camera?.cameraControl?.enableTorch(true)
             applyZoomIfPossible()
         } catch (_: Exception) {

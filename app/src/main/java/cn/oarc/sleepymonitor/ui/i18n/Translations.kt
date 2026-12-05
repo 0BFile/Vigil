@@ -110,10 +110,12 @@ val ZH_EN: Map<String, String> = mapOf(
     "每X个画面只取1个，0=不监测" to "Take 1 of every X frames; 0 = off",
     "非触发时抽帧" to "Frame skip when idle",
     "触发时抽帧" to "Frame skip when triggered",
+    "触发后保持时间(秒)" to "Hold time after trigger (s)",
+    "正整数，默认 10" to "Positive integer, default 10",
     "预设：6" to "Default: 6",
     "预设：1" to "Default: 1",
-    "说明：录制时每 X 个画面只录 1 个（降低录制帧率），值越大存储占用越小；检测触发后 5 秒内使用「触发时抽帧」，其余时间使用「非触发时抽帧」"
-        to "Note: while recording, 1 of every X frames is kept (recording frame rate drops), so larger values use less storage; the triggered rate is used for 5s after a detection, otherwise the idle rate.",
+    "说明：录制时每 X 个画面只录 1 个（降低录制帧率），值越大存储占用越小；检测触发后保持「触发时抽帧」%d 秒，之后使用「非触发时抽帧」"
+        to "Note: while recording, 1 of every X frames is kept (recording frame rate drops), so larger values use less storage; the triggered rate is held for %d seconds after a detection, then the idle rate is used.",
     "仅录音开始" to "Audio-only recording started",
     "分离录音开始" to "Separate audio recording started",
     "达到最长录制时间" to "Max recording time reached",
