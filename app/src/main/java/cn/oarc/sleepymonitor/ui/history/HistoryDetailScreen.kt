@@ -590,6 +590,8 @@ fun HistoryDetailScreen(
             modifier = m,
             events = item.events,
             splits = item.splits,
+            initialFps = item.initialFps,
+            durationSec = item.durationSec,
             baseEpochSec = item.startEpochSec,
             timeFormat = playback.eventTimeFormat,
             showDate = playback.eventShowDate,
@@ -958,6 +960,8 @@ private fun EventsSection(
     modifier: Modifier = Modifier,
     events: List<HistoryEvent>,
     splits: List<HistorySplit>,
+    initialFps: Int,
+    durationSec: Int,
     baseEpochSec: Long,
     timeFormat: String,
     showDate: Boolean,
@@ -973,15 +977,54 @@ private fun EventsSection(
     var typeFilter by remember { mutableStateOf(emptySet<String>()) }
 
     val types = remember(events) { events.map { it.type }.distinct().sorted() }
-    val splitEvents = remember(splits) {
-        splits.map { split ->
-            HistoryEvent(
-                label = splitMarkerLabel(split.sec),
-                startSec = split.sec,
-                endSec = split.sec,
-                type = "__split__",
-            )
+    val splitEvents = remember(splits, initialFps, durationSec) {
+        if (splits.isEmpty()) return@remember emptyList()
+        val starts = ArrayList<Int>(splits.size + 1)
+        val fpsList = ArrayList<Int>(splits.size + 1)
+        starts.add(0)
+        fpsList.add(initialFps)
+        splits.forEach { split ->
+            starts.add(split.sec)
+            fpsList.add(split.fps)
         }
+        val high = fpsList.filter { it > 0 }.maxOrNull() ?: 0
+        val out = mutableListOf<HistoryEvent>()
+
+        // 低帧率区间：左=低帧率开始（或录制开始），右=高帧率开始（或录制结束）
+        if (high > 0) {
+            fpsList.forEachIndexed { i, fps ->
+                if (fps <= 0 || fps >= high) return@forEachIndexed
+                val start = starts[i]
+                val end = starts.getOrNull(i + 1) ?: durationSec
+                if (end > start) {
+                    out.add(
+                        HistoryEvent(
+                            label = splitRangeLabel(start, end),
+                            startSec = start,
+                            endSec = end,
+                            type = "__split__",
+                        ),
+                    )
+                }
+            }
+        }
+
+        // 时长/大小分片（帧率未变化）保留单点标记
+        var prevFps = if (initialFps > 0) initialFps else splits.firstOrNull()?.fps ?: 0
+        splits.forEach { split ->
+            if (split.fps > 0 && split.fps == prevFps) {
+                out.add(
+                    HistoryEvent(
+                        label = splitTimeLabel(split.sec),
+                        startSec = split.sec,
+                        endSec = split.sec,
+                        type = "__split__",
+                    ),
+                )
+            }
+            prevFps = split.fps
+        }
+        out
     }
 
     val visible = remember(events, splits, query, sortMode, typeFilter, timeFormat, baseEpochSec) {
@@ -1186,7 +1229,7 @@ private fun EventsSection(
     }
 }
 
-private fun splitMarkerLabel(sec: Int): String {
+private fun splitTimeLabel(sec: Int): String {
     val h = sec / 3600
     val m = (sec % 3600) / 60
     val s = sec % 60
@@ -1196,6 +1239,9 @@ private fun splitMarkerLabel(sec: Int): String {
         String.format(java.util.Locale.US, "%02d:%02d", m, s)
     }
 }
+
+private fun splitRangeLabel(startSec: Int, endSec: Int): String =
+    splitTimeLabel(startSec) + " ~ " + splitTimeLabel(endSec)
 
 @Composable
 private fun SplitEventRow(label: String) {
