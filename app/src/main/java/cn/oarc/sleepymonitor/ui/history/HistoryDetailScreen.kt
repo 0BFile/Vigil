@@ -851,9 +851,13 @@ private fun ChipsRow(modifier: Modifier = Modifier, chips: List<Pair<String, Str
             }
         } else {
             chips.forEach { (label, type) ->
-                // 胶囊背景使用该类型的事件图标色；文字按背景亮度自动取黑/白
+                // 胶囊背景使用该类型的事件图标色；文字按 WCAG 对比度取更清晰的黑/白
                 val bg = eventTypeColor(type)
-                val fg = if (bg.luminance() > 0.55f) Color.Black else Color.White
+                val fg = if (contrastRatio(bg, Color.Black) >= contrastRatio(bg, Color.White)) {
+                    Color.Black
+                } else {
+                    Color.White
+                }
                 Box(
                     modifier = Modifier
                         .clip(RoundedCornerShape(50))
@@ -1167,6 +1171,14 @@ private fun eventTypeIcon(type: String): androidx.compose.ui.graphics.vector.Ima
     "accel" -> Icons.Filled.Vibration
     "gyro" -> Icons.Filled.ScreenRotation
     else -> Icons.Filled.Sensors
+}
+
+private fun contrastRatio(a: Color, b: Color): Float {
+    val la = a.luminance()
+    val lb = b.luminance()
+    val lighter = maxOf(la, lb)
+    val darker = minOf(la, lb)
+    return (lighter + 0.05f) / (darker + 0.05f)
 }
 
 private fun eventTypeColor(type: String): Color = when (type) {
