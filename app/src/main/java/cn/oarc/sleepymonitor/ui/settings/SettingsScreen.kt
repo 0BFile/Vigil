@@ -206,7 +206,7 @@ fun SettingsScreen(
         modifier = Modifier
             .fillMaxSize()
             .background(MaterialTheme.colorScheme.background)
-            .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Top)),
+            .windowInsetsPadding(WindowInsets.safeDrawing),
     ) {
         AnimatedContent(
             targetState = openGroup,

@@ -35,7 +35,10 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.displayCutout
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -1240,9 +1243,10 @@ fun MonitorScreen() {
                 Box(modifier = Modifier.fillMaxSize()) {
                 Column(
                     modifier = Modifier
-                        .fillMaxSize()                .background(pvBg()),
+                        .fillMaxSize()
+                        .windowInsetsPadding(WindowInsets.displayCutout)
+                        .background(pvBg()),
                 ) {
-                    Spacer(Modifier.height(CUTOUT_BUFFER))
                     BoxWithConstraints(modifier = Modifier.fillMaxWidth()) {
                         val previewWidth = maxWidth - SIDE_COLUMN_WIDTH * 2
                         val sectionWidth = previewWidth + SIDE_COLUMN_WIDTH * 2
@@ -1351,7 +1355,6 @@ fun MonitorScreen() {
                             .fillMaxWidth()
                             .weight(1f),
                     )
-                     Spacer(Modifier.height(CUTOUT_BUFFER))
                 }
                 if (overlayActive) {
                     OverlayScrim(onTap = {
@@ -1372,7 +1375,9 @@ fun MonitorScreen() {
                 Box(modifier = Modifier.fillMaxSize()) {
                 Column(
                     modifier = Modifier
-                        .fillMaxSize()                .background(pvBg()),
+                        .fillMaxSize()
+                        .windowInsetsPadding(WindowInsets.displayCutout)
+                        .background(pvBg()),
                 ) {
                     BoxWithConstraints(
                         modifier = Modifier
