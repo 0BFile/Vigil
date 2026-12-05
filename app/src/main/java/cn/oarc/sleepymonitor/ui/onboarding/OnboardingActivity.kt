@@ -623,7 +623,7 @@ private fun OtherIntroPage(onComplete: () -> Unit) {
         IntroRow(I18n.t("画面与音频采样设置"), I18n.t("分辨率、帧率、音频采样等采集参数"))
         IntroRow(I18n.t("监测设置"), I18n.t("监测抽帧、触发测试、保活间隔"))
         IntroRow(I18n.t("录制设置"), I18n.t("存储位置、文件命名、分片与循环覆盖"))
-        IntroRow(I18n.t("系统权限设置"), I18n.t("各项权限状态一览与跳转"))
+        IntroRow(I18n.t("应用权限管理"), I18n.t("各项权限状态一览与跳转"))
         IntroRow(I18n.t("关于"), I18n.t("版本号、隐私政策、帮助文档"))
         IntroRow(I18n.t("实验性设置"), I18n.t("RTMP 推流、自动化等前瞻功能"))
         Spacer(Modifier.weight(1f))

@@ -56,12 +56,12 @@ object I18n {
 private val ZH = Strings(
     settings = "设置",
     groupIdTitle = mapOf(
-        "general" to "通用与界面设置",
+        "general" to "通用设置",
         "sampling" to "采样设置",
         "alerts" to "触发与告警设置",
         "record" to "录制设置",
         "playback" to "播放设置",
-        "permissions" to "系统权限设置",
+        "permissions" to "应用权限管理",
         "about" to "关于",
         "experimental" to "实验性设置",
     ),
@@ -98,12 +98,12 @@ private val ZH = Strings(
 private val EN = Strings(
     settings = "Settings",
     groupIdTitle = mapOf(
-        "general" to "General & Interface",
+        "general" to "General",
         "sampling" to "Sampling",
         "alerts" to "Triggers & Alerts",
         "record" to "Recording",
         "playback" to "Playback",
-        "permissions" to "Permissions",
+        "permissions" to "App permissions",
         "about" to "About",
         "experimental" to "Experimental",
     ),
