@@ -751,9 +751,13 @@ private fun SamplingGroupPage(
                     previewFps,
                     (30 / settings.frameSkipTrigger.coerceAtLeast(1)).coerceAtLeast(1),
                 )
+                val recordText =
+                    if (settings.frameSkipNormal <= 0) I18n.t("仅侦测") else "$recordFps FPS"
+                val triggerText =
+                    if (settings.frameSkipTrigger <= 0) I18n.t("仅侦测") else "$triggerFps FPS"
                 Text(
-                    text = I18n.t("实际：预览 %d FPS · 录制 %d FPS（触发时 %d FPS）")
-                        .format(previewFps, recordFps, triggerFps),
+                    text = I18n.t("实际：预览 %d FPS · 录制 %s（触发时 %s）")
+                        .format(previewFps, recordText, triggerText),
                     color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = fpsAlpha),
                     fontSize = 11.sp,
                     lineHeight = 14.sp,
@@ -975,16 +979,20 @@ private fun RecordGroupPage(
                 InputRow(
                     title = I18n.t("非触发时抽帧"),
                     value = "${settings.frameSkipNormal}",
-                    onValueChange = { v -> scope.launch { repo.setFrameSkipNormal(v.toIntOrNull() ?: 6) } },
-                    placeholder = I18n.t("预设：6"),
+                    onValueChange = { v ->
+                        scope.launch { repo.setFrameSkipNormal((v.toIntOrNull() ?: 6).coerceAtLeast(0)) }
+                    },
+                    placeholder = I18n.t("0=仅侦测，预设：6"),
                     numericOnly = true,
                     enabled = settings.cameraEnabled,
                 )
                 InputRow(
                     title = I18n.t("触发时抽帧"),
                     value = "${settings.frameSkipTrigger}",
-                    onValueChange = { v -> scope.launch { repo.setFrameSkipTrigger(v.toIntOrNull() ?: 1) } },
-                    placeholder = I18n.t("预设：1"),
+                    onValueChange = { v ->
+                        scope.launch { repo.setFrameSkipTrigger((v.toIntOrNull() ?: 1).coerceAtLeast(0)) }
+                    },
+                    placeholder = I18n.t("0=仅侦测，预设：1"),
                     numericOnly = true,
                     enabled = settings.cameraEnabled,
                 )
@@ -1000,11 +1008,10 @@ private fun RecordGroupPage(
                     enabled = settings.cameraEnabled,
                 )
                 // 抽帧大于 1 时的副作用提醒：录制期间预览也会降帧
-                if (settings.frameSkipNormal > 1 || settings.frameSkipTrigger > 1) {
-                    val recordingFps = minOf(
-                        (30 / settings.frameSkipNormal.coerceAtLeast(1)).coerceAtLeast(1),
-                        (30 / settings.frameSkipTrigger.coerceAtLeast(1)).coerceAtLeast(1),
-                    )
+                val activeSkips = listOf(settings.frameSkipNormal, settings.frameSkipTrigger)
+                    .filter { it > 0 }
+                if (activeSkips.any { it > 1 }) {
+                    val recordingFps = activeSkips.minOf { (30 / it).coerceAtLeast(1) }
                     Text(
                         text = I18n.t("注意：抽帧大于 1 时，录制期间的预览帧率会降到约 %d FPS（30 ÷ 抽帧数）；空闲预览不受影响")
                             .format(recordingFps),
@@ -1014,7 +1021,16 @@ private fun RecordGroupPage(
                         modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 2.dp, bottom = 6.dp),
                     )
                 }
-                SwitchSubRow(I18n.t("触发时切换录制帧率（会分片）"), settings.triggerFpsSwitch) { v ->
+                if (settings.frameSkipNormal == 0 || settings.frameSkipTrigger == 0) {
+                    Text(
+                        text = I18n.t("抽帧为 0 的时段不存储视频，仅继续侦测。"),
+                        color = Color(0xFFFFB74D),
+                        fontSize = 12.sp,
+                        lineHeight = 15.sp,
+                        modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 2.dp, bottom = 6.dp),
+                    )
+                }
+                SwitchSubRow(I18n.t("触发时切换录制帧率"), settings.triggerFpsSwitch) { v ->
                     scope.launch { repo.setTriggerFpsSwitch(v) }
                 }
                 Text(

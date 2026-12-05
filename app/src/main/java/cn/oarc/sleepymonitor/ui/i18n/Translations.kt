@@ -102,6 +102,12 @@ val ZH_EN: Map<String, String> = mapOf(
         "Note: when frame skipping is above 1, preview drops to about %d FPS while recording (30 ÷ skip); idle preview is unaffected",
     "实际：预览 %d FPS · 录制 %d FPS（触发时 %d FPS）" to
         "Actual: preview %d FPS · recording %d FPS (trigger %d FPS)",
+    "实际：预览 %d FPS · 录制 %s（触发时 %s）" to
+        "Actual: preview %d FPS · recording %s (trigger %s)",
+    "仅侦测" to "Detect only",
+    "触发切帧率" to "Trigger: switch frame rate",
+    "恢复非触发帧率" to "Back to idle frame rate",
+    "暂停录制（仅侦测）" to "Recording paused (detect only)",
     "监测画面范围" to "Monitoring area",
     "全（预览界面框划）" to "All (drag on preview)",
     "全" to "All",
@@ -112,8 +118,9 @@ val ZH_EN: Map<String, String> = mapOf(
     "触发时抽帧" to "Frame skip when triggered",
     "触发后保持时间(秒)" to "Hold time after trigger (s)",
     "正整数，默认 10" to "Positive integer, default 10",
-    "预设：6" to "Default: 6",
-    "预设：1" to "Default: 1",
+    "0=仅侦测，预设：6" to "0 = detect only, default 6",
+    "0=仅侦测，预设：1" to "0 = detect only, default 1",
+    "抽帧为 0 的时段不存储视频，仅继续侦测。" to "Intervals with frame skip 0 are not recorded; detection continues.",
     "说明：录制时每 X 个画面只录 1 个（降低录制帧率），值越大存储占用越小；检测触发后保持「触发时抽帧」%d 秒，之后使用「非触发时抽帧」"
         to "Note: while recording, 1 of every X frames is kept (recording frame rate drops), so larger values use less storage; the triggered rate is held for %d seconds after a detection, then the idle rate is used.",
     "仅录音开始" to "Audio-only recording started",
@@ -725,7 +732,7 @@ val ZH_EN: Map<String, String> = mapOf(
     "在「系统权限设置」逐项查看授权状态并跳转系统设置。电池优化白名单未加入时，后台录像可能被系统中断；「离开应用时的行为」可设为停止或浮窗继续。" to "Check each permission in System permissions and jump to the matching system screen. Without battery-optimisation whitelisting, background recording may be interrupted; the leave-app behaviour can be set to stop or continue via the floating window.",
     "「实验性设置 → 进入调试模式」进入调试页：左侧为视频与控件，右侧为调试面板（日期时间、状态、FPS、设备温度、网络、蓝牙、电量）。结束录制或监测后仍保持调试模式；点左上角 debug 图标、关闭按钮或返回键退出并回到高级页。" to "Experimental → Enter debug mode opens the debug page: video and controls on the left, a debug panel on the right (date/time, status, FPS, device temperature, network, Bluetooth, battery). Stopping recording or monitoring keeps debug mode; tap the debug icon, the close button or Back to exit to the advanced page.",
     "预览黑屏：检查相机权限、是否被其他应用占用，或尝试重新进入预览。没有事件：确认已开始监测且灵敏度合适。找不到录制文件：检查存储位置与相册隐藏设置。后台中断：加入电池优化白名单。帧率偏低：抽帧值越大帧率越低，部分机型相机会话下限约为 8fps。" to "Black preview: check the camera permission, whether another app is using the camera, or re-enter the preview. No events: make sure monitoring is running and sensitivity is suitable. Missing files: check the storage path and gallery-hiding option. Background interruptions: whitelist the app from battery optimisation. Low frame rate: a larger frame-skip lowers it, and some devices cap the capture session at about 8fps.",
-    "触发时切换录制帧率（会分片）" to "Switch recording frame rate while triggered (splits clips)",
+    "触发时切换录制帧率" to "Switch recording frame rate while triggered",
     "搜索事件" to "Search events",
     "时间正序" to "Time ascending",
     "时间倒序" to "Time descending",
@@ -733,5 +740,5 @@ val ZH_EN: Map<String, String> = mapOf(
     "全部类型" to "All types",
     "清除" to "Clear",
     "系统事件" to "System event",
-    "录制参数在「录制设置」：分辨率、时间水印、文件命名、分片与存储位置。抽帧值越大录制帧率越低、占用越小；触发窗口内使用「触发时抽帧」，其余时间使用「非触发时抽帧」。录制中切换帧率需要重建会话，会结束当前片段并接续下一片，因此默认关闭，可在采样设置中开启「触发时切换录制帧率（会分片）」。" to "Recording options live in Recording settings: resolution, timestamp watermark, file naming, segmentation and storage path. A larger frame-skip lowers the recorded frame rate and file size. The trigger frame-skip applies during the trigger window, otherwise the idle frame-skip is used. Changing the rate while recording rebuilds the session, which ends the current clip and starts a new one, so it is off by default; enable 「Switch recording frame rate while triggered」 in Sampling.",
+    "录制参数在「录制设置」：分辨率、时间水印、文件命名、分片与存储位置。抽帧值越大录制帧率越低、占用越小；触发窗口内使用「触发时抽帧」，其余时间使用「非触发时抽帧」。抽帧为 0 表示该时段不存储视频、仅继续侦测。录制中切换帧率需要重建会话，会结束当前片段并接续下一片，因此默认关闭，可在采样设置中开启「触发时切换录制帧率」。" to "Recording options live in Recording settings: resolution, timestamp watermark, file naming, segmentation and storage path. A larger frame-skip lowers the recorded frame rate and file size. The trigger frame-skip applies during the trigger window, otherwise the idle frame-skip is used. A frame skip of 0 means that interval is not recorded and detection continues. Changing the rate while recording rebuilds the session, which ends the current clip and starts a new one, so it is off by default; enable 「Switch recording frame rate while triggered」 in Sampling.",
 )

@@ -168,22 +168,102 @@ fun HistoryDetailScreen(
             listOf((item?.durationSec ?: 0).coerceAtLeast(0))
         }
     }
-    val partStarts = remember(partSeconds) {
+    // 每个分片在会话时间轴上的起点：优先用媒体创建时间，退化到日志中的 SPLIT 时间
+    val partStartSecs = remember(item?.id, parts, partSeconds, item?.startEpochSec, item?.splits) {
+        val positiveSplits = item?.splits.orEmpty().filter { it.fps > 0 }.map { it.sec }
+        val limit = (item?.durationSec ?: 0).coerceAtLeast(0)
         val starts = ArrayList<Int>(partSeconds.size)
-        var acc = 0
-        partSeconds.forEach { d ->
-            starts.add(acc)
-            acc += d
+        var fallback = 0
+        partSeconds.forEachIndexed { i, dur ->
+            val epochStart = if (item != null && item.startEpochSec > 0L) {
+                (parts.getOrNull(i)?.epochSec ?: 0L) - item.startEpochSec
+            } else {
+                null
+            }
+            val candidate = if (i == 0) {
+                epochStart?.toInt()?.takeIf { it in 0..limit } ?: 0
+            } else {
+                epochStart?.toInt()?.takeIf { it in fallback..limit }
+                    ?: positiveSplits.getOrNull(i - 1)
+                    ?: fallback
+            }
+            starts.add(candidate.coerceAtLeast(0))
+            fallback = candidate + dur
         }
         starts
     }
-    val duration = (item?.durationSec ?: 1).coerceAtLeast(1)
+    // 总时长按完整会话时间：视频之间的空档由上一段末帧撑住，不压缩总时长
+    val duration = maxOf(
+        item?.durationSec ?: 1,
+        (partStartSecs.lastOrNull() ?: 0) + (partSeconds.lastOrNull() ?: 0),
+    ).coerceAtLeast(1)
     var partIndex by remember(item?.id) { mutableIntStateOf(0) }
     var pendingSeekSec by remember(item?.id) { mutableIntStateOf(-1) }
+    // 空档冻结：停在上一段末帧，但时间轴继续走到下一段开始
+    var frozen by remember(item?.id) { mutableStateOf(false) }
+    var gapHold by remember(item?.id) { mutableStateOf(false) }
+    var gapUntilSec by remember(item?.id) { mutableIntStateOf(0) }
+    // 开头空档：结束时直接开始当前分片，而不是跳到下一片
+    var gapLeadsIntoCurrent by remember(item?.id) { mutableStateOf(false) }
     val firstVideoUri = partUris.firstOrNull()
     val currentVideoUri = partUris.getOrNull(partIndex)
     val videoView = remember { VideoView(context) }
     var prepared by remember { mutableStateOf(false) }
+
+    fun partEndSec(i: Int): Int =
+        (partStartSecs.getOrElse(i) { 0 } + partSeconds.getOrElse(i) { 0 })
+            .coerceIn(0, duration)
+
+    /** 停在 fromPart 的末帧，直到 untilSec（会话时间） */
+    fun enterGapHold(fromPart: Int, untilSec: Int, atSec: Int = partEndSec(fromPart)) {
+        if (fromPart !in partUris.indices) return
+        val end = partEndSec(fromPart)
+        frozen = true
+        gapHold = true
+        gapLeadsIntoCurrent = false
+        gapUntilSec = untilSec.coerceIn(end, duration)
+        positionFraction = (atSec.coerceIn(end, duration).toFloat() / duration).coerceIn(0f, 1f)
+        runCatching { videoView.pause() }
+        if (fromPart != partIndex) {
+            pendingSeekSec = partSeconds.getOrElse(fromPart) { 0 }
+            partIndex = fromPart
+        } else if (prepared) {
+            // 不使用精确末尾，避免部分机型 seek 到末尾后黑屏
+            runCatching { videoView.seekTo(partSeconds.getOrElse(fromPart) { 0 } * 1000) }
+        } else {
+            pendingSeekSec = partSeconds.getOrElse(fromPart) { 0 }
+        }
+    }
+
+    fun finishGapHold() {
+        gapHold = false
+        if (gapLeadsIntoCurrent) {
+            gapLeadsIntoCurrent = false
+            frozen = false
+            pendingSeekSec = 0
+            return
+        }
+        val next = partIndex + 1
+        if (next < partUris.size) {
+            frozen = false
+            pendingSeekSec = 0
+            partIndex = next
+        } else if (loopState.value) {
+            frozen = false
+            if (partUris.size <= 1) {
+                runCatching { videoView.seekTo(0) }
+                pendingSeekSec = -1
+            } else {
+                pendingSeekSec = 0
+                partIndex = 0
+            }
+            positionFraction = 0f
+            playing = true
+        } else {
+            frozen = false
+            playing = false
+        }
+    }
 
     LaunchedEffect(currentVideoUri, partIndex) {
         prepared = false
@@ -204,11 +284,22 @@ fun HistoryDetailScreen(
                 prepared = true
             }
             videoView.setOnCompletionListener {
+                if (frozen && gapHold) return@setOnCompletionListener
+                val end = partEndSec(partIndex)
                 val next = partIndex + 1
                 if (next < partUris.size) {
-                    // 同一次录制的下一个分片：自动接续播放
-                    pendingSeekSec = -1
-                    partIndex = next
+                    // 同一次录制的下一个分片：中间有空档则先冻结末帧
+                    val nextStart = partStartSecs.getOrNull(next) ?: end
+                    if (nextStart > end + 1) {
+                        enterGapHold(partIndex, nextStart)
+                    } else {
+                        frozen = false
+                        pendingSeekSec = -1
+                        partIndex = next
+                    }
+                } else if (duration > end + 1) {
+                    // 末尾空档：保持最后一帧直到会话结束
+                    enterGapHold(partIndex, duration)
                 } else if (loopState.value) {
                     if (partUris.size <= 1) {
                         videoView.seekTo(0)
@@ -233,14 +324,35 @@ fun HistoryDetailScreen(
         val it = item ?: return@LaunchedEffect
         val saved = playbackPositionOf(playback.playbackPositions, it.id)
         if (saved > 0 && saved < duration - 1) {
-            val idx = partStarts.indexOfLast { it <= saved }.coerceAtLeast(0)
-            val rel = (saved - partStarts[idx]).coerceAtLeast(0)
             positionFraction = (saved.toFloat() / duration.toFloat()).coerceIn(0f, 1f)
-            if (idx == partIndex) {
-                videoView.seekTo(rel * 1000)
+            val firstStart = partStartSecs.firstOrNull() ?: 0
+            if (saved < firstStart) {
+                // 第一个视频开始前：冻结第一帧等到视频开始
+                frozen = true
+                gapHold = true
+                gapLeadsIntoCurrent = true
+                gapUntilSec = firstStart
+                pendingSeekSec = 0
+                if (partIndex != 0) partIndex = 0 else if (prepared) videoView.seekTo(0)
             } else {
-                pendingSeekSec = rel
-                partIndex = idx
+                val idx = partStartSecs.indexOfLast { it <= saved }.coerceAtLeast(0)
+                val start = partStartSecs.getOrElse(idx) { 0 }
+                val end = partEndSec(idx)
+                val nextStart = partStartSecs.getOrNull(idx + 1) ?: duration
+                if (saved > end && saved < nextStart) {
+                    enterGapHold(idx, nextStart, saved)
+                } else {
+                    frozen = false
+                    gapHold = false
+                    gapLeadsIntoCurrent = false
+                    val rel = (saved - start).coerceAtLeast(0)
+                    if (idx == partIndex) {
+                        videoView.seekTo(rel * 1000)
+                    } else {
+                        pendingSeekSec = rel
+                        partIndex = idx
+                    }
+                }
             }
         }
         restoredPosition = true
@@ -249,9 +361,24 @@ fun HistoryDetailScreen(
     LaunchedEffect(prepared, playback.autoPlay) {
         if (prepared && playback.autoPlay) playing = true
     }
-    LaunchedEffect(playing, prepared) {
+    LaunchedEffect(playing, prepared, frozen) {
         if (!prepared) return@LaunchedEffect
-        if (playing) videoView.start() else videoView.pause()
+        if (playing && !frozen) videoView.start() else videoView.pause()
+    }
+    // 空档期间：画面停在上一段末帧，进度按会话时间继续走到下一段开始
+    LaunchedEffect(gapHold, playing, speed) {
+        if (!gapHold || !playing) return@LaunchedEffect
+        while (gapHold && playing) {
+            delay(100)
+            val target = gapUntilSec.toFloat()
+            val next = positionFraction * duration + 0.1f * speed.toFloat()
+            if (next >= target) {
+                positionFraction = (target / duration).coerceIn(0f, 1f)
+                finishGapHold()
+                break
+            }
+            positionFraction = (next / duration).coerceIn(0f, 1f)
+        }
     }
     // 倍速 / 静音即时生效
     LaunchedEffect(speed) {
@@ -272,7 +399,7 @@ fun HistoryDetailScreen(
         while (playback.rememberPosition && playing && prepared) {
             delay(5000)
             val it = item ?: break
-            val global = partStarts.getOrElse(partIndex) { 0 } + videoView.currentPosition / 1000
+            val global = (positionFraction * duration).toInt().coerceIn(0, duration)
             settingsRepo.savePlaybackPosition(it.id, global)
         }
     }
@@ -281,15 +408,16 @@ fun HistoryDetailScreen(
             if (playback.rememberPosition && prepared) {
                 val it = item
                 if (it != null) {
-                    val global = partStarts.getOrElse(partIndex) { 0 } + videoView.currentPosition / 1000
+                    val global = (positionFraction * duration).toInt().coerceIn(0, duration)
                     settingsRepo.savePlaybackPositionAsync(it.id, global)
                 }
             }
         }
     }
-    LaunchedEffect(playing, prepared, partIndex) {
+    LaunchedEffect(playing, prepared, partIndex, frozen) {
+        if (frozen) return@LaunchedEffect
         while (playing && prepared) {
-            val start = partStarts.getOrElse(partIndex) { 0 }
+            val start = partStartSecs.getOrElse(partIndex) { 0 }
             val global = start + videoView.currentPosition / 1000
             positionFraction = (global.toFloat() / duration.toFloat()).coerceIn(0f, 1f)
             delay(300)
@@ -395,8 +523,34 @@ fun HistoryDetailScreen(
         val target = sec.coerceIn(0, duration)
         positionFraction = (target.toFloat() / duration.toFloat()).coerceIn(0f, 1f)
         if (partUris.isEmpty()) return
-        val idx = partStarts.indexOfLast { it <= target }.coerceAtLeast(0)
-        val rel = (target - partStarts[idx]).coerceAtLeast(0)
+        val firstStart = partStartSecs.firstOrNull() ?: 0
+        if (target < firstStart) {
+            // 开头空档：冻结第一帧等到第一个视频开始
+            frozen = true
+            gapHold = true
+            gapLeadsIntoCurrent = true
+            gapUntilSec = firstStart
+            pendingSeekSec = 0
+            runCatching { videoView.pause() }
+            if (partIndex != 0) partIndex = 0 else if (prepared) videoView.seekTo(0)
+            return
+        }
+        val idx = partStartSecs.indexOfLast { it <= target }.coerceAtLeast(0)
+        val start = partStartSecs.getOrElse(idx) { 0 }
+        val end = partEndSec(idx)
+        val nextStart = partStartSecs.getOrNull(idx + 1) ?: duration
+        val inGap = target > end && (
+            target < nextStart || (idx == partUris.lastIndex && target >= nextStart)
+            )
+        if (inGap) {
+            enterGapHold(idx, nextStart, target)
+            return
+        }
+        frozen = false
+        gapHold = false
+        gapLeadsIntoCurrent = false
+        gapUntilSec = 0
+        val rel = (target - start).coerceIn(0, partSeconds.getOrElse(idx) { 0 })
         if (idx == partIndex) {
             if (prepared) videoView.seekTo(rel * 1000) else pendingSeekSec = rel
         } else {
@@ -452,12 +606,16 @@ fun HistoryDetailScreen(
         }
     }
 
-    // 日志记录了每段录制的实际目标帧率；优先使用它，旧日志回退到容器元数据
+    // 日志记录了每段录制的实际目标帧率；抽帧 0 的分片不产生视频，映射时跳过
     val loggedFps = remember(item?.initialFps, item?.splits, partIndex) {
         if (partIndex == 0) item?.initialFps ?: 0
-        else item?.splits?.getOrNull(partIndex - 1)?.fps ?: 0
+        else item?.splits.orEmpty().filter { it.fps > 0 }.getOrNull(partIndex - 1)?.fps ?: 0
     }
-    val displayFps = if (loggedFps > 0) loggedFps.toFloat() else videoFps
+    // 空档期没有写入视频，回放帧率应显示 0，而不是沿用上一段
+    val inSkippedSegment = frozen && gapHold
+    val displayFps = if (inSkippedSegment) 0f
+        else if (loggedFps > 0) loggedFps.toFloat()
+        else videoFps
 
     val videoBox: @Composable (Modifier) -> Unit = { m ->
         Box(
@@ -498,10 +656,11 @@ fun HistoryDetailScreen(
             add(wallClock)
             if (playback.topShowFps) {
                 add(
-                    if (displayFps > 0f) {
-                        "(" + String.format(java.util.Locale.US, "%.0f fps", displayFps) + ")"
-                    } else {
-                        "(-- fps)"
+                    when {
+                        inSkippedSegment -> "(0 fps)"
+                        displayFps > 0f ->
+                            "(" + String.format(java.util.Locale.US, "%.0f fps", displayFps) + ")"
+                        else -> "(-- fps)"
                     },
                 )
             }
@@ -989,6 +1148,23 @@ private fun EventsSection(
         }
         val high = fpsList.filter { it > 0 }.maxOrNull() ?: 0
         val out = mutableListOf<HistoryEvent>()
+
+        // 抽帧 0 的区间不写视频：只显示起止时间，不额外标注「仅侦测」
+        fpsList.forEachIndexed { i, fps ->
+            if (fps != 0) return@forEachIndexed
+            val start = starts[i]
+            val end = starts.getOrNull(i + 1) ?: durationSec
+            if (end > start) {
+                out.add(
+                    HistoryEvent(
+                        label = splitRangeLabel(start, end),
+                        startSec = start,
+                        endSec = end,
+                        type = "__split__",
+                    ),
+                )
+            }
+        }
 
         // 低帧率区间：左=低帧率开始（或录制开始），右=高帧率开始（或录制结束）
         if (high > 0) {

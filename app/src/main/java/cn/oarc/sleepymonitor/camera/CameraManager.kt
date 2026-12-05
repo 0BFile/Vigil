@@ -105,7 +105,8 @@ class CameraManager(private val context: Context) {
         private set
 
     fun setRecordFrameSkip(skip: Int) {
-        val v = skip.coerceAtLeast(1)
+        // 0 = 不录像，仅侦测（由 MonitorScreen 决定是否启动录像）
+        val v = skip.coerceAtLeast(0)
         if (recordFrameSkip == v) return
         recordFrameSkip = v
     }
@@ -141,7 +142,7 @@ class CameraManager(private val context: Context) {
 
     /** 当前预览/录制会话的目标帧率（调试页显示预览帧率用） */
     val currentPreviewFps: Int
-        get() = if (sessionUseRecordFps) {
+        get() = if (sessionUseRecordFps && recordFrameSkip > 0) {
             minOf(targetFpsMax, fpsForSkip(recordFrameSkip))
         } else {
             targetFpsMax.coerceIn(1, DEFAULT_RECORD_FPS)
@@ -255,6 +256,7 @@ class CameraManager(private val context: Context) {
     }
 
     fun startRecording(request: RecordRequest) {
+        if (recordFrameSkip <= 0) return
         // 录制前确保会话帧率与当前抽帧值一致；空闲预览不受影响。
         // 分片续录时 sessionUseRecordFps 可能仍为 true，但抽帧值可能已经切回非触发值，
         // 因此必须比较实际抽帧值，不能只看 sessionUseRecordFps。

@@ -262,6 +262,12 @@ fun MonitorScreen() {
     val recording = recordState is RecordState.Recording
     val monitoring by MonitorStateBus.monitoring.collectAsState()
     var recordSeconds by remember { mutableLongStateOf(0L) }
+    // 录制会话（即使当前抽帧为 0 不写视频，也保持会话/计时/侦测）
+    var recordSession by remember { mutableStateOf(false) }
+    // 本会话是否已经写出过视频分片（用于只在第一段写 FPS 行）
+    var recordedParts by remember { mutableIntStateOf(0) }
+    // 是否刚因抽帧为 0 暂停了实际录像（恢复时补一条 SPLIT）
+    var detectOnlyPause by remember { mutableStateOf(false) }
     // 录制会话起点：分片续录时保持不变，用于计时连续累加
     val sessionStartAt = remember { java.util.concurrent.atomic.AtomicLong(0L) }
     var torchMode by remember { mutableIntStateOf(TORCH_OFF) }
@@ -295,7 +301,7 @@ fun MonitorScreen() {
         }
     }
 
-    val started = recording || monitoring
+    val started = recordSession || monitoring
 
     DisposableEffect(Unit) {
         onDispose { cameraManager.release() }
@@ -373,8 +379,8 @@ fun MonitorScreen() {
         }
     }
 
-    LaunchedEffect(recording) {
-        if (recording) {
+    LaunchedEffect(recordSession) {
+        if (recordSession) {
             while (true) {
                 val start = sessionStartAt.get()
                 recordSeconds = if (start > 0L) {
@@ -458,7 +464,7 @@ fun MonitorScreen() {
         }
         onDispose { cn.oarc.sleepymonitor.rule.ActionExecutors.notifyUserInput = null }
     }
-    val sysTriggerActive = recording || monitoring
+    val sysTriggerActive = recordSession || monitoring
     DisposableEffect(
         appSettings.pingEnabled, appSettings.pingHost, appSettings.pingIntervalSec,
         appSettings.pingFailCount, appSettings.batteryLowPercent, appSettings.batteryHighPercent,
@@ -491,58 +497,15 @@ fun MonitorScreen() {
         sessionStartAt.set(now)
         partStartAt.set(now)
         partIndex.set(1)
+        recordedParts = 0
+        detectOnlyPause = false
         sessionStampRef.set(FileHelper.sessionStamp(now))
     }
 
     /** 当前抽帧值对应的实际录制帧率（上限为用户设置的最大帧率）。 */
     fun currentFps(skip: Int): Int =
-        minOf(latestSettings.fpsMax.coerceIn(1, 60), (30 / skip.coerceAtLeast(1)).coerceIn(1, 30))
-
-    // 触发窗口变化时切换抽帧：录制中会结束当前片段并以新帧率接续（有最小片段保护）
-    fun applyTriggerFps() {
-        val s = latestSettings
-        // 该功能会结束当前片段，默认关闭
-        if (!s.triggerFpsSwitch) return
-        val target = if (System.currentTimeMillis() < triggerUntil.get()) {
-            s.frameSkipTrigger
-        } else {
-            s.frameSkipNormal
-        }
-        if (target == appliedSkipRef.get()) return
-        if (recorder.state.value !is RecordState.Recording) {
-            // 分片切换的空窗期：不要提前写 appliedSkipRef/recordFrameSkip，
-            // 否则下一段会按旧帧率启动，后续触发又会因 target == applied 而不再切换。
-            // 等录制真正开始后重试，确保触发帧率能被应用。
-            if (s.triggerFpsSwitch && sessionStartAt.get() > 0L &&
-                System.currentTimeMillis() < triggerUntil.get()
-            ) {
-                appScope.launch {
-                    delay(300L)
-                    applyTriggerFps()
-                }
-            }
-            return
-        }
-        // 刚开录的片段不切，避免频繁切片；延迟到 1 秒后重试一次
-        val age = System.currentTimeMillis() - segmentStartAtRef.get()
-        if (System.currentTimeMillis() - segmentStartAtRef.get() < 1000L) {
-            appScope.launch {
-                delay(1000L - age + 50L)
-                if (System.currentTimeMillis() < triggerUntil.get()) applyTriggerFps()
-            }
-            return
-        }
-        val inTrigger = System.currentTimeMillis() < triggerUntil.get()
-        RecordEventLogger.split(
-            if (inTrigger) I18n.t("触发切帧率") else I18n.t("恢复非触发帧率"),
-            currentFps(target),
-        )
-        appliedSkipRef.set(target)
-        cameraManager.setRecordFrameSkip(target)
-        cameraManager.setRestartPending(true)
-        segmentRestart = true
-        recorder.stop()
-    }
+        if (skip <= 0) 0
+        else minOf(latestSettings.fpsMax.coerceIn(1, 60), (30 / skip.coerceAtLeast(1)).coerceIn(1, 30))
 
     fun startRecordingNow() {
         val s = latestSettings
@@ -551,13 +514,13 @@ fun MonitorScreen() {
         FileHelper.nomediaWanted = s.hideGallery
         // 录制抽帧：触发窗口内用 frameSkipTrigger，否则用 frameSkipNormal（值越大帧率越低）
         val inTriggerWindow = System.currentTimeMillis() < triggerUntil.get()
-        val skipNow = if (segmentRestart && s.triggerFpsSwitch && appliedSkipRef.get() > 0) {
+        val skipNow = (if (segmentRestart && s.triggerFpsSwitch && appliedSkipRef.get() > 0) {
             appliedSkipRef.get()
         } else if (s.triggerFpsSwitch && inTriggerWindow) {
             s.frameSkipTrigger
         } else {
             s.frameSkipNormal
-        }
+        }).coerceAtLeast(0)
         android.util.Log.i(
             "SM_FPS",
             "start recording skip=$skipNow normal=${s.frameSkipNormal} " +
@@ -565,9 +528,24 @@ fun MonitorScreen() {
         )
         appliedSkipRef.set(skipNow)
         cameraManager.setRecordFrameSkip(skipNow)
-        if (firstSegment) RecordEventLogger.fps(currentFps(skipNow))
         cameraManager.setRestartPending(false)
-        segmentStartAtRef.set(System.currentTimeMillis())
+        if (skipNow <= 0) {
+            // 抽帧 0：这段不存视频、不开音频，只保持会话与侦测
+            segmentStartAtRef.set(0L)
+            android.util.Log.i("SM_FPS", "detect only (skip=0)")
+            return
+        }
+        // 从「仅侦测」恢复：补一条 SPLIT，保证日志中的帧率段与视频分片一一对应
+        if (detectOnlyPause && recordedParts > 0) {
+            RecordEventLogger.split(
+                if (inTriggerWindow) I18n.t("触发切帧率") else I18n.t("恢复非触发帧率"),
+                currentFps(skipNow),
+            )
+        }
+        detectOnlyPause = false
+        val partNow = System.currentTimeMillis()
+        segmentStartAtRef.set(partNow)
+        partStartAt.set(partNow)
         val stamp = sessionStampRef.get()
         val sub = if (s.folderPerStart) stamp else null
         val audioPerm = hasPermission(context, Manifest.permission.RECORD_AUDIO)
@@ -598,6 +576,7 @@ fun MonitorScreen() {
                 RecordEventLogger.event("sys", I18n.t("分离录音开始"))
             }
         }
+        if (recordedParts == 0) RecordEventLogger.fps(currentFps(skipNow))
         recorder.start(
             RecordRequest(
                 fileName = name,
@@ -609,6 +588,68 @@ fun MonitorScreen() {
                 sessionStamp = sub,
             )
         )
+        if (recorder.state.value is RecordState.Recording) recordedParts++
+    }
+
+    // 触发窗口变化时切换抽帧：录制中会结束当前片段并以新帧率接续（有最小片段保护）；
+    // 目标抽帧为 0 时暂停写视频、仅保留侦测，恢复非 0 后继续录制。
+    fun applyTriggerFps() {
+        val s = latestSettings
+        // 该功能会结束当前片段，默认关闭
+        if (!s.triggerFpsSwitch) return
+        val inTrigger = System.currentTimeMillis() < triggerUntil.get()
+        val target = (if (inTrigger) s.frameSkipTrigger else s.frameSkipNormal)
+            .coerceAtLeast(0)
+        val rs = recorder.state.value
+
+        if (rs !is RecordState.Recording) {
+            if (target <= 0) {
+                // 已经处于「仅侦测」：只同步抽帧值，不启动录像
+                if (appliedSkipRef.get() != 0) {
+                    appliedSkipRef.set(0)
+                    cameraManager.setRecordFrameSkip(0)
+                }
+                return
+            }
+            // 分片/暂停的 Finalize 尚未完成：交给 Finished 分支按最新抽帧续录
+            if (segmentRestart) return
+            if (recordSession && sessionStartAt.get() > 0L) {
+                // 从「仅侦测」恢复录制；SPLIT 由 startRecordingNow 按需补写
+                appliedSkipRef.set(target)
+                cameraManager.setRecordFrameSkip(target)
+                cameraManager.setRestartPending(false)
+                startRecordingNow()
+            }
+            return
+        }
+
+        if (target == appliedSkipRef.get()) return
+        // 刚开录的片段不切，避免频繁切片；延迟后按最新窗口重新计算
+        val age = System.currentTimeMillis() - segmentStartAtRef.get()
+        if (age < 1000L) {
+            appScope.launch {
+                delay(1000L - age + 50L)
+                if (recordSession) applyTriggerFps()
+            }
+            return
+        }
+        val reason = when {
+            target <= 0 -> I18n.t("暂停录制（仅侦测）")
+            inTrigger -> I18n.t("触发切帧率")
+            else -> I18n.t("恢复非触发帧率")
+        }
+        RecordEventLogger.split(reason, currentFps(target))
+        appliedSkipRef.set(target)
+        cameraManager.setRecordFrameSkip(target)
+        if (target <= 0) {
+            // 暂停后恢复空闲预览帧率；恢复录制时再重建固定帧率会话
+            detectOnlyPause = true
+            cameraManager.setRestartPending(false)
+        } else {
+            cameraManager.setRestartPending(true)
+        }
+        segmentRestart = true
+        recorder.stop()
     }
 
     // 分片监视：按时长/大小切段，按最长录制时间停止
@@ -686,13 +727,16 @@ fun MonitorScreen() {
                         if (s.folderPerStart) sessionStampRef.get() else null,
                     ) { ok -> if (!ok) Log.w("SM_SMB", "upload failed: ${SmbUploader.lastError}") }
                 }
-                if (segmentRestart) {
+                if (segmentRestart && recordSession) {
                     segmentRestart = false
                     partIndex.incrementAndGet()
                     partStartAt.set(System.currentTimeMillis())
                     startRecordingNow()
                 } else {
+                    segmentRestart = false
                     sessionStartAt.set(0L)
+                    recordSession = false
+                    detectOnlyPause = false
                     Toast.makeText(
                         context,
                         cn.oarc.sleepymonitor.ui.i18n.stringsFor(appSettings.language).savedTo,
@@ -702,6 +746,8 @@ fun MonitorScreen() {
             }
             is RecordState.Failed -> {
                 sessionStartAt.set(0L)
+                recordSession = false
+                detectOnlyPause = false
                 segmentRestart = false
             }
             else -> {}
@@ -749,16 +795,23 @@ fun MonitorScreen() {
 
     DisposableEffect(Unit) {
         RecordingHooks.isActive = {
-            recorder.state.value is RecordState.Recording ||
+            recordSession ||
+                recorder.state.value is RecordState.Recording ||
                 cn.oarc.sleepymonitor.service.MonitorStateBus.monitoring.value ||
                 AudioOnlyRecorder.isActive
         }
         RecordingHooks.stopAll = {
+            recordSession = false
+            detectOnlyPause = false
+            segmentRestart = false
+            sessionStartAt.set(0L)
+            recordSeconds = 0L
             if (recorder.state.value is RecordState.Recording) recorder.stop()
             cn.oarc.sleepymonitor.service.MonitorStateBus.stop()
             AudioOnlyRecorder.stopAndPublish(context, latestSettings.audioStoragePath)
             audioFallback = false
             overlayOn = false
+            RecordEventLogger.end()
         }
         onDispose {
             RecordingHooks.isActive = null
@@ -816,6 +869,10 @@ fun MonitorScreen() {
                                     notifyAlert("monitor_end", I18n.t("监测结束"))
                                     MonitorStateBus.stop()
                                 }
+                                recordSession = false
+                                detectOnlyPause = false
+                                sessionStartAt.set(0L)
+                                recordSeconds = 0L
                                 overlayOn = false
                                 RecordEventLogger.end()
                                 (ctx as? Activity)?.finishAffinity()
@@ -832,6 +889,10 @@ fun MonitorScreen() {
                                     notifyAlert("monitor_end", I18n.t("监测结束"))
                                     MonitorStateBus.stop()
                                 }
+                                recordSession = false
+                                detectOnlyPause = false
+                                sessionStartAt.set(0L)
+                                recordSeconds = 0L
                                 overlayOn = false
                                 RecordEventLogger.end()
                             }
@@ -907,13 +968,18 @@ fun MonitorScreen() {
     ).joinToString("、")
 
     val onToggleRecord = {
-        if (recording) {
+        if (recordSession) {
+            recordSession = false
+            detectOnlyPause = false
+            sessionStartAt.set(0L)
+            recordSeconds = 0L
             notifyAlert("record_stop", I18n.t("录制结束"))
             RecordEventLogger.event("sys", I18n.t("录制结束"))
-            recorder.stop()
+            if (recorder.state.value is RecordState.Recording) recorder.stop()
             RecordEventLogger.end()
             if (monitoring) RecordEventLogger.start(context, cacheOnly = true)
         } else if (appSettings.cameraEnabled) {
+            recordSession = true
             if (RecordEventLogger.isCacheOnly()) {
                 RecordEventLogger.end()
                 RecordEventLogger.start(context)
@@ -927,8 +993,10 @@ fun MonitorScreen() {
         Unit
     }
     val onStartBoth = {
+        val hadSession = recordSession
         if (appSettings.cameraEnabled) {
-            if (!recording && RecordEventLogger.isCacheOnly()) {
+            recordSession = true
+            if (!hadSession && RecordEventLogger.isCacheOnly()) {
                 RecordEventLogger.end()
                 RecordEventLogger.start(context)
             } else if (!RecordEventLogger.isActive()) {
@@ -945,13 +1013,18 @@ fun MonitorScreen() {
         notifyAlert("monitor_start", I18n.t("监测开始"))
     }
     val onStopAll = {
-        if (recording) notifyAlert("record_stop", I18n.t("录制结束"))
+        if (recordSession) notifyAlert("record_stop", I18n.t("录制结束"))
         if (monitoring) notifyAlert("monitor_end", I18n.t("监测结束"))
+        recordSession = false
+        detectOnlyPause = false
+        segmentRestart = false
+        sessionStartAt.set(0L)
+        recordSeconds = 0L
         RecordEventLogger.event("sys", I18n.t("录制结束"))
         RecordEventLogger.event("sys", I18n.t("监测结束"))
         MonitorStateBus.stop()
         overlayOn = false
-        if (recording) recorder.stop()
+        if (recorder.state.value is RecordState.Recording) recorder.stop()
         if (AudioOnlyRecorder.isActive) {
             AudioOnlyRecorder.stopAndPublish(context, latestSettings.audioStoragePath)
             audioFallback = false
@@ -963,10 +1036,10 @@ fun MonitorScreen() {
             notifyAlert("monitor_end", I18n.t("监测结束"))
             RecordEventLogger.event("sys", I18n.t("监测结束"))
             MonitorStateBus.stop()
-            if (!recording) RecordEventLogger.end()
+            if (!recordSession) RecordEventLogger.end()
         } else {
             if (!RecordEventLogger.isActive()) {
-                RecordEventLogger.start(context, cacheOnly = !recording)
+                RecordEventLogger.start(context, cacheOnly = !recordSession)
             }
             MonitorStateBus.start()
             RecordEventLogger.event("sys", I18n.t("监测开始"))
@@ -992,12 +1065,12 @@ fun MonitorScreen() {
         rearZoom = ratio
         cameraManager.setZoomRatio(ratio)
     }
-    val anyActive = recording || monitoring
+    val anyActive = recordSession || monitoring
     val overlayActive = overlayOn && anyActive && overlayEnabled
     var showOverlayConfirm by remember { mutableStateOf(false) }
 
-    LaunchedEffect(recording, monitoring) {
-        if (!recording && !monitoring) {
+    LaunchedEffect(recordSession, monitoring) {
+        if (!recordSession && !monitoring) {
             overlayOn = false
         }
     }
@@ -1048,7 +1121,7 @@ fun MonitorScreen() {
         pendingSettingsGroup = "permissions"
         openScreen(AppScreen.Settings)
     }
-    val detectActive = recording || monitoring
+    val detectActive = recordSession || monitoring
     LaunchedEffect(detectActive, screen) {
         val s = latestDetection
         val engine = AlertEngine(
@@ -1130,12 +1203,18 @@ fun MonitorScreen() {
                         humanMinPoints = s.humanSens.coerceAtLeast(1),
                         frameSkipProvider = {
                             val st = latestDetection
-                            val base = if (System.currentTimeMillis() < triggerUntil.get()) {
-                                st.frameSkipTrigger
-                            } else if (cn.oarc.sleepymonitor.service.MonitorStateBus.monitoring.value) {
-                                st.monitorFrameSkip
-                            } else {
-                                st.frameSkipNormal
+                            // 分析抽帧与录像抽帧解耦：录像抽帧为 0（仅侦测）时，
+                            // 仍要用 monitorFrameSkip 或 1 保持检测运行。
+                            val base = when {
+                                // 触发窗口优先用触发抽帧；为 0 时回退到其他非 0 值，保证侦测不停
+                                System.currentTimeMillis() < triggerUntil.get() &&
+                                    st.frameSkipTrigger > 0 -> st.frameSkipTrigger
+                                cn.oarc.sleepymonitor.service.MonitorStateBus.monitoring.value &&
+                                    st.monitorFrameSkip > 0 -> st.monitorFrameSkip
+                                st.frameSkipNormal > 0 -> st.frameSkipNormal
+                                st.monitorFrameSkip > 0 -> st.monitorFrameSkip
+                                st.frameSkipTrigger > 0 -> st.frameSkipTrigger
+                                else -> 1
                             }
                             // 高温自动降帧（录制侧）
                             if (thermalMonitor.highTemperature && thermalMonitor.reduceEnabled) {
@@ -1216,11 +1295,11 @@ fun MonitorScreen() {
     var forcePortrait by rememberSaveable { mutableStateOf(false) }
     val onRotateToPortrait = {
         // 录制中禁止旋转
-        if (!recording) forcePortrait = true
+        if (!recordSession) forcePortrait = true
         Unit
     }
     val onRotateToLandscape = {
-        if (!recording) forcePortrait = false
+        if (!recordSession) forcePortrait = false
         Unit
     }
     val locationPermissionLauncher = rememberLauncherForActivityResult(
@@ -1269,10 +1348,10 @@ fun MonitorScreen() {
         }
     }
 
-    LaunchedEffect(appSettings.defaultCamera, cameraItems, recording, screen, cameraGranted) {
+    LaunchedEffect(appSettings.defaultCamera, cameraItems, recordSession, screen, cameraGranted) {
         // 只在预览/调试页生效，避免在设置页修改时重新占用相机
         if (screen != AppScreen.Preview && screen != AppScreen.Debug) return@LaunchedEffect
-        if (recording || !cameraGranted || !appSettings.cameraEnabled) return@LaunchedEffect
+        if (recordSession || !cameraGranted || !appSettings.cameraEnabled) return@LaunchedEffect
         val items = cameraItems
         if (items.isEmpty()) return@LaunchedEffect
         val want = if (appSettings.defaultCamera == "front") CameraSelector.LENS_FACING_FRONT
@@ -1454,7 +1533,7 @@ fun MonitorScreen() {
                                             foreground = Color.White,
                                         )
                                     }
-                                } else if (recording) {
+                                } else if (recordSession) {
                                     CircleIconButton(
                                         icon = Icons.Filled.Videocam,
                                         onClick = {},
@@ -1541,7 +1620,7 @@ fun MonitorScreen() {
                             overlayOn = overlayActive,
                             overlayEnabled = overlayEnabled,
                             onRequest = { permissionLauncher.launch(REQUIRED_PERMISSIONS) },
-                            recording = recording,
+                            recording = recordSession,
                             torchMode = torchMode,
                             onSetTorch = onSetTorch,
                             cameraItems = cameraItems,
@@ -1617,7 +1696,7 @@ fun MonitorScreen() {
                 { m ->
                     RightPanel(
                         modifier = m,
-                        recording = recording,
+                        recording = recordSession,
                         monitoring = monitoring,
                         recordSeconds = recordSeconds,
                         missingCount = missingCount,
@@ -1659,7 +1738,7 @@ fun MonitorScreen() {
                     // 仅在控制区下方追加调试指标
                     RightPanel(
                         modifier = m,
-                        recording = recording,
+                        recording = recordSession,
                         monitoring = monitoring,
                         recordSeconds = recordSeconds,
                         missingCount = missingCount,

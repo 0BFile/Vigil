@@ -232,9 +232,13 @@ object HistoryRepository {
                 v.epochSec >= log.epochStart - 2 && v.epochSec <= log.epochEnd + 5
             }.sortedBy { it.epochSec }
             val matched = matchedParts.firstOrNull()
-            val totalDuration = matchedParts.sumOf { it.durationSec }
-                .takeIf { it > 0 }
-                ?: ((log.durationMs.coerceAtLeast(0L)) / 1000L).toInt()
+            val recordedDuration = matchedParts.sumOf { it.durationSec }
+            val logDuration = ((log.durationMs.coerceAtLeast(0L)) / 1000L).toInt()
+            val lastPartEnd = matchedParts.lastOrNull()?.let { p ->
+                (p.epochSec - log.epochStart).coerceAtLeast(0L).toInt() + p.durationSec
+            } ?: 0
+            // 总时长按会话时间显示：抽帧 0 未写视频的空档由上一段末帧撑住
+            val totalDuration = maxOf(recordedDuration, logDuration, lastPartEnd)
             val totalSize = matchedParts.sumOf { it.sizeBytes }
                 .takeIf { it > 0 }
                 ?: log.file.length()
