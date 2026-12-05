@@ -652,6 +652,11 @@ fun MonitorScreen() {
     var audioFallback by remember { mutableStateOf(false) }
 
     fun segmentToAudioFallback(reason: String) {
+        val active = recorder.state.value is RecordState.Recording ||
+            cn.oarc.sleepymonitor.service.MonitorStateBus.monitoring.value ||
+            AudioOnlyRecorder.isActive
+        // 空闲时（未录制、未监测）不要启动隐式收音，否则回前台会被恢复成完整录像
+        if (!active) return
         if (recorder.state.value is RecordState.Recording) {
             RecordEventLogger.event("sys", I18n.t("切至隐式收音") + "($reason)")
             recorder.stop()
@@ -667,6 +672,7 @@ fun MonitorScreen() {
     }
 
     fun endAudioFallbackAndResumeFull() {
+        if (!audioFallback && !AudioOnlyRecorder.isActive) return
         if (AudioOnlyRecorder.isActive) {
             AudioOnlyRecorder.stopAndPublish(context, latestSettings.audioStoragePath)
             RecordEventLogger.event("sys", I18n.t("隐式收音结束"))
@@ -906,11 +912,12 @@ fun MonitorScreen() {
         selectedCameraId = id
         cameraManager.bindCameraById(id, previewView, lifecycleOwner)
     }
-    val overlayActive = overlayOn && monitoring && overlayEnabled
+    val anyActive = recording || monitoring
+    val overlayActive = overlayOn && anyActive && overlayEnabled
     var showOverlayConfirm by remember { mutableStateOf(false) }
 
-    LaunchedEffect(monitoring) {
-        if (!monitoring) {
+    LaunchedEffect(recording, monitoring) {
+        if (!recording && !monitoring) {
             overlayOn = false
         }
     }
@@ -1248,8 +1255,6 @@ fun MonitorScreen() {
                 Column(
                     modifier = Modifier
                         .fillMaxSize()
-                        .windowInsetsPadding(WindowInsets.displayCutout)
-                        .awayFromCutoutPadding()
                         .background(pvBg()),
                 ) {
                     BoxWithConstraints(modifier = Modifier.fillMaxWidth()) {
@@ -1381,8 +1386,6 @@ fun MonitorScreen() {
                 Column(
                     modifier = Modifier
                         .fillMaxSize()
-                        .windowInsetsPadding(WindowInsets.displayCutout)
-                        .awayFromCutoutPadding()
                         .background(pvBg()),
                 ) {
                     BoxWithConstraints(
@@ -1391,7 +1394,7 @@ fun MonitorScreen() {
                             .fillMaxWidth(),
                     ) {
                         // 视频按 4:3 的实际可用宽度占位，剩余宽度全部给面板（避免左侧出现大片空白）
-                        val avail = (maxWidth - LONG_SIDE_MARGIN - CUTOUT_BUFFER).coerceAtLeast(0.dp)
+                        val avail = maxWidth
                         val chromeH = 44.dp + 51.dp
                         val naturalVideo = ((maxHeight - chromeH) * 4f / 3f).coerceAtLeast(0.dp)
                         val panelMin = PILL_UNIT * 3 + 16.dp
@@ -1401,7 +1404,6 @@ fun MonitorScreen() {
                         )
                         val panelW = (avail - videoW).coerceAtLeast(0.dp)
                         Row(modifier = Modifier.fillMaxSize()) {
-                        Spacer(Modifier.width(LONG_SIDE_MARGIN))
                         PreviewAndControls(
                             modifier = Modifier
                                 .width(videoW)
@@ -1432,7 +1434,6 @@ fun MonitorScreen() {
                                 .width(panelW)
                                 .fillMaxHeight(),
                         )
-                        Spacer(Modifier.width(CUTOUT_BUFFER))
                         }
                     }
                 }
