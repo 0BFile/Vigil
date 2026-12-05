@@ -15,6 +15,24 @@ object RecordEventLogger {
     private var cameraMeta: Map<String, String> = emptyMap()
     private var lazyPending = false
     private var sessionId: String? = null
+    /** 最近一次已知坐标（跨会话保留，便于监测转录制时沿用） */
+    private var lastLocationText: String? = null
+    /** 当前会话要写入日志的坐标 */
+    private var locationText: String? = null
+    /** 当前日志文件里已写入的坐标，避免重复追加 */
+    private var locationWritten: String? = null
+    /** 待写入坐标对应的会话内时间（毫秒） */
+    private var locationAtMs = 0L
+    /** 「记录位置」间隔（分钟）；0 = 仅开始时记录一次 */
+    private var locationIntervalMin = 0
+
+    private val locationPattern = Regex("""^\d+(?:\.\d+)? [NS], \d+(?:\.\d+)? [EW]$""")
+
+    /** 设置记录位置的间隔；录制中修改会立即重新排期 */
+    fun setLocationInterval(minutes: Int) {
+        locationIntervalMin = minutes.coerceAtLeast(0)
+        LocationSampler.updateInterval(locationIntervalMin)
+    }
 
     fun currentSessionId(): String? = sessionId
 
@@ -32,6 +50,12 @@ object RecordEventLogger {
             appContext = context.applicationContext
             this.cameraMeta = cameraMeta
             startMs = System.currentTimeMillis()
+            // 优先取系统最近定位；没有则沿用上一会话的坐标
+            locationText = GeoSnapshot.lastKnown(context)
+                ?: lastLocationText?.takeIf { locationPattern.matches(it) }
+            lastLocationText = locationText
+            locationWritten = null
+            locationAtMs = 0L
             sessionId = SimpleDateFormat("yyyyMMdd_HHmmss", Locale.US).format(Date(startMs))
             if (cacheOnly) {
                 val dir = File(context.cacheDir, "logs").apply { mkdirs() }
@@ -41,6 +65,10 @@ object RecordEventLogger {
                 )
                 f.appendText("START ${tsFormat().format(Date(startMs))}\n")
                 f.appendText("META ver=${appVersion(context)} schema=1\n")
+                locationText?.let {
+                    f.appendText("LOC t=00:00:00 $it\n")
+                    locationWritten = it
+                }
                 cacheFile = f
                 file = null
                 lazyPending = false
@@ -49,6 +77,7 @@ object RecordEventLogger {
             } else {
                 materialize()
             }
+            LocationSampler.start(context.applicationContext, locationIntervalMin)
         }
     }
 
@@ -67,8 +96,33 @@ object RecordEventLogger {
             val meta = cameraMeta.entries.joinToString(" ") { "${it.key}=${it.value}" }
             f.appendText("CAMERA $meta\n")
         }
+        locationText?.let {
+            f.appendText("LOC t=${ClockFmt.msToClock(locationAtMs)} $it\n")
+            locationWritten = it
+        }
         file = f
         lazyPending = false
+    }
+
+    /**
+     * 记录当前坐标（LOC 行，不是事件）。只接受 "12.3456 N, 78.9012 E" 形式，
+     * 避免把「定位未开启」等状态文案写进日志。
+     * force=true 时即使坐标未变化也追加一条（用于按间隔记录时间序列）。
+     */
+    fun updateLocation(raw: String?, force: Boolean = false) {
+        val text = raw?.trim().orEmpty()
+        if (!locationPattern.matches(text)) return
+        lastLocationText = text
+        locationText = text
+        locationAtMs = (System.currentTimeMillis() - startMs).coerceAtLeast(0L)
+        if (lazyPending) return
+        val f = activeTarget() ?: return
+        if (!force && locationWritten == text) return
+        runCatching {
+            val elapsed = ClockFmt.msToClock((System.currentTimeMillis() - startMs).coerceAtLeast(0L))
+            f.appendText("LOC t=$elapsed $text\n")
+            locationWritten = text
+        }
     }
 
     fun event(type: String, label: String, durMs: Long = 0L, extras: Map<String, Any?> = emptyMap()) {
@@ -92,6 +146,7 @@ object RecordEventLogger {
     }
 
     fun end(videoCount: Int = 0, videoBytes: Long = 0L, audioCount: Int = 0, audioBytes: Long = 0L) {
+        LocationSampler.stop()
         val f = activeTarget() ?: run { sessionId = null; return }
         file = null
         cacheFile = null

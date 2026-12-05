@@ -897,6 +897,7 @@ private fun RecordGroupPage(
     var maxMinutes by remember { mutableIntStateOf(settings.maxRecordMinutes) }
     var loopGb by remember { mutableStateOf("${settings.loopGb}") }
     var splitSizeMb by remember { mutableIntStateOf(settings.splitSizeMb) }
+    var locationIntervalMin by remember { mutableIntStateOf(settings.locationIntervalMin) }
 
     val cameraOff = !settings.cameraEnabled
     val audioOff = !settings.audioEnabled
@@ -1064,6 +1065,20 @@ private fun RecordGroupPage(
                     scope.launch { repo.setEventLogEnabled(v) }
                 }
             }
+        }
+        Spacer(Modifier.height(12.dp))
+        GroupSection(header = I18n.t("位置")) {
+            LabeledInputRow(
+                title = I18n.t("记录位置"),
+                desc = I18n.t("每 X 分钟记录一次；0 表示仅记录开始时的位置"),
+                value = "$locationIntervalMin",
+                onValueChange = { v ->
+                    val n = v.toIntOrNull() ?: 0
+                    locationIntervalMin = n.coerceIn(0, 10080)
+                    scope.launch { repo.setLocationIntervalMin(locationIntervalMin) }
+                },
+                numericOnly = true,
+            )
         }
         Spacer(Modifier.height(12.dp))
         GroupSection(header = I18n.t("分片")) {

@@ -27,9 +27,13 @@ object GeoSnapshot {
                 if (lm.isProviderEnabled(provider)) lm.getLastKnownLocation(provider) else null
             }.getOrNull()
         }.maxByOrNull { it.time }
-        val l = best ?: return null
+        return best?.let { format(it) }
+    }
+
+    /** 统一坐标格式："12.3456 N, 78.9012 E" */
+    fun format(l: Location): String {
         val ns = if (l.latitude >= 0) "N" else "S"
         val ew = if (l.longitude >= 0) "E" else "W"
-        return "%.4f%s,%.4f%s".format(Locale.US, abs(l.latitude), ns, abs(l.longitude), ew)
+        return "%.4f %s, %.4f %s".format(Locale.US, abs(l.latitude), ns, abs(l.longitude), ew)
     }
 }

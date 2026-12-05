@@ -340,6 +340,9 @@ fun MonitorScreen() {
             }
         }
     }
+    LaunchedEffect(appSettings.locationIntervalMin) {
+        RecordEventLogger.setLocationInterval(appSettings.locationIntervalMin)
+    }
     val overlayEnabled = appSettings.overlayMode != "off"
     val latestSettings by androidx.compose.runtime.rememberUpdatedState(appSettings)
 
@@ -2424,6 +2427,11 @@ internal fun rememberCoordinates(requestPermissions: () -> Unit): String {
                 locLog(context, "loc request failed on $p", err)
             }
         }
+    }
+
+    // 坐标确定后同步到录制日志，供历史记录显示
+    LaunchedEffect(text) {
+        RecordEventLogger.updateLocation(text)
     }
     return text
 }

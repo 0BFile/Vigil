@@ -329,6 +329,12 @@ fun HistoryDetailScreen(
             fmt(currentSec)
         }
     }
+    // 位置随播放进度更新：取当前时间点之前最近的一条记录
+    val currentLocation = remember(item.locations, currentSec) {
+        item.locations.lastOrNull { it.sec <= currentSec }?.text
+            ?: item.locations.firstOrNull()?.text
+            ?: item.location
+    }
     // 文件帧率：优先用「总帧数 / 时长」，退化到元数据中的采集帧率
     val videoFps by androidx.compose.runtime.produceState(initialValue = 0f, key1 = videoUri) {
         value = if (videoUri == null) 0f else kotlinx.coroutines.withContext(
@@ -418,7 +424,7 @@ fun HistoryDetailScreen(
             if (playback.topShowLocation) {
                 Spacer(Modifier.width(12.dp))
                 Text(
-                    text = item.location,
+                    text = currentLocation,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     fontSize = 13.sp,
                     lineHeight = 16.sp,

@@ -36,6 +36,7 @@ private object Keys {
     val NAMING_PATTERN = stringPreferencesKey("naming_pattern")
     val SEGMENT_MINUTES = intPreferencesKey("segment_minutes")
     val MAX_RECORD_MINUTES = intPreferencesKey("max_record_minutes")
+    val LOCATION_INTERVAL_MIN = intPreferencesKey("location_interval_min")
     val WATERMARK = stringPreferencesKey("watermark")
     val EVENT_LOG_ENABLED = booleanPreferencesKey("event_log_enabled")
     val FRAME_SKIP_NORMAL = intPreferencesKey("frame_skip_normal")
@@ -145,6 +146,8 @@ data class AppSettings(
     val namingPattern: String = "yyyyMMdd_HHmm",
     val segmentMinutes: Int = 0,
     val maxRecordMinutes: Int = 0,
+    /** 记录位置间隔（分钟）；0 表示仅记录开始时的位置 */
+    val locationIntervalMin: Int = 0,
     val watermark: String = "none",
     val eventLogEnabled: Boolean = true,
     val frameSkipNormal: Int = 6,
@@ -259,6 +262,7 @@ class SettingsRepository(private val context: Context) {
             namingPattern = p[Keys.NAMING_PATTERN] ?: "yyyyMMdd_HHmm",
             segmentMinutes = p[Keys.SEGMENT_MINUTES] ?: 0,
             maxRecordMinutes = p[Keys.MAX_RECORD_MINUTES] ?: 0,
+            locationIntervalMin = (p[Keys.LOCATION_INTERVAL_MIN] ?: 0).coerceAtLeast(0),
             watermark = p[Keys.WATERMARK] ?: "none",
             eventLogEnabled = p[Keys.EVENT_LOG_ENABLED] ?: true,
             frameSkipNormal = p[Keys.FRAME_SKIP_NORMAL] ?: 6,
@@ -505,6 +509,10 @@ splitSizeMb = p[Keys.SPLIT_SIZE_MB] ?: 2048,
 
     suspend fun setMaxRecordMinutes(v: Int) {
         context.dataStore.edit { prefs -> prefs[Keys.MAX_RECORD_MINUTES] = v }
+    }
+
+    suspend fun setLocationIntervalMin(v: Int) {
+        context.dataStore.edit { prefs -> prefs[Keys.LOCATION_INTERVAL_MIN] = v.coerceAtLeast(0) }
     }
 
     suspend fun setWatermark(v: String) {

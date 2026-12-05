@@ -21,6 +21,9 @@ data class HistoryEvent(
     val type: String = "",
 )
 
+/** 录制日志里按间隔记录的位置；sec 为相对录制起点的秒数 */
+data class HistoryLocation(val sec: Int, val text: String)
+
 data class HistoryItem(
     val id: Long,
     val videoId: Long = -1L,
@@ -31,6 +34,8 @@ data class HistoryItem(
     val events: List<HistoryEvent>,
     /** 录制起点（epoch 秒），用于在视频窗显示「当时时间」 */
     val startEpochSec: Long = 0L,
+    /** 按时间记录的位置（回放时随进度切换） */
+    val locations: List<HistoryLocation> = emptyList(),
 ) {
     val sizeText: String
         get() {
@@ -76,6 +81,7 @@ object HistoryRepository {
         val epochEnd: Long,
         val durationMs: Long,
         val events: List<HistoryEvent>,
+        val locations: List<HistoryLocation> = emptyList(),
     )
 
     private val evTokenRegex = Regex("""(\w+)=(?:"([^"]*)"|(\S+))""")
@@ -200,15 +206,18 @@ object HistoryRepository {
             val matched = videos.firstOrNull { v ->
                 v.epochSec >= log.epochStart - 2 && v.epochSec <= log.epochEnd + 5
             }
+            val locations = log.locations
             HistoryItem(
                 id = logIdFor(log.file.absolutePath),
                 videoId = matched?.id ?: -1L,
                 startText = formatEpoch(log.epochStart) ?: "--",
-                location = "--",
+                // 列表卡片显示录制开始时的位置
+                location = locations.firstOrNull()?.text ?: "--",
                 sizeBytes = matched?.sizeBytes ?: log.file.length(),
                 durationSec = matched?.durationSec ?: ((log.durationMs.coerceAtLeast(0L)) / 1000L).toInt(),
                 events = log.events,
                 startEpochSec = log.epochStart,
+                locations = locations,
             )
         }
 
@@ -257,6 +266,8 @@ object HistoryRepository {
         real.sortBy { it.first }
         val merged = mergeAdjacent(real, mergeGaps)
 
+        val locations = parseLocations(lines)
+
         val endLine = lines.lastOrNull { it.startsWith("END ") }
         if (endLine != null) {
             durationMs = Regex("""DURATION=(\S+)""").find(endLine)
@@ -289,7 +300,27 @@ object HistoryRepository {
 
         DiagLog.recordParse(context, f.name, invalid + torn, torn, invalid, problems)
         val end = if (durationMs > 0) start + durationMs / 1000L else start + f.lastModified() / 1000L % 60
-        return LogEntry(f, start, end, durationMs, events)
+        return LogEntry(f, start, end, durationMs, events, locations)
+    }
+
+    /** 解析 LOC 行（可带 t=HH:MM:SS 相对时间），按时间排序并去重 */
+    private fun parseLocations(lines: List<String>): List<HistoryLocation> {
+        return lines.mapNotNull { line ->
+            if (!line.startsWith("LOC ")) return@mapNotNull null
+            val raw = line.removePrefix("LOC ").trim()
+            if (raw.isEmpty()) return@mapNotNull null
+            var sec = 0
+            var text = raw
+            if (raw.startsWith("t=")) {
+                val space = raw.indexOf(' ')
+                if (space <= 2) return@mapNotNull null
+                sec = ClockFmt.clockToMs(raw.substring(2, space))
+                    ?.let { (it / 1000L).toInt() } ?: 0
+                text = raw.substring(space + 1).trim()
+            }
+            if (text.isEmpty()) return@mapNotNull null
+            HistoryLocation(sec, text)
+        }.sortedBy { it.sec }.distinctBy { it.sec to it.text }
     }
 
     private fun parseEvLine(line: String): Triple<Long, Long, Pair<String, String>>? {
