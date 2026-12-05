@@ -1045,10 +1045,19 @@ private fun ComponentPicker(
                             else -> I18n.t("选择告警组件")
                         },
                         color = MaterialTheme.colorScheme.onSurface,
-                        fontSize = 15.sp,
-                        fontWeight = FontWeight.SemiBold,
-                        modifier = Modifier.padding(start = 16.dp, end = 16.dp, bottom = 4.dp),
+                        fontSize = 20.sp,
+                        fontWeight = FontWeight.Bold,
+                        modifier = Modifier.padding(start = 20.dp, end = 20.dp, top = 2.dp, bottom = 10.dp),
                     )
+                    // 标题与选项之间加分隔线，拉开层级
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 16.dp)
+                            .height(1.dp)
+                            .background(MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f)),
+                    )
+                    Spacer(Modifier.height(4.dp))
                     Column(
                         modifier = Modifier
                             .fillMaxWidth()
