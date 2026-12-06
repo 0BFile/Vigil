@@ -46,6 +46,7 @@ import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.windowInsetsPadding
 import cn.oarc.sleepymonitor.ui.theme.awayFromCutoutPadding
+import cn.oarc.sleepymonitor.ui.theme.LocalPredictiveBackSettling
 import cn.oarc.sleepymonitor.ui.theme.PredictiveBackScale
 import cn.oarc.sleepymonitor.utils.WindowSnapshot
 import androidx.compose.foundation.lazy.LazyColumn
@@ -216,6 +217,7 @@ fun SettingsScreen(
         onBack = { openGroup = null },
         backdrop = groupBackdrop,
     ) { navModifier ->
+    val predictiveSettling = LocalPredictiveBackSettling.current
     Column(
         modifier = navModifier
             .fillMaxSize()
@@ -225,7 +227,10 @@ fun SettingsScreen(
         AnimatedContent(
             targetState = openGroup,
             transitionSpec = {
-                if (targetState != null) {
+                if (predictiveSettling) {
+                    androidx.compose.animation.EnterTransition.None togetherWith
+                        androidx.compose.animation.ExitTransition.None
+                } else if (targetState != null) {
                     (slideInHorizontally(tween(260)) { it } + fadeIn(tween(260))) togetherWith
                         (slideOutHorizontally(tween(260)) { -it / 2 } + fadeOut(tween(260)))
                 } else {
@@ -396,10 +401,14 @@ private fun SettingsDetailPage(
         onBack = { openSub = null },
         backdrop = subBackdrop,
     ) { navModifier ->
+    val predictiveSettling = LocalPredictiveBackSettling.current
     AnimatedContent(
         targetState = openSub,
         transitionSpec = {
-            if (targetState != null) {
+            if (predictiveSettling) {
+                androidx.compose.animation.EnterTransition.None togetherWith
+                    androidx.compose.animation.ExitTransition.None
+            } else if (targetState != null) {
                 (slideInHorizontally(tween(260)) { it } + fadeIn(tween(260))) togetherWith
                     (slideOutHorizontally(tween(260)) { -it / 2 } + fadeOut(tween(260)))
             } else {

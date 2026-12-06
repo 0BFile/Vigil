@@ -13,6 +13,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -47,6 +48,15 @@ fun PredictiveBackScale(
     val progress = remember { Animatable(0f) }
     val exit = remember { Animatable(0f) }
     var settling by remember { mutableStateOf(false) }
+    // onBack 触发的目标页要到下一次组合才会出现。必须等这次组合完成后再清 settling，
+    // 否则 AnimatedContent 会看到 false，在预测动画结束后再播一次普通返回动画。
+    var clearSettlingAfterComposition by remember { mutableStateOf(false) }
+    if (clearSettlingAfterComposition) {
+        SideEffect {
+            clearSettlingAfterComposition = false
+            settling = false
+        }
+    }
     PredictiveBackHandler(enabled = enabled) { events ->
         try {
             events.collect { event ->
@@ -56,13 +66,15 @@ fun PredictiveBackScale(
             // 手势完成：从预测位置继续滑出，完全露出上一页后再切换，避免叠加页面滑动
             settling = true
             exit.animateTo(1f, tween(durationMillis = 220))
-            onBack()
+            // 先复位自身位移，让目标页在无过渡的情况下直接出现在正常位置
             progress.snapTo(0f)
             exit.snapTo(0f)
-            settling = false
+            clearSettlingAfterComposition = true
+            onBack()
         } catch (e: CancellationException) {
             // 手势取消：弹回原位
             exit.snapTo(0f)
+            clearSettlingAfterComposition = false
             settling = false
             progress.animateTo(0f, spring(stiffness = Spring.StiffnessMediumLow))
             throw e
