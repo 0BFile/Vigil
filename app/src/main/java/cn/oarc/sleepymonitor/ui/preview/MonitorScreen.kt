@@ -2636,28 +2636,22 @@ private fun DebugCurrentStatus(modifier: Modifier = Modifier) {
                 )
             }
         } else {
-            Column(
+            androidx.compose.foundation.layout.FlowRow(
                 modifier = Modifier
                     .fillMaxSize()
                     .verticalScroll(rememberScrollState()),
+                horizontalArrangement = Arrangement.spacedBy(
+                    6.dp,
+                    Alignment.CenterHorizontally,
+                ),
                 verticalArrangement = Arrangement.spacedBy(4.dp),
+                maxItemsInEachRow = columns,
             ) {
-                events.chunked(columns).forEach { row ->
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(6.dp),
-                    ) {
-                        row.forEach { e ->
-                            DebugStatusCapsule(
-                                label = e.label,
-                                type = e.type,
-                                modifier = Modifier.weight(1f),
-                            )
-                        }
-                        repeat(columns - row.size) {
-                            Spacer(Modifier.weight(1f))
-                        }
-                    }
+                events.forEach { e ->
+                    DebugStatusCapsule(
+                        label = e.label,
+                        type = e.type,
+                    )
                 }
             }
         }
