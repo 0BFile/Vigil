@@ -29,12 +29,12 @@ object PermissionCenter {
         Item("mic", I18n.t("麦克风权限"), android.Manifest.permission.RECORD_AUDIO),
         Item(
             "media_video",
-            I18n.t("相册权限(视频)"),
+            I18n.t("相册读写权限"),
             "android.permission.READ_MEDIA_VIDEO",
         ),
         Item(
             "media_audio",
-            I18n.t("相册权限(音频)"),
+            I18n.t("媒体读写权限"),
             "android.permission.READ_MEDIA_AUDIO",
         ),
         Item(
