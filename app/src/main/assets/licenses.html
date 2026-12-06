@@ -1,0 +1,102 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=yes">
+<meta name="description" content="Sleepy Monitor 开源项目使用声明与第三方组件许可说明。">
+<title>开源项目使用声明 - Sleepy Monitor</title>
+<style>
+*{margin:0;padding:0;box-sizing:border-box}
+:root{
+  --bg:#f5f5f5; --card:#ffffff; --fg:#1a1a1a; --sub:#5f6368; --line:#e8eaed;
+  --accent:#2f6fed; --chip:#f0f4ff; --warn:#fff6f6; --warn-line:#e5484d;
+}
+@media (prefers-color-scheme: dark){
+  :root{--bg:#121212;--card:#1e1f22;--fg:#e8eaed;--sub:#a8adb3;--line:#2f3136;--chip:#1b2436;--warn:#2a1c1c;--warn-line:#e5484d}
+}
+html{-webkit-text-size-adjust:100%}
+body{font-family:-apple-system,"PingFang SC","Microsoft YaHei",Roboto,sans-serif;background:var(--bg);color:var(--fg);line-height:1.75;padding:0 0 40px}
+.top{position:sticky;top:0;z-index:9;background:var(--card);border-bottom:1px solid var(--line);padding:14px 20px}
+.top h1{font-size:19px;font-weight:700}
+.top .meta{font-size:12px;color:var(--sub);margin-top:3px}
+.wrap{max-width:760px;margin:0 auto;padding:16px}
+.card{background:var(--card);border-radius:16px;padding:24px 22px 30px;box-shadow:0 1px 3px rgba(0,0,0,.06)}
+h2{font-size:18px;margin:26px 0 8px;padding-left:10px;border-left:4px solid var(--accent)}
+h3{font-size:15px;margin:16px 0 4px}
+p,li{font-size:15px;color:var(--fg)}
+ul,ol{margin:6px 0 6px 22px}
+li{margin:4px 0}
+.toc{background:var(--chip);border-radius:12px;padding:12px 14px;margin:14px 0 4px}
+.toc p{font-size:13px;font-weight:600;color:var(--accent);margin-bottom:4px}
+.toc a{display:block;font-size:14px;color:var(--fg);text-decoration:none;padding:3px 0;line-height:1.5}
+code{background:var(--chip);padding:1px 5px;border-radius:4px;font-size:13px}
+.note{background:var(--chip);border-left:4px solid var(--accent);padding:10px 12px;border-radius:6px;margin:10px 0;font-size:14px}
+table{width:100%;border-collapse:collapse;margin:10px 0}
+th,td{border:1px solid var(--line);padding:8px 10px;font-size:13px;text-align:left;vertical-align:top}
+th{background:var(--chip)}
+a{color:var(--accent)}
+footer{max-width:760px;margin:0 auto;padding:0 20px;font-size:12px;color:var(--sub)}
+@media print{.top{position:static}.card{box-shadow:none}.toc{display:none}}
+</style>
+</head>
+<body>
+<div class="top">
+  <h1>开源项目使用声明</h1>
+  <div class="meta">Sleepy Monitor ｜ 最近更新：2026-12-06</div>
+</div>
+<div class="wrap">
+<div class="card">
+
+<div class="toc">
+  <p>目录</p>
+  <a href="#l1">一、说明</a>
+  <a href="#l2">二、开源组件</a>
+  <a href="#l3">三、第三方 SDK</a>
+  <a href="#l4">四、构建工具</a>
+  <a href="#l5">五、许可证链接</a>
+</div>
+
+<h2 id="l1">一、说明</h2>
+<p>Sleepy Monitor 使用了若干开源软件与第三方组件。各组件的版权归其作者所有，并按照其各自的开源许可证或第三方条款授权。本页面用于致谢与许可声明；如无特别说明，完整许可证文本以官方链接为准。</p>
+<div class="note">本应用不包含广告 SDK 或用户行为统计 SDK。Google ML Kit 的姿态检测在本机离线运行。</div>
+
+<h2 id="l2">二、开源组件</h2>
+<table>
+<tr><th>组件</th><th>版本</th><th>许可证</th><th>用途</th></tr>
+<tr><td>AndroidX / Jetpack（Core KTX、Activity、Lifecycle、DataStore、Room、DocumentFile、Biometric）</td><td>见构建配置</td><td>Apache-2.0</td><td>应用基础、界面与本地数据存储</td></tr>
+<tr><td>Jetpack Compose（UI、Material 3、Material Icons Extended）</td><td>BOM 2026.08.00</td><td>Apache-2.0</td><td>用户界面</td></tr>
+<tr><td>CameraX</td><td>1.6.1</td><td>Apache-2.0</td><td>相机预览、分析与录制</td></tr>
+<tr><td>Kotlin Standard Library</td><td>2.3.21</td><td>Apache-2.0</td><td>开发语言运行时</td></tr>
+<tr><td>kotlinx.coroutines</td><td>1.9.0</td><td>Apache-2.0</td><td>异步与协程</td></tr>
+<tr><td>jcifs-ng</td><td>2.1.10</td><td>LGPL-2.1</td><td>SMB/CIFS 网络存储</td></tr>
+<tr><td>SLF4J API</td><td>1.7.36</td><td>MIT</td><td>日志接口（jcifs-ng 依赖）</td></tr>
+<tr><td>Bouncy Castle（bcprov-jdk18on）</td><td>1.76</td><td>Bouncy Castle License（MIT 风格）</td><td>加密算法支持（jcifs-ng 依赖）</td></tr>
+</table>
+
+<h2 id="l3">三、第三方 SDK</h2>
+<table>
+<tr><th>组件</th><th>版本</th><th>条款</th><th>说明</th></tr>
+<tr><td>Google ML Kit Pose Detection</td><td>18.0.0-beta5</td><td>Google ML Kit Terms of Service</td><td>本地姿态/人形检测；不是开源项目，按 Google 条款使用</td></tr>
+</table>
+
+<h2 id="l4">四、构建工具</h2>
+<p>以下工具用于构建本应用，通常不随 APK 分发：Android Gradle Plugin 9.3.1、Kotlin Compose Compiler 2.3.21、KSP 2.3.11、Gradle Wrapper（Apache-2.0）。测试依赖包括 JUnit 4.13.2（EPL-1.0）以及 AndroidX Test / Espresso（Apache-2.0）。</p>
+
+<h2 id="l5">五、许可证链接</h2>
+<ul>
+<li><a href="https://www.apache.org/licenses/LICENSE-2.0" target="_blank" rel="noopener">Apache License 2.0</a></li>
+<li><a href="https://www.gnu.org/licenses/old-licenses/lgpl-2.1.html" target="_blank" rel="noopener">GNU LGPL 2.1</a></li>
+<li><a href="https://opensource.org/license/mit" target="_blank" rel="noopener">MIT License</a></li>
+<li><a href="https://www.bouncycastle.org/licence.html" target="_blank" rel="noopener">Bouncy Castle License</a></li>
+<li><a href="https://www.eclipse.org/legal/epl-v10.html" target="_blank" rel="noopener">Eclipse Public License 1.0</a></li>
+<li><a href="https://developers.google.com/ml-kit/terms" target="_blank" rel="noopener">Google ML Kit Terms</a></li>
+<li>项目源码与问题反馈：<a href="https://github.com/oarc/SleepyMonitor" target="_blank" rel="noopener">github.com/oarc/SleepyMonitor</a></li>
+</ul>
+
+<p>如你认为某个组件未被正确署名或授权，请通过项目地址反馈，我们会尽快更正。</p>
+
+</div>
+</div>
+<footer>Sleepy Monitor · 本声明同样适用于英文界面（见 Open-source notices）</footer>
+</body>
+</html>

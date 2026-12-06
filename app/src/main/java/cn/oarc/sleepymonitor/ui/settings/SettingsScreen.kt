@@ -2545,6 +2545,15 @@ private fun AboutGroupPage(settings: AppSettings, onOpenHelp: () -> Unit) {
                     showChevron = chevron,
                     onClick = when (title) {
                         I18n.t("帮助文档") -> onOpenHelp
+                        I18n.t("开源项目使用声明") -> {
+                            {
+                                openDoc(
+                                    "licenses",
+                                    I18n.t("开源项目使用声明"),
+                                    I18n.t("Open-source notices"),
+                                )
+                            }
+                        }
                         I18n.t("隐私政策/使用条款") -> {
                             { docChoice = true }
                         }

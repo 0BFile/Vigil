@@ -2642,31 +2642,35 @@ private fun DebugStatusList(provider: () -> List<Pair<String, String>>) {
             .background(Color.Black.copy(alpha = 0.35f))
             .padding(horizontal = 10.dp, vertical = 7.dp),
     ) {
-        lines.forEach { (label, value) ->
+        lines.chunked(2).forEach { pair ->
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(vertical = 1.dp),
-                horizontalArrangement = Arrangement.SpaceBetween,
+                    .padding(vertical = 2.dp),
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
                 verticalAlignment = Alignment.Top,
             ) {
-                Text(
-                    label,
-                    color = pvFg(0.55f),
-                    fontSize = 11.sp,
-                    lineHeight = 14.sp,
-                )
-                Text(
-                    value,
-                    color = pvFg(0.9f),
-                    fontSize = 11.sp,
-                    lineHeight = 14.sp,
-                    textAlign = TextAlign.End,
-                    maxLines = 2,
-                    modifier = Modifier
-                        .weight(1f, fill = false)
-                        .padding(start = 8.dp),
-                )
+                pair.forEach { (label, value) ->
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            label,
+                            color = pvFg(0.5f),
+                            fontSize = 10.sp,
+                            lineHeight = 12.sp,
+                            maxLines = 1,
+                        )
+                        Text(
+                            value,
+                            color = pvFg(0.92f),
+                            fontSize = 11.sp,
+                            lineHeight = 13.sp,
+                            maxLines = 2,
+                        )
+                    }
+                }
+                if (pair.size == 1) {
+                    Spacer(Modifier.weight(1f))
+                }
             }
         }
     }
