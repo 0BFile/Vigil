@@ -780,7 +780,6 @@ private fun SamplingGroupPage(
             ) { v ->
                 scope.launch { repo.setDefaultCamera(v) }
             }
-            SubRow(I18n.t("采样画面范围"), summary = I18n.t("全（预览界面缩放）"), enabled = settings.cameraEnabled)
             DropdownSubRow(
                 I18n.t("分辨率"),
                 listOf(
@@ -843,7 +842,7 @@ private fun SamplingGroupPage(
                     modifier = Modifier.padding(top = 2.dp),
                 )
             }
-            SubRow(I18n.t("监测画面范围"), summary = I18n.t("全（预览界面框划）"), enabled = settings.cameraEnabled)
+            SubRow(I18n.t("检测画面范围"), enabled = settings.cameraEnabled)
             if (settings.advancedEnabled) {
                 DropdownSubRow(
                     I18n.t("监测使用的分辨率"),

@@ -1839,23 +1839,29 @@ fun MonitorScreen() {
             backdrop = rootBackdrop,
             modifier = Modifier.fillMaxSize(),
         ) { navModifier ->
+        val predictiveSettling = cn.oarc.sleepymonitor.ui.theme.LocalPredictiveBackSettling.current
         AnimatedContent(
             targetState = screen,
             modifier = navModifier,
             transitionSpec = {
-                val rank: (AppScreen) -> Int = { sc0 ->
-                    when (sc0) {
-                        AppScreen.Preview -> 0
-                        is AppScreen.Detail -> 2
-                        else -> 1
-                    }
-                }
-                if (rank(targetState) >= rank(initialState)) {
-                    (slideInHorizontally(tween(280)) { it } + fadeIn(tween(280))) togetherWith
-                        (slideOutHorizontally(tween(280)) { -it / 3 } + fadeOut(tween(280)))
+                if (predictiveSettling) {
+                    androidx.compose.animation.EnterTransition.None togetherWith
+                        androidx.compose.animation.ExitTransition.None
                 } else {
-                    (slideInHorizontally(tween(280)) { -it } + fadeIn(tween(280))) togetherWith
-                        (slideOutHorizontally(tween(280)) { it / 3 } + fadeOut(tween(280)))
+                    val rank: (AppScreen) -> Int = { sc0 ->
+                        when (sc0) {
+                            AppScreen.Preview -> 0
+                            is AppScreen.Detail -> 2
+                            else -> 1
+                        }
+                    }
+                    if (rank(targetState) >= rank(initialState)) {
+                        (slideInHorizontally(tween(280)) { it } + fadeIn(tween(280))) togetherWith
+                            (slideOutHorizontally(tween(280)) { -it / 3 } + fadeOut(tween(280)))
+                    } else {
+                        (slideInHorizontally(tween(280)) { -it } + fadeIn(tween(280))) togetherWith
+                            (slideOutHorizontally(tween(280)) { it / 3 } + fadeOut(tween(280)))
+                    }
                 }
             },
             label = "root-nav",

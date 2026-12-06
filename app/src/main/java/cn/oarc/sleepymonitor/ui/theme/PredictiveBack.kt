@@ -12,7 +12,8 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -23,11 +24,14 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.ContentScale
 import kotlinx.coroutines.CancellationException
 
+/** 预测返回完成、正在把当前页面滑出并准备切换页面 */
+val LocalPredictiveBackSettling = compositionLocalOf { false }
+
 /**
  * 预测返回（Predictive Back）动画容器。
  *
  * - 手势进行中：按进度把当前内容右移、缩小并淡化，露出 [backdrop]（上一页快照）
- * - 手势完成：回调 [onBack] 执行实际返回导航
+ * - 手势完成：从当前位置继续滑出当前页，完全露出上一页后再切换页面
  * - 手势取消：弹回原位
  *
  * [backdrop] 为空时退回主题背景色。嵌套使用时最内层启用的 handler 优先。
@@ -41,26 +45,25 @@ fun PredictiveBackScale(
     content: @Composable (Modifier) -> Unit,
 ) {
     val progress = remember { Animatable(0f) }
-    var navigating by remember { mutableStateOf(false) }
-    // 手势完成后保持预测位置进入页面切换，同时平滑回正，避免先闪回初始位置
-    LaunchedEffect(navigating) {
-        if (navigating) {
-            progress.animateTo(0f, tween(durationMillis = 280))
-            navigating = false
-        }
-    }
+    val exit = remember { Animatable(0f) }
+    var settling by remember { mutableStateOf(false) }
     PredictiveBackHandler(enabled = enabled) { events ->
         try {
             events.collect { event ->
-                navigating = false
                 progress.snapTo(event.progress.coerceIn(0f, 1f))
+                exit.snapTo(0f)
             }
-            // 手势完成：保留当前预测位置，直接执行返回并平滑复位
-            navigating = true
+            // 手势完成：从预测位置继续滑出，完全露出上一页后再切换，避免叠加页面滑动
+            settling = true
+            exit.animateTo(1f, tween(durationMillis = 220))
             onBack()
+            progress.snapTo(0f)
+            exit.snapTo(0f)
+            settling = false
         } catch (e: CancellationException) {
             // 手势取消：弹回原位
-            navigating = false
+            exit.snapTo(0f)
+            settling = false
             progress.animateTo(0f, spring(stiffness = Spring.StiffnessMediumLow))
             throw e
         }
@@ -82,16 +85,21 @@ fun PredictiveBackScale(
             )
         }
         val p = progress.value
-        content(
-            Modifier
-                .fillMaxSize()
-                .graphicsLayer {
-                    translationX = size.width * 0.18f * p
-                    val shrink = 1f - 0.06f * p
-                    scaleX = shrink
-                    scaleY = shrink
-                    alpha = 1f - 0.18f * p
-                },
-        )
+        val e = exit.value
+        val baseTranslate = 0.18f * p
+        val baseScale = 1f - 0.06f * p
+        CompositionLocalProvider(LocalPredictiveBackSettling provides settling) {
+            content(
+                Modifier
+                    .fillMaxSize()
+                    .graphicsLayer {
+                        translationX = size.width * (baseTranslate + (1f - baseTranslate) * e)
+                        val shrink = baseScale * (1f - 0.02f * e)
+                        scaleX = shrink
+                        scaleY = shrink
+                        alpha = (1f - 0.18f * p) * (1f - e)
+                    },
+            )
+        }
     }
 }
