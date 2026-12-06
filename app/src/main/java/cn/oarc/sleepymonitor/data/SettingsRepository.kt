@@ -7,6 +7,7 @@ import androidx.datastore.preferences.core.intPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.core.stringSetPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
+import cn.oarc.sleepymonitor.utils.MonitorArea
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.flow.map
@@ -42,6 +43,7 @@ private object Keys {
     val FRAME_SKIP_NORMAL = intPreferencesKey("frame_skip_normal")
     val MONITOR_RESOLUTION = stringPreferencesKey("monitor_resolution")
     val MONITOR_FRAME_SKIP = intPreferencesKey("monitor_frame_skip")
+    val MONITOR_AREA = stringPreferencesKey("monitor_area")
     val CURL_ENABLED = booleanPreferencesKey("curl_enabled")
     val CURL_URL = stringPreferencesKey("curl_url")
     val CURL_KEEPALIVE = stringPreferencesKey("curl_keepalive")
@@ -154,6 +156,7 @@ data class AppSettings(
     val frameSkipNormal: Int = 6,
     val monitorResolution: String = "full",
     val monitorFrameSkip: Int = 1,
+    val monitorArea: MonitorArea = MonitorArea.Full,
     val curlEnabled: Boolean = false,
     val curlUrl: String = "",
     val curlKeepalive: String = "",
@@ -271,6 +274,7 @@ class SettingsRepository(private val context: Context) {
             frameSkipNormal = p[Keys.FRAME_SKIP_NORMAL] ?: 6,
             monitorResolution = p[Keys.MONITOR_RESOLUTION] ?: "full",
             monitorFrameSkip = p[Keys.MONITOR_FRAME_SKIP] ?: 1,
+            monitorArea = MonitorArea.decode(p[Keys.MONITOR_AREA]),
             curlEnabled = p[Keys.CURL_ENABLED] ?: false,
             curlUrl = p[Keys.CURL_URL] ?: "",
             curlKeepalive = p[Keys.CURL_KEEPALIVE] ?: "",
@@ -541,6 +545,10 @@ splitSizeMb = p[Keys.SPLIT_SIZE_MB] ?: 2048,
 
     suspend fun setMonitorFrameSkip(v: Int) {
         context.dataStore.edit { prefs -> prefs[Keys.MONITOR_FRAME_SKIP] = v }
+    }
+
+    suspend fun setMonitorArea(v: MonitorArea) {
+        context.dataStore.edit { prefs -> prefs[Keys.MONITOR_AREA] = v.encode() }
     }
 
     suspend fun setCurlEnabled(v: Boolean) {

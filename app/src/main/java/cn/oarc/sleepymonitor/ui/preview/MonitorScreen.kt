@@ -11,6 +11,7 @@ import android.location.LocationManager
 import android.os.BatteryManager
 import android.util.Log
 import android.widget.Toast
+import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedContent
@@ -127,6 +128,7 @@ import cn.oarc.sleepymonitor.rule.AlertEngine
 import cn.oarc.sleepymonitor.sensor.AudioMonitor
 import cn.oarc.sleepymonitor.sensor.AccelMonitor
 import cn.oarc.sleepymonitor.utils.EventSink
+import cn.oarc.sleepymonitor.utils.MonitorArea
 import cn.oarc.sleepymonitor.utils.FileHelper
 import cn.oarc.sleepymonitor.utils.RecordEventLogger
 import cn.oarc.sleepymonitor.utils.WindowSnapshot
@@ -283,6 +285,9 @@ fun MonitorScreen() {
     var overlayOn by remember { mutableStateOf(false) }
     var cameraItems by remember { mutableStateOf<List<CameraItem>>(emptyList()) }
     var selectedCameraId by remember { mutableStateOf<String?>(null) }
+    // 监测画面范围编辑器：从设置页进入预览页框选
+    var monitorAreaEditing by remember { mutableStateOf(false) }
+    var monitorAreaDraft by remember { mutableStateOf(MonitorArea.Full) }
     // 后摄镜头倍率（0.5x/1x/2x/3x），切换镜头后保持
     var rearZoom by rememberSaveable { mutableFloatStateOf(1f) }
 
@@ -1243,6 +1248,7 @@ fun MonitorScreen() {
     val audioMonitor = remember { AudioMonitor() }
     val accelMonitor = remember { AccelMonitor() }
     val latestDetection by androidx.compose.runtime.rememberUpdatedState(appSettings)
+    val latestFrontCamera by androidx.compose.runtime.rememberUpdatedState(isFrontCamera)
     var audioMonitorRef by remember { mutableStateOf<AudioMonitor?>(null) }
     var accelMonitorRef by remember { mutableStateOf<AccelMonitor?>(null) }
     var pendingSettingsGroup by remember { mutableStateOf<String?>(null) }
@@ -1270,6 +1276,7 @@ fun MonitorScreen() {
     ) { mutableStateOf(navRouteParse(lastNavRoute)) }
     // 上一页快照（预测返回时显示在移动中的页面背后）
     var rootBackdrop by remember { mutableStateOf<android.graphics.Bitmap?>(null) }
+    BackHandler(enabled = monitorAreaEditing) { monitorAreaEditing = false }
     fun openScreen(target: AppScreen) {
         val act = context as? Activity
         if (act == null) {
@@ -1393,6 +1400,8 @@ fun MonitorScreen() {
                                 base
                             }
                         },
+                        areaProvider = { latestDetection.monitorArea },
+                        mirrorXProvider = { latestFrontCamera },
                         onMotion = { diff ->
                             if (!engine.isMotionSuppressed()) {
                                 fire(
@@ -1676,6 +1685,13 @@ fun MonitorScreen() {
                                 previewView = previewView,
                                 onRequest = { permissionLauncher.launch(REQUIRED_PERMISSIONS) },
                                 isPortrait = true,
+                                areaEditing = monitorAreaEditing,
+                                areaInitial = monitorAreaDraft,
+                                onAreaCancel = { monitorAreaEditing = false },
+                                onAreaConfirm = { area ->
+                                    appScope.launch { settingsRepo.setMonitorArea(area) }
+                                    monitorAreaEditing = false
+                                },
                             )
                             Column(
                                 modifier = Modifier
@@ -1806,6 +1822,13 @@ fun MonitorScreen() {
                             // 调试态：左上角 debug 图标 + 右方关闭按钮
                             debugMode = debugMode,
                             onExitDebug = onExitDebug,
+                            areaEditing = monitorAreaEditing,
+                            areaInitial = monitorAreaDraft,
+                            onAreaCancel = { monitorAreaEditing = false },
+                            onAreaConfirm = { area ->
+                                appScope.launch { settingsRepo.setMonitorArea(area) }
+                                monitorAreaEditing = false
+                            },
                         )
                         panel(
                             Modifier
@@ -1906,6 +1929,14 @@ fun MonitorScreen() {
                     // 调试页默认横屏
                     forcePortrait = false
                     openScreen(AppScreen.Debug)
+                },
+                onEditMonitorArea = {
+                    monitorAreaDraft = appSettings.monitorArea
+                    monitorAreaEditing = true
+                    screen = AppScreen.Preview
+                    if (!hasPermission(context, Manifest.permission.CAMERA)) {
+                        permissionLauncher.launch(arrayOf(Manifest.permission.CAMERA))
+                    }
                 },
             )
             AppScreen.Debug -> previewLayout(
@@ -2020,6 +2051,10 @@ internal fun PreviewAndControls(
     onOpenSettings: () -> Unit,
     debugMode: Boolean = false,
     onExitDebug: () -> Unit = {},
+    areaEditing: Boolean = false,
+    areaInitial: MonitorArea = MonitorArea.Full,
+    onAreaCancel: () -> Unit = {},
+    onAreaConfirm: (MonitorArea) -> Unit = {},
 ) {
     BoxWithConstraints(
         modifier = modifier.clipToBounds(),
@@ -2094,6 +2129,10 @@ internal fun PreviewAndControls(
                 previewView = previewView,
                 onRequest = onRequest,
                 isPortrait = false,
+                areaEditing = areaEditing,
+                areaInitial = areaInitial,
+                onAreaCancel = onAreaCancel,
+                onAreaConfirm = onAreaConfirm,
             )
             BottomControlsRow(
                 modifier = Modifier
@@ -2124,6 +2163,10 @@ private fun PreviewArea(
     previewView: PreviewView,
     onRequest: () -> Unit,
     isPortrait: Boolean,
+    areaEditing: Boolean = false,
+    areaInitial: MonitorArea = MonitorArea.Full,
+    onAreaCancel: () -> Unit = {},
+    onAreaConfirm: (MonitorArea) -> Unit = {},
 ) {
     Box(modifier = modifier.clipToBounds(), contentAlignment = Alignment.Center) {
         if (!cameraGranted) {
@@ -2152,10 +2195,22 @@ private fun PreviewArea(
                 }
             }
         } else {
-            AndroidView(
+            Box(
                 modifier = Modifier.aspectRatio(if (isPortrait) 3f / 4f else 4f / 3f),
-                factory = { previewView },
-            )
+            ) {
+                AndroidView(
+                    modifier = Modifier.fillMaxSize(),
+                    factory = { previewView },
+                )
+                if (areaEditing) {
+                    MonitorAreaEditor(
+                        initial = areaInitial,
+                        onCancel = onAreaCancel,
+                        onConfirm = onAreaConfirm,
+                        modifier = Modifier.fillMaxSize(),
+                    )
+                }
+            }
         }
     }
 }

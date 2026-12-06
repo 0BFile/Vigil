@@ -61,7 +61,7 @@ data class SettingsGroup(
 
 fun settingsGroups(): List<SettingsGroup> = listOf(
     SettingsGroup("general", Icons.Filled.Tune, Color(0xFF1E88E5), listOf(I18n.t("语言"), I18n.t("深色模式"), I18n.t("监测时启用全屏黑色遮罩"), I18n.t("生物识别"), I18n.t("接入电源提示"), I18n.t("使用唤醒锁"), I18n.t("系统锁定后App行为"), I18n.t("后台运行设置"))),
-    SettingsGroup("sampling", Icons.Filled.Videocam, Color(0xFF8E24AA), listOf(I18n.t("画面采样开关"), I18n.t("默认摄像头"), I18n.t("分辨率"), I18n.t("帧率范围"), I18n.t("音频采样开关"), I18n.t("解析度"), I18n.t("麦克风测试"))),
+    SettingsGroup("sampling", Icons.Filled.Videocam, Color(0xFF8E24AA), listOf(I18n.t("画面采样开关"), I18n.t("默认摄像头"), I18n.t("监测画面范围"), I18n.t("分辨率"), I18n.t("帧率范围"), I18n.t("音频采样开关"), I18n.t("解析度"), I18n.t("麦克风测试"))),
     SettingsGroup("alerts", Icons.Filled.Notifications, Color(0xFFF4511E), listOf(I18n.t("关闭 / 全局 / 映射"))),
     SettingsGroup("record", Icons.Filled.FiberManualRecord, Color(0xFF43A047), listOf(I18n.t("录制开关"), I18n.t("文件存储位置"), I18n.t("隐藏相册"), I18n.t("按每次录制分文件夹保存"), I18n.t("声音视频分开保存"), I18n.t("文件命名方式"), I18n.t("保存分辨率设置"), I18n.t("非触发时抽帧"), I18n.t("触发时抽帧"), I18n.t("触发后保持时间(秒)"), I18n.t("时间水印"), I18n.t("记录事件log"), I18n.t("每X分钟分片"), I18n.t("循环录制覆盖设置"), I18n.t("最长录制时间"))),
     SettingsGroup(

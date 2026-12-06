@@ -122,7 +122,7 @@ val ZH_EN: Map<String, String> = mapOf(
     "默认摄像头" to "Default camera",
     "后置" to "Back",
     "前置" to "Front",
-    "检测画面范围" to "Detection area",
+    "监测画面范围" to "Monitoring area",
     "分辨率" to "Resolution",
     "帧率范围" to "Frame rate range",
     "退出全屏" to "Exit full screen",
@@ -138,6 +138,8 @@ val ZH_EN: Map<String, String> = mapOf(
     "暂停录制（仅侦测）" to "Recording paused (detect only)",
     
     "全" to "All",
+    "全选" to "Select all",
+    "拖动框选需要监测的区域" to "Drag to select the area to monitor",
     "监测使用的分辨率" to "Monitoring resolution",
     "监测使用的抽帧" to "Monitoring frame skip",
     "每X个画面只取1个，0=不监测" to "Take 1 of every X frames; 0 = off",

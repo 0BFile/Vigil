@@ -181,6 +181,7 @@ fun SettingsScreen(
     onBack: () -> Unit,
     onEnterDebug: () -> Unit,
     settingsGroup: String? = null,
+    onEditMonitorArea: () -> Unit = {},
 ) {
     val context = LocalContext.current
     val repo = remember { SettingsRepository(context.applicationContext) }
@@ -256,6 +257,7 @@ fun SettingsScreen(
                     settings = settings,
                     onEnterDebug = onEnterDebug,
                     onOpenHelp = { openGroup = "help" },
+                    onEditMonitorArea = onEditMonitorArea,
                 )
             }
         }
@@ -373,6 +375,7 @@ private fun SettingsDetailPage(
     settings: AppSettings,
     onEnterDebug: () -> Unit,
     onOpenHelp: () -> Unit,
+    onEditMonitorArea: () -> Unit,
 ) {
     val context = androidx.compose.ui.platform.LocalContext.current
     var openSub by remember { mutableStateOf<String?>(null) }
@@ -429,7 +432,7 @@ private fun SettingsDetailPage(
                 }
                 when (groupId) {
                     "general" -> GeneralGroupPage(repo, scope, settings)
-                    "sampling" -> SamplingGroupPage(repo, scope, settings)
+                    "sampling" -> SamplingGroupPage(repo, scope, settings, onEditMonitorArea)
                     "record" -> RecordGroupPage(repo, scope, settings, onOpenStorage = { openSubWithBackdrop("storage") })
                     "alerts" -> AlertsGroupPage(repo, scope, settings, pluginsVisible = true, onOpenPlugins = { openSubWithBackdrop("plugins") })
                     "permissions" -> PermissionsGroupPage(repo, scope, settings)
@@ -744,6 +747,7 @@ private fun SamplingGroupPage(
     repo: SettingsRepository,
     scope: kotlinx.coroutines.CoroutineScope,
     settings: AppSettings,
+    onEditMonitorArea: () -> Unit,
 ) {
     val context = LocalContext.current
     var fpsRange by remember(settings.fpsMin, settings.fpsMax) {
@@ -842,7 +846,12 @@ private fun SamplingGroupPage(
                     modifier = Modifier.padding(top = 2.dp),
                 )
             }
-            SubRow(I18n.t("检测画面范围"), enabled = settings.cameraEnabled)
+            SubRow(
+                title = I18n.t("监测画面范围"),
+                summary = if (settings.monitorArea.isFull) I18n.t("全") else I18n.t("自定义"),
+                enabled = settings.cameraEnabled,
+                onClick = onEditMonitorArea,
+            )
             if (settings.advancedEnabled) {
                 DropdownSubRow(
                     I18n.t("监测使用的分辨率"),
