@@ -1046,21 +1046,11 @@ private fun RecordGroupPage(
                         modifier = Modifier.padding(start = 16.dp, end = 16.dp, bottom = 2.dp),
                     )
                     Text(
-                        text = I18n.t("YYYY/yyyy 年 · YY 两位年 · MM/M 月 · DD/dd/D 日"),
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        fontSize = 12.sp,
-                        lineHeight = 15.sp,
-                        modifier = Modifier.padding(start = 16.dp, end = 16.dp),
-                    )
-                    Text(
-                        text = I18n.t("HH/H 时 · mm/m 分 · SS/S 秒 · E 星期"),
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        fontSize = 12.sp,
-                        lineHeight = 15.sp,
-                        modifier = Modifier.padding(start = 16.dp, end = 16.dp),
-                    )
-                    Text(
-                        text = I18n.t("p 分片序号 · Length 分片时长(分钟)"),
+                        text = listOf(
+                            I18n.t("YYYY/yyyy 年 · YY 两位年 · MM/M 月 · DD/dd/D 日"),
+                            I18n.t("HH/H 时 · mm/m 分 · SS/S 秒 · E 星期"),
+                            I18n.t("p 分片序号 · Length 分片时长(分钟)"),
+                        ).joinToString("  "),
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         fontSize = 12.sp,
                         lineHeight = 15.sp,
