@@ -689,7 +689,7 @@ private fun GeneralGroupPage(
                         text = if (whitelisted) {
                             I18n.t("已加入白名单，后台录像更稳定")
                         } else {
-                            I18n.t("未加入白名单，系统可能中断后台录像，点击加入")
+                            I18n.t("未加入白名单，系统可能中断后台录像")
                         },
                         color = if (whitelisted) {
                             MaterialTheme.colorScheme.primary
@@ -698,6 +698,10 @@ private fun GeneralGroupPage(
                         },
                         fontSize = 13.sp,
                     )
+                }
+            },
+            confirmButton = {
+                Column(modifier = Modifier.fillMaxWidth()) {
                     TextButton(
                         onClick = {
                             showBackgroundGuide = false
@@ -710,27 +714,26 @@ private fun GeneralGroupPage(
                                 )
                             }
                         },
+                        modifier = Modifier.fillMaxWidth(),
                     ) { Text(I18n.t("打开应用详情")) }
+                    TextButton(
+                        onClick = {
+                            showBackgroundGuide = false
+                            runCatching {
+                                context.startActivity(
+                                    android.content.Intent(
+                                        android.provider.Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS,
+                                    ).addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK),
+                                )
+                            }
+                        },
+                        modifier = Modifier.fillMaxWidth(),
+                    ) { Text(I18n.t("打开电池优化设置")) }
+                    TextButton(
+                        onClick = { showBackgroundGuide = false },
+                        modifier = Modifier.fillMaxWidth(),
+                    ) { Text(I18n.t("返回")) }
                 }
-            },
-            confirmButton = {
-                TextButton(
-                    enabled = !whitelisted,
-                    onClick = {
-                        showBackgroundGuide = false
-                        runCatching {
-                            cn.oarc.sleepymonitor.rule.ActionExecutors
-                                .requestIgnoreBatteryOptimizations(context)
-                        }
-                    },
-                ) {
-                    Text(
-                        if (whitelisted) I18n.t("已加入白名单") else I18n.t("加入白名单"),
-                    )
-                }
-            },
-            dismissButton = {
-                TextButton(onClick = { showBackgroundGuide = false }) { Text(I18n.t("关闭")) }
             },
         )
     }
