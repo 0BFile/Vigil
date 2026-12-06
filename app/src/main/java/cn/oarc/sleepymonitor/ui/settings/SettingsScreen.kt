@@ -15,16 +15,12 @@ import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.FileUpload
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.expandVertically
 import androidx.compose.animation.shrinkVertically
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
-import androidx.compose.animation.slideInHorizontally
-import androidx.compose.animation.slideOutHorizontally
-import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -46,9 +42,6 @@ import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.windowInsetsPadding
 import cn.oarc.sleepymonitor.ui.theme.awayFromCutoutPadding
-import cn.oarc.sleepymonitor.ui.theme.LocalPredictiveBackSettling
-import cn.oarc.sleepymonitor.ui.theme.PredictiveBackScale
-import cn.oarc.sleepymonitor.utils.WindowSnapshot
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.lazy.items
@@ -94,6 +87,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -180,93 +174,29 @@ private fun SamplingNotice(cameraOff: Boolean, audioOff: Boolean) {
 @Composable
 fun SettingsScreen(
     onBack: () -> Unit,
-    onEnterDebug: () -> Unit,
-    settingsGroup: String? = null,
-    onEditMonitorArea: () -> Unit = {},
+    onOpenGroup: (String) -> Unit,
+    onOpenHelp: () -> Unit,
 ) {
-    val context = LocalContext.current
-    val repo = remember { SettingsRepository(context.applicationContext) }
-    val scope = rememberCoroutineScope()
-    val settings by repo.settings.collectAsState(initial = AppSettings())
-    var query by remember { mutableStateOf("") }
-    var openGroup by remember { mutableStateOf<String?>(settingsGroup) }
-    var groupBackdrop by remember { mutableStateOf<android.graphics.Bitmap?>(null) }
-    fun openGroupWithBackdrop(id: String) {
-        val act = context as? android.app.Activity
-        if (act == null) {
-            openGroup = id
-            return
-        }
-        WindowSnapshot.capture(act) { bmp ->
-            groupBackdrop = bmp
-            openGroup = id
-        }
-    }
-    LaunchedEffect(settingsGroup) {
-        if (settingsGroup != null) openGroup = settingsGroup
-    }
-
+    var query by rememberSaveable { mutableStateOf("") }
     val strings = LocalStrings.current
     val filtered = settingsGroups().filter { g ->
         query.isBlank() || strings.groupTitle(g.id).contains(query, ignoreCase = true) ||
             g.children.any { it.contains(query, ignoreCase = true) }
     }
-
-    PredictiveBackScale(
-        enabled = openGroup != null,
-        onBack = { openGroup = null },
-        backdrop = groupBackdrop,
-    ) { navModifier ->
-    val predictiveSettling = LocalPredictiveBackSettling.current
     Column(
-        modifier = navModifier
+        modifier = Modifier
             .fillMaxSize()
             .background(MaterialTheme.colorScheme.background)
             .windowInsetsPadding(WindowInsets.safeDrawing),
     ) {
-        AnimatedContent(
-            targetState = openGroup,
-            transitionSpec = {
-                if (predictiveSettling) {
-                    androidx.compose.animation.EnterTransition.None togetherWith
-                        androidx.compose.animation.ExitTransition.None
-                } else if (targetState != null) {
-                    (slideInHorizontally(tween(260)) { it } + fadeIn(tween(260))) togetherWith
-                        (slideOutHorizontally(tween(260)) { -it / 2 } + fadeOut(tween(260)))
-                } else {
-                    (slideInHorizontally(tween(260)) { -it } + fadeIn(tween(260))) togetherWith
-                        (slideOutHorizontally(tween(260)) { it / 2 } + fadeOut(tween(260)))
-                }
-            },
-            label = "settings-nav",
-            modifier = Modifier.fillMaxSize(),
-        ) { g ->
-            if (g == null) {
-                SettingsMainList(
-                    query = query,
-                    onQueryChange = { query = it },
-                    filtered = filtered,
-                    onOpenGroup = { openGroupWithBackdrop(it) },
-                    onBack = onBack,
-                    onOpenHelp = { openGroupWithBackdrop("help") },
-                )
-            } else if (g == "help") {
-                cn.oarc.sleepymonitor.ui.help.HelpScreen(onBack = { openGroup = null })
-            } else {
-                val group = settingsGroups().first { it.id == g }
-                SettingsDetailPage(
-                    groupId = group.id,
-                    onBack = { openGroup = null },
-                    repo = repo,
-                    scope = scope,
-                    settings = settings,
-                    onEnterDebug = onEnterDebug,
-                    onOpenHelp = { openGroup = "help" },
-                    onEditMonitorArea = onEditMonitorArea,
-                )
-            }
-        }
-    }
+        SettingsMainList(
+            query = query,
+            onQueryChange = { query = it },
+            filtered = filtered,
+            onOpenGroup = onOpenGroup,
+            onBack = onBack,
+            onOpenHelp = onOpenHelp,
+        )
     }
 }
 
@@ -372,110 +302,93 @@ private fun SettingsMainList(
 }
 
 @Composable
-private fun SettingsDetailPage(
+fun SettingsGroupScreen(
     groupId: String,
     onBack: () -> Unit,
-    repo: SettingsRepository,
-    scope: kotlinx.coroutines.CoroutineScope,
-    settings: AppSettings,
+    onOpenSub: (String) -> Unit,
     onEnterDebug: () -> Unit,
     onOpenHelp: () -> Unit,
     onEditMonitorArea: () -> Unit,
 ) {
-    val context = androidx.compose.ui.platform.LocalContext.current
-    var openSub by remember { mutableStateOf<String?>(null) }
-    var subBackdrop by remember { mutableStateOf<android.graphics.Bitmap?>(null) }
-    fun openSubWithBackdrop(id: String) {
-        val act = context as? android.app.Activity
-        if (act == null) {
-            openSub = id
-            return
-        }
-        WindowSnapshot.capture(act) { bmp ->
-            subBackdrop = bmp
-            openSub = id
-        }
-    }
-    PredictiveBackScale(
-        enabled = openSub != null,
-        onBack = { openSub = null },
-        backdrop = subBackdrop,
-    ) { navModifier ->
-    val predictiveSettling = LocalPredictiveBackSettling.current
-    AnimatedContent(
-        targetState = openSub,
-        transitionSpec = {
-            if (predictiveSettling) {
-                androidx.compose.animation.EnterTransition.None togetherWith
-                    androidx.compose.animation.ExitTransition.None
-            } else if (targetState != null) {
-                (slideInHorizontally(tween(260)) { it } + fadeIn(tween(260))) togetherWith
-                    (slideOutHorizontally(tween(260)) { -it / 2 } + fadeOut(tween(260)))
-            } else {
-                (slideInHorizontally(tween(260)) { -it } + fadeIn(tween(260))) togetherWith
-                    (slideOutHorizontally(tween(260)) { it / 2 } + fadeOut(tween(260)))
-            }
-        },
-        label = "settings-subnav",
-        modifier = navModifier
+    val context = LocalContext.current
+    val repo = remember { SettingsRepository(context.applicationContext) }
+    val scope = rememberCoroutineScope()
+    val settings by repo.settings.collectAsState(initial = AppSettings())
+    Column(
+        modifier = Modifier
             .fillMaxSize()
-            .background(MaterialTheme.colorScheme.background),
-    ) { sub ->
-        if (sub == null) {
-            Column(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .background(MaterialTheme.colorScheme.background),
-            ) {
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(52.dp)
-                        .padding(horizontal = 4.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    IconButton(onClick = onBack) {
-                        Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = null, tint = MaterialTheme.colorScheme.onSurface)
-                    }
-                    Text(LocalStrings.current.groupTitle(groupId), color = MaterialTheme.colorScheme.onSurface, fontSize = 20.sp, modifier = Modifier.weight(1f))
-                }
-                when (groupId) {
-                    "general" -> GeneralGroupPage(repo, scope, settings)
-                    "sampling" -> SamplingGroupPage(repo, scope, settings, onEditMonitorArea)
-                    "record" -> RecordGroupPage(repo, scope, settings, onOpenStorage = { openSubWithBackdrop("storage") })
-                    "alerts" -> AlertsGroupPage(repo, scope, settings, pluginsVisible = true, onOpenPlugins = { openSubWithBackdrop("plugins") })
-                    "permissions" -> PermissionsGroupPage(repo, scope, settings)
-                    "about" -> AboutGroupPage(settings, onOpenHelp)
-                    "playback" -> PlaybackGroupPage(repo, scope, settings)
-                    "experimental" -> ExperimentalGroupPage(repo, scope, settings, onEnterDebug)
-                }
+            .background(MaterialTheme.colorScheme.background)
+            .windowInsetsPadding(WindowInsets.safeDrawing),
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(52.dp)
+                .padding(horizontal = 4.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            IconButton(onClick = onBack) {
+                Icon(
+                    Icons.AutoMirrored.Filled.ArrowBack,
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.onSurface,
+                )
             }
-        } else {
-            val subTitle = if (sub == "plugins") I18n.t("APKS按需下载模块管理") else I18n.t("文件存储位置")
-            Column(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .background(MaterialTheme.colorScheme.background),
-            ) {
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(52.dp)
-                        .padding(horizontal = 4.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    IconButton(onClick = { openSub = null }) {
-                        Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = null, tint = MaterialTheme.colorScheme.onSurface)
-                    }
-                    Text(subTitle, color = MaterialTheme.colorScheme.onSurface, fontSize = 20.sp, modifier = Modifier.weight(1f))
-                }
-                when (sub) {
-                    "plugins" -> PluginManagerPage(repo, settings) { openSub = null }
-                    else -> StorageLocationPage(repo, settings) { openSub = null }
-                }
-            }
+            Text(
+                LocalStrings.current.groupTitle(groupId),
+                color = MaterialTheme.colorScheme.onSurface,
+                fontSize = 20.sp,
+                modifier = Modifier.weight(1f),
+            )
+        }
+        when (groupId) {
+            "general" -> GeneralGroupPage(repo, scope, settings)
+            "sampling" -> SamplingGroupPage(repo, scope, settings, onEditMonitorArea)
+            "record" -> RecordGroupPage(repo, scope, settings, onOpenStorage = { onOpenSub("storage") })
+            "alerts" -> AlertsGroupPage(repo, scope, settings, pluginsVisible = true, onOpenPlugins = { onOpenSub("plugins") })
+            "permissions" -> PermissionsGroupPage(repo, scope, settings)
+            "about" -> AboutGroupPage(settings, onOpenHelp)
+            "playback" -> PlaybackGroupPage(repo, scope, settings)
+            "experimental" -> ExperimentalGroupPage(repo, scope, settings, onEnterDebug)
         }
     }
+}
+
+@Composable
+fun SettingsSubScreen(
+    subId: String,
+    onBack: () -> Unit,
+) {
+    val context = LocalContext.current
+    val repo = remember { SettingsRepository(context.applicationContext) }
+    val settings by repo.settings.collectAsState(initial = AppSettings())
+    val subTitle = if (subId == "plugins") I18n.t("APKS按需下载模块管理") else I18n.t("文件存储位置")
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(MaterialTheme.colorScheme.background)
+            .windowInsetsPadding(WindowInsets.safeDrawing),
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(52.dp)
+                .padding(horizontal = 4.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            IconButton(onClick = onBack) {
+                Icon(
+                    Icons.AutoMirrored.Filled.ArrowBack,
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.onSurface,
+                )
+            }
+            Text(subTitle, color = MaterialTheme.colorScheme.onSurface, fontSize = 20.sp, modifier = Modifier.weight(1f))
+        }
+        when (subId) {
+            "plugins" -> PluginManagerPage(repo, settings) { onBack() }
+            else -> StorageLocationPage(repo, settings) { onBack() }
+        }
     }
 }
 
@@ -857,7 +770,6 @@ private fun SamplingGroupPage(
             }
             SubRow(
                 title = I18n.t("监测画面范围"),
-                summary = if (settings.monitorArea.isFull) I18n.t("全") else I18n.t("自定义"),
                 enabled = settings.cameraEnabled,
                 onClick = onEditMonitorArea,
             )

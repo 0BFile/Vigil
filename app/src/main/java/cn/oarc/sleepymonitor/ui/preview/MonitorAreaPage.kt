@@ -119,7 +119,7 @@ internal fun MonitorAreaPage(
                 onClick = { area = MonitorArea.Full },
                 enabled = editable,
             ) {
-                Text(I18n.t("全选"))
+                Text(I18n.t("恢复默认"))
             }
             Spacer(Modifier.width(8.dp))
             Button(

@@ -138,6 +138,7 @@ val ZH_EN: Map<String, String> = mapOf(
     "暂停录制（仅侦测）" to "Recording paused (detect only)",
     
     "全" to "All",
+    "恢复默认" to "Restore default",
     "全选" to "Select all",
     "拖动框选需要监测的区域" to "Drag to select the area to monitor",
     "监测使用的分辨率" to "Monitoring resolution",

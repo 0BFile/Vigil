@@ -13,13 +13,17 @@ import android.util.Log
 import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideOutHorizontally
-import androidx.compose.animation.togetherWith
+import androidx.navigation.NavType
+import androidx.navigation.compose.NavHost
+import androidx.navigation.compose.composable
+import androidx.navigation.compose.currentBackStackEntryAsState
+import androidx.navigation.compose.rememberNavController
+import androidx.navigation.navArgument
 import androidx.camera.core.CameraSelector
 import androidx.camera.view.PreviewView
 import androidx.compose.foundation.background
@@ -41,7 +45,6 @@ import androidx.compose.foundation.layout.displayCutout
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.windowInsetsPadding
 import cn.oarc.sleepymonitor.ui.theme.awayFromCutoutPadding
-import cn.oarc.sleepymonitor.ui.theme.PredictiveBackScale
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -92,7 +95,6 @@ import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.saveable.listSaver
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -129,7 +131,6 @@ import cn.oarc.sleepymonitor.sensor.AccelMonitor
 import cn.oarc.sleepymonitor.utils.EventSink
 import cn.oarc.sleepymonitor.utils.FileHelper
 import cn.oarc.sleepymonitor.utils.RecordEventLogger
-import cn.oarc.sleepymonitor.utils.WindowSnapshot
 import cn.oarc.sleepymonitor.utils.AudioOnlyRecorder
 import cn.oarc.sleepymonitor.utils.SmbUploader
 import cn.oarc.sleepymonitor.ui.biometric.awaitBiometric
@@ -138,11 +139,12 @@ import cn.oarc.sleepymonitor.ui.biometric.startBiometricPrompt
 import cn.oarc.sleepymonitor.ui.history.HistoryDetailScreen
 import cn.oarc.sleepymonitor.ui.history.HistoryScreen
 import cn.oarc.sleepymonitor.ui.settings.SettingsScreen
+import cn.oarc.sleepymonitor.ui.settings.SettingsGroupScreen
+import cn.oarc.sleepymonitor.ui.settings.SettingsSubScreen
 import cn.oarc.sleepymonitor.ui.theme.SleepyMonitorTheme
 import cn.oarc.sleepymonitor.ui.i18n.LocalStrings
 import cn.oarc.sleepymonitor.data.SettingsRepository
 import cn.oarc.sleepymonitor.data.AppSettings
-import cn.oarc.sleepymonitor.ui.settings.SettingsScreen
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
@@ -162,6 +164,16 @@ private val REQUIRED_PERMISSIONS = arrayOf(
 
 private val dateFormat = SimpleDateFormat("yyyy/MM/dd", Locale.getDefault())
 private val timeFormat = SimpleDateFormat("HH:mm:ss", Locale.getDefault())
+
+private const val ROUTE_PREVIEW = "preview"
+private const val ROUTE_HISTORY = "history"
+private const val ROUTE_SETTINGS = "settings"
+private const val ROUTE_SETTINGS_GROUP = "settings/group/{groupId}"
+private const val ROUTE_SETTINGS_SUB = "settings/sub/{subId}"
+private const val ROUTE_SETTINGS_HELP = "settings/help"
+private const val ROUTE_AREA_EDITOR = "monitor-area"
+private const val ROUTE_DEBUG = "debug"
+private const val ROUTE_DETAIL = "detail/{itemId}"
 
 private const val TORCH_OFF = 0
 private const val TORCH_ON = 1
@@ -225,6 +237,15 @@ private fun navRouteParse(r: String): AppScreen = when {
         AppScreen.Detail(r.substringAfter(':').toLong())
     }.getOrDefault(AppScreen.Preview)
     else -> AppScreen.Preview
+}
+
+private fun routeOf(s: AppScreen): String = when (s) {
+    AppScreen.Preview -> ROUTE_PREVIEW
+    AppScreen.History -> ROUTE_HISTORY
+    AppScreen.Settings -> ROUTE_SETTINGS
+    AppScreen.AreaEditor -> ROUTE_AREA_EDITOR
+    AppScreen.Debug -> ROUTE_DEBUG
+    is AppScreen.Detail -> "detail/${s.itemId}"
 }
 
 internal var lastNavRoute: String = "p"
@@ -1249,46 +1270,41 @@ fun MonitorScreen() {
     val latestFrontCamera by androidx.compose.runtime.rememberUpdatedState(isFrontCamera)
     var audioMonitorRef by remember { mutableStateOf<AudioMonitor?>(null) }
     var accelMonitorRef by remember { mutableStateOf<AccelMonitor?>(null) }
-    var pendingSettingsGroup by remember { mutableStateOf<String?>(null) }
-    var screen by rememberSaveable(
-        stateSaver = listSaver<AppScreen, String>(
-            save = { screenValue ->
-                when (screenValue) {
-                    is AppScreen.Detail -> listOf("d", screenValue.itemId.toString())
-                    AppScreen.History -> listOf("h")
-                    AppScreen.Settings -> listOf("s")
-                    AppScreen.Debug -> listOf("g")
-                    else -> listOf("p")
-                }
-            },
-            restore = { saved ->
-                when (saved[0]) {
-                    "h" -> AppScreen.History
-                    "s" -> AppScreen.Settings
-                    "g" -> AppScreen.Debug
-                    "d" -> AppScreen.Detail(saved[1].toLong())
-                    else -> AppScreen.Preview
-                }
-            },
-        ),
-    ) { mutableStateOf(navRouteParse(lastNavRoute)) }
-    // 上一页快照（预测返回时显示在移动中的页面背后）
-    var rootBackdrop by remember { mutableStateOf<android.graphics.Bitmap?>(null) }
+    val navController = rememberNavController()
+    val navBackStackEntry by navController.currentBackStackEntryAsState()
+    val currentRoute = navBackStackEntry?.destination?.route
+    val screen: AppScreen = when (currentRoute) {
+        ROUTE_HISTORY -> AppScreen.History
+        ROUTE_SETTINGS, ROUTE_SETTINGS_GROUP, ROUTE_SETTINGS_SUB, ROUTE_SETTINGS_HELP -> AppScreen.Settings
+        ROUTE_AREA_EDITOR -> AppScreen.AreaEditor
+        ROUTE_DEBUG -> AppScreen.Debug
+        ROUTE_DETAIL -> AppScreen.Detail(navBackStackEntry?.arguments?.getLong("itemId") ?: 0L)
+        else -> AppScreen.Preview
+    }
     fun openScreen(target: AppScreen) {
-        val act = context as? Activity
-        if (act == null) {
-            screen = target
-            return
+        when (target) {
+            AppScreen.Preview -> {
+                if (currentRoute != ROUTE_PREVIEW) {
+                    navController.popBackStack(ROUTE_PREVIEW, false)
+                }
+            }
+            else -> navController.navigate(routeOf(target)) { launchSingleTop = true }
         }
-        WindowSnapshot.capture(act) { bmp ->
-            rootBackdrop = bmp
-            screen = target
+    }
+    fun openSettingsGroup(group: String) {
+        if (currentRoute != ROUTE_SETTINGS) {
+            navController.navigate(ROUTE_SETTINGS) { launchSingleTop = true }
+        }
+        navController.navigate("settings/group/$group") { launchSingleTop = true }
+    }
+    val goBack: () -> Unit = {
+        if (!navController.popBackStack()) {
+            navController.navigate(ROUTE_PREVIEW) { launchSingleTop = true }
         }
     }
     // 「缺少 X 项权限」点击后进入设置-权限
     val openPermissionsSettings: () -> Unit = {
-        pendingSettingsGroup = "permissions"
-        openScreen(AppScreen.Settings)
+        openSettingsGroup("permissions")
     }
     val detectActive = recordSession || monitoring
     LaunchedEffect(detectActive, screen) {
@@ -1493,38 +1509,39 @@ fun MonitorScreen() {
 
     val navScope = androidx.compose.runtime.rememberCoroutineScope()
     var routeHydrated by remember { mutableStateOf(false) }
-    LaunchedEffect(appSettings) {
+    LaunchedEffect(appSettings, currentRoute) {
+        if (currentRoute == null) return@LaunchedEffect
         if (!routeHydrated) {
             routeHydrated = true
             val stored = appSettings.lastRoute
-            if (stored.isNotEmpty() && lastNavRoute == "p") {
+            if (stored.isNotEmpty() && lastNavRoute == "p" && currentRoute == ROUTE_PREVIEW) {
                 lastNavRoute = stored
-                screen = navRouteParse(stored)
+                when (val target = navRouteParse(stored)) {
+                    AppScreen.Preview -> {}
+                    AppScreen.Debug -> {
+                        navController.navigate(ROUTE_SETTINGS) { launchSingleTop = true }
+                        navController.navigate("settings/group/experimental") { launchSingleTop = true }
+                        navController.navigate(ROUTE_DEBUG) { launchSingleTop = true }
+                    }
+                    is AppScreen.Detail -> {
+                        navController.navigate(ROUTE_HISTORY) { launchSingleTop = true }
+                        navController.navigate("detail/${target.itemId}") { launchSingleTop = true }
+                    }
+                    AppScreen.AreaEditor -> {
+                        navController.navigate(ROUTE_SETTINGS) { launchSingleTop = true }
+                        navController.navigate("settings/group/sampling") { launchSingleTop = true }
+                        navController.navigate(ROUTE_AREA_EDITOR) { launchSingleTop = true }
+                    }
+                    else -> navController.navigate(routeOf(target)) { launchSingleTop = true }
+                }
             }
         }
     }
-    LaunchedEffect(screen) {
-        val r = navRouteOf(screen)
-        lastNavRoute = r
-        settingsRepo.setLastRoute(r)
-    }
-    // 统一返回逻辑（预测返回手势完成时调用）
-    fun navigateBack() {
-        when (val current = screen) {
-            AppScreen.Debug -> {
-                navScope.launch {
-                    settingsRepo.setDebugStart(false)
-                    settingsRepo.setDiagEnabled(false)
-                }
-                pendingSettingsGroup = "experimental"
-                screen = AppScreen.Settings
-            }
-            is AppScreen.Detail -> screen = AppScreen.History
-            AppScreen.AreaEditor -> {
-                pendingSettingsGroup = "sampling"
-                screen = AppScreen.Settings
-            }
-            else -> screen = AppScreen.Preview
+    LaunchedEffect(screen, currentRoute) {
+        if (currentRoute != null) {
+            val r = navRouteOf(screen)
+            lastNavRoute = r
+            settingsRepo.setLastRoute(r)
         }
     }
 
@@ -1558,7 +1575,7 @@ fun MonitorScreen() {
                     negativeText = I18n.t("取消"),
                 )
                 if (awaitBiometric(reqId)) {
-                    screen = target
+                    go()
                 }
             }
         }
@@ -1845,149 +1862,180 @@ fun MonitorScreen() {
                 }
         }
 
-        PredictiveBackScale(
-            enabled = screen != AppScreen.Preview,
-            onBack = { navigateBack() },
-            backdrop = rootBackdrop,
+        fun enterDebug() {
+            navScope.launch {
+                settingsRepo.setDebugStart(true)
+                settingsRepo.setDiagEnabled(true)
+            }
+            // 调试页默认横屏
+            forcePortrait = false
+            navController.navigate(ROUTE_DEBUG) { launchSingleTop = true }
+        }
+
+        NavHost(
+            navController = navController,
+            startDestination = ROUTE_PREVIEW,
             modifier = Modifier.fillMaxSize(),
-        ) { navModifier ->
-        val predictiveSettling = cn.oarc.sleepymonitor.ui.theme.LocalPredictiveBackSettling.current
-        AnimatedContent(
-            targetState = screen,
-            modifier = navModifier,
-            transitionSpec = {
-                if (predictiveSettling) {
-                    androidx.compose.animation.EnterTransition.None togetherWith
-                        androidx.compose.animation.ExitTransition.None
-                } else {
-                    val rank: (AppScreen) -> Int = { sc0 ->
-                        when (sc0) {
-                            AppScreen.Preview -> 0
-                            AppScreen.Settings, AppScreen.History -> 1
-                            AppScreen.AreaEditor -> 2
-                            is AppScreen.Detail -> 3
-                            else -> 1
+            enterTransition = {
+                slideInHorizontally(tween(280)) { it } + fadeIn(tween(280))
+            },
+            exitTransition = {
+                slideOutHorizontally(tween(280)) { -it / 3 } + fadeOut(tween(280))
+            },
+            popEnterTransition = {
+                slideInHorizontally(tween(280)) { -it } + fadeIn(tween(280))
+            },
+            popExitTransition = {
+                slideOutHorizontally(tween(280)) { it / 3 } + fadeOut(tween(280))
+            },
+            predictivePopEnterTransition = {
+                slideInHorizontally(tween(280)) { -it } + fadeIn(tween(280))
+            },
+            predictivePopExitTransition = {
+                slideOutHorizontally(tween(280)) { it / 3 } + fadeOut(tween(280))
+            },
+        ) {
+            composable(ROUTE_PREVIEW) {
+                CompositionLocalProvider(LocalScreenTorch provides screenTorch) {
+                    previewLayout(
+                        { m ->
+                            RightPanel(
+                                modifier = m,
+                                recording = recordSession,
+                                monitoring = monitoring,
+                                recordSeconds = recordSeconds,
+                                missingCount = missingCount,
+                                topPadding = 0.dp,
+                                disabledHardware = disabledHardware,
+                                notifyMissing = appSettings.notifyMissingPerm,
+                                recordState = recordState,
+                                onToggleRecord = onToggleRecord,
+                                onStartBoth = onStartBoth,
+                                onToggleMonitor = onToggleMonitor,
+                                onStopAll = onStopAll,
+                                onRequestLocation = onRequestLocation,
+                                onOpenPermissions = openPermissionsSettings,
+                            )
+                        },
+                        false,
+                        {},
+                    )
+                }
+            }
+            composable(ROUTE_HISTORY) {
+                HistoryScreen(
+                    onBack = goBack,
+                    onOpenDetail = { s2 ->
+                        navController.navigate("detail/$s2") { launchSingleTop = true }
+                    },
+                )
+            }
+            composable(ROUTE_SETTINGS) {
+                SettingsScreen(
+                    onBack = goBack,
+                    onOpenGroup = { group ->
+                        navController.navigate("settings/group/$group") { launchSingleTop = true }
+                    },
+                    onOpenHelp = {
+                        navController.navigate(ROUTE_SETTINGS_HELP) { launchSingleTop = true }
+                    },
+                )
+            }
+            composable(
+                ROUTE_SETTINGS_GROUP,
+                arguments = listOf(navArgument("groupId") { type = NavType.StringType }),
+            ) { entry ->
+                SettingsGroupScreen(
+                    groupId = entry.arguments?.getString("groupId") ?: "general",
+                    onBack = goBack,
+                    onOpenSub = { sub ->
+                        navController.navigate("settings/sub/$sub") { launchSingleTop = true }
+                    },
+                    onEnterDebug = { enterDebug() },
+                    onOpenHelp = {
+                        navController.navigate(ROUTE_SETTINGS_HELP) { launchSingleTop = true }
+                    },
+                    onEditMonitorArea = {
+                        navController.navigate(ROUTE_AREA_EDITOR) { launchSingleTop = true }
+                    },
+                )
+            }
+            composable(
+                ROUTE_SETTINGS_SUB,
+                arguments = listOf(navArgument("subId") { type = NavType.StringType }),
+            ) { entry ->
+                SettingsSubScreen(
+                    subId = entry.arguments?.getString("subId") ?: "storage",
+                    onBack = goBack,
+                )
+            }
+            composable(ROUTE_SETTINGS_HELP) {
+                cn.oarc.sleepymonitor.ui.help.HelpScreen(onBack = goBack)
+            }
+            composable(ROUTE_AREA_EDITOR) {
+                MonitorAreaPage(
+                    previewView = previewView,
+                    cameraGranted = cameraGranted,
+                    cameraDisabled = !appSettings.cameraEnabled,
+                    isPortrait = isPortrait,
+                    initialArea = appSettings.monitorArea,
+                    onRequestPermissions = { permissionLauncher.launch(REQUIRED_PERMISSIONS) },
+                    onBack = goBack,
+                    onConfirm = { area ->
+                        appScope.launch { settingsRepo.setMonitorArea(area) }
+                        goBack()
+                    },
+                )
+            }
+            composable(ROUTE_DEBUG) {
+                DisposableEffect(Unit) {
+                    onDispose {
+                        navScope.launch {
+                            settingsRepo.setDebugStart(false)
+                            settingsRepo.setDiagEnabled(false)
                         }
                     }
-                    if (rank(targetState) >= rank(initialState)) {
-                        (slideInHorizontally(tween(280)) { it } + fadeIn(tween(280))) togetherWith
-                            (slideOutHorizontally(tween(280)) { -it / 3 } + fadeOut(tween(280)))
-                    } else {
-                        (slideInHorizontally(tween(280)) { -it } + fadeIn(tween(280))) togetherWith
-                            (slideOutHorizontally(tween(280)) { it / 3 } + fadeOut(tween(280)))
-                    }
                 }
-            },
-            label = "root-nav",
-        ) { sc ->
-        androidx.compose.runtime.CompositionLocalProvider(LocalScreenTorch provides screenTorch) {
-        when (sc) {
-            AppScreen.Preview -> previewLayout(
-                { m ->
-                    RightPanel(
-                        modifier = m,
-                        recording = recordSession,
-                        monitoring = monitoring,
-                        recordSeconds = recordSeconds,
-                        missingCount = missingCount,
-                        topPadding = 0.dp,
-                        disabledHardware = disabledHardware,
-                        notifyMissing = appSettings.notifyMissingPerm,
-                        recordState = recordState,
-                        onToggleRecord = onToggleRecord,
-                        onStartBoth = onStartBoth,
-                        onToggleMonitor = onToggleMonitor,
-                        onStopAll = onStopAll,
-                        onRequestLocation = onRequestLocation,
-                        onOpenPermissions = openPermissionsSettings,
+                CompositionLocalProvider(LocalScreenTorch provides screenTorch) {
+                    previewLayout(
+                        { m ->
+                            // 调试页直接复用标准预览的 RightPanel，控制区尺寸/位置完全一致，
+                            // 仅在控制区下方追加调试指标
+                            RightPanel(
+                                modifier = m,
+                                recording = recordSession,
+                                monitoring = monitoring,
+                                recordSeconds = recordSeconds,
+                                missingCount = missingCount,
+                                topPadding = 0.dp,
+                                disabledHardware = disabledHardware,
+                                notifyMissing = appSettings.notifyMissingPerm,
+                                recordState = recordState,
+                                onRequestLocation = onRequestLocation,
+                                onOpenPermissions = openPermissionsSettings,
+                                previewFpsFallback = cameraManager.currentPreviewFps,
+                                onToggleRecord = onToggleRecord,
+                                onStartBoth = onStartBoth,
+                                onToggleMonitor = onToggleMonitor,
+                                // 结束后保持调试模式，不跳转页面
+                                onStopAll = onStopAll,
+                                debugMode = true,
+                            )
+                        },
+                        true,
+                        { goBack() },
                     )
-                },
-                false,
-                {},
-            )
-            is AppScreen.History -> HistoryScreen(
-                onBack = { screen = AppScreen.Preview },
-                onOpenDetail = { s2 -> openScreen(AppScreen.Detail(s2)) },
-            )
-            AppScreen.Settings -> SettingsScreen(
-                onBack = { screen = AppScreen.Preview },
-                settingsGroup = pendingSettingsGroup,
-                onEnterDebug = {
-                    navScope.launch {
-                        settingsRepo.setDebugStart(true)
-                        settingsRepo.setDiagEnabled(true)
-                    }
-                    // 调试页默认横屏
-                    forcePortrait = false
-                    openScreen(AppScreen.Debug)
-                },
-                onEditMonitorArea = {
-                    openScreen(AppScreen.AreaEditor)
-                },
-            )
-            AppScreen.AreaEditor -> MonitorAreaPage(
-                previewView = previewView,
-                cameraGranted = cameraGranted,
-                cameraDisabled = !appSettings.cameraEnabled,
-                isPortrait = isPortrait,
-                initialArea = appSettings.monitorArea,
-                onRequestPermissions = { permissionLauncher.launch(REQUIRED_PERMISSIONS) },
-                onBack = {
-                    pendingSettingsGroup = "sampling"
-                    screen = AppScreen.Settings
-                },
-                onConfirm = { area ->
-                    appScope.launch { settingsRepo.setMonitorArea(area) }
-                    pendingSettingsGroup = "sampling"
-                    screen = AppScreen.Settings
-                },
-            )
-            AppScreen.Debug -> previewLayout(
-                { m ->
-                    // 调试页直接复用标准预览的 RightPanel，控制区尺寸/位置完全一致，
-                    // 仅在控制区下方追加调试指标
-                    RightPanel(
-                        modifier = m,
-                        recording = recordSession,
-                        monitoring = monitoring,
-                        recordSeconds = recordSeconds,
-                        missingCount = missingCount,
-                        topPadding = 0.dp,
-                        disabledHardware = disabledHardware,
-                        notifyMissing = appSettings.notifyMissingPerm,
-                        recordState = recordState,
-                        onRequestLocation = onRequestLocation,
-                        onOpenPermissions = openPermissionsSettings,
-                        previewFpsFallback = cameraManager.currentPreviewFps,
-                        onToggleRecord = onToggleRecord,
-                        onStartBoth = onStartBoth,
-                        onToggleMonitor = onToggleMonitor,
-                        // 结束后保持调试模式，不跳转页面
-                        onStopAll = onStopAll,
-                        debugMode = true,
-                    )
-                },
-                true,
-                {
-                    // 退出调试模式：清掉调试标志并回到设置-高级页
-                    navScope.launch {
-                        settingsRepo.setDebugStart(false)
-                        settingsRepo.setDiagEnabled(false)
-                    }
-                    pendingSettingsGroup = "experimental"
-                    screen = AppScreen.Settings
-                },
-            )
-
-            is AppScreen.Detail -> HistoryDetailScreen(
-                itemId = sc.itemId,
-                onBack = { screen = AppScreen.History },
-            )
-        }
-        // 一次性标记：设置页组合后清空，避免下次进设置又被跳到高级页
-        LaunchedEffect(Unit) { pendingSettingsGroup = null }
-        }
-        }
+                }
+            }
+            composable(
+                ROUTE_DETAIL,
+                arguments = listOf(navArgument("itemId") { type = NavType.LongType }),
+            ) { entry ->
+                HistoryDetailScreen(
+                    itemId = entry.arguments?.getLong("itemId") ?: 0L,
+                    onBack = goBack,
+                )
+            }
         }
         if (showOverlayConfirm) {
             AlertDialog(
