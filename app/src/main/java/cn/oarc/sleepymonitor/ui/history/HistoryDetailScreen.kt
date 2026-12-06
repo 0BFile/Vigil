@@ -208,8 +208,9 @@ fun HistoryDetailScreen(
         val starts = ArrayList<Int>(partSeconds.size)
         var fallback = 0
         partSeconds.forEachIndexed { i, dur ->
-            val epochStart = if (item != null && item.startEpochSec > 0L) {
-                (parts.getOrNull(i)?.epochSec ?: 0L) - item.startEpochSec
+            val part = parts.getOrNull(i)
+            val epochStart = if (item != null && item.startEpochSec > 0L && part != null && part.videoId > 0) {
+                part.epochSec - item.startEpochSec
             } else {
                 null
             }
