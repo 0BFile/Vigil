@@ -52,6 +52,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -358,6 +359,13 @@ private fun NoticeCard(
 @Composable
 private fun PrivacyPage(onOpenDoc: (String) -> Unit, onAgree: () -> Unit) {
     var consent by remember { mutableStateOf(false) }
+    var waitSeconds by remember { mutableIntStateOf(10) }
+    LaunchedEffect(Unit) {
+        while (waitSeconds > 0) {
+            kotlinx.coroutines.delay(1000L)
+            waitSeconds--
+        }
+    }
     Column(
         modifier = Modifier
             .fillMaxSize()
@@ -403,13 +411,20 @@ private fun PrivacyPage(onOpenDoc: (String) -> Unit, onAgree: () -> Unit) {
         }
         Button(
             onClick = onAgree,
-            enabled = consent,
+            enabled = consent && waitSeconds <= 0,
             shape = RoundedCornerShape(50),
             modifier = Modifier
                 .fillMaxWidth()
                 .height(48.dp),
         ) {
-            Text(I18n.t("同意并继续"), fontSize = 16.sp)
+            Text(
+                if (waitSeconds > 0) {
+                    I18n.t("同意并继续（%d秒）").format(waitSeconds)
+                } else {
+                    I18n.t("同意并继续")
+                },
+                fontSize = 16.sp,
+            )
         }
         Spacer(Modifier.height(20.dp))
     }

@@ -687,6 +687,7 @@ val ZH_EN: Map<String, String> = mapOf(
     "跳过" to "Skip",
     "完成" to "Done",
     "同意并继续" to "Agree & continue",
+    "同意并继续（%d秒）" to "Agree & continue (%ds)",
     "查看完整《用户协议》" to "View full Terms of Service",
     "查看完整《隐私政策》" to "View full Privacy Policy",
     "用户协议" to "Terms of Service",
