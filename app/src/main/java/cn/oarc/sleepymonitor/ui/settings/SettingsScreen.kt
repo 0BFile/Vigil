@@ -492,9 +492,9 @@ private fun GeneralGroupPage(
         }
         Spacer(Modifier.height(10.dp))
         GroupSection(header = null) {
-            ToggleGroupBlock(
+            DropdownSubRow(
                 title = I18n.t("深色模式"),
-                options = listOf(Opt("auto", I18n.t("自动")), Opt("light", I18n.t("总白")), Opt("dark", I18n.t("总黑"))),
+                options = listOf(Opt("auto", I18n.t("跟随系统")), Opt("light", I18n.t("浅色模式")), Opt("dark", I18n.t("深色模式"))),
                 selectedValue = settings.darkMode,
                 onSelect = { v -> scope.launch { repo.setDarkMode(v) } },
             )
@@ -537,7 +537,7 @@ private fun GeneralGroupPage(
         }
         Spacer(Modifier.height(10.dp))
         GroupSection(header = null) {
-            ToggleGroupBlock(
+            DropdownSubRow(
                 title = I18n.t("接入电源提示"),
                 options = listOf(Opt("app_start", I18n.t("启动App时")), Opt("start", I18n.t("开始时")), Opt("never", I18n.t("从不"))),
                 selectedValue = settings.powerPrompt,
@@ -547,7 +547,7 @@ private fun GeneralGroupPage(
         if (settings.advancedEnabled) {
             Spacer(Modifier.height(10.dp))
             GroupSection(header = null) {
-                ToggleGroupBlock(
+                DropdownSubRow(
                     title = I18n.t("使用唤醒锁"),
                     options = listOf(Opt("recording", I18n.t("录制时")), Opt("always", I18n.t("总是")), Opt("never", I18n.t("从不"))),
                     selectedValue = settings.wakeLock,

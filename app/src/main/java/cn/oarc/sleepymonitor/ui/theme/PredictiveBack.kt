@@ -5,13 +5,18 @@ import androidx.activity.compose.PredictiveBackHandler
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.graphicsLayer
@@ -36,16 +41,26 @@ fun PredictiveBackScale(
     content: @Composable (Modifier) -> Unit,
 ) {
     val progress = remember { Animatable(0f) }
+    var navigating by remember { mutableStateOf(false) }
+    // 手势完成后保持预测位置进入页面切换，同时平滑回正，避免先闪回初始位置
+    LaunchedEffect(navigating) {
+        if (navigating) {
+            progress.animateTo(0f, tween(durationMillis = 280))
+            navigating = false
+        }
+    }
     PredictiveBackHandler(enabled = enabled) { events ->
         try {
             events.collect { event ->
+                navigating = false
                 progress.snapTo(event.progress.coerceIn(0f, 1f))
             }
-            // 手势完成：复位后执行返回
-            progress.snapTo(0f)
+            // 手势完成：保留当前预测位置，直接执行返回并平滑复位
+            navigating = true
             onBack()
         } catch (e: CancellationException) {
             // 手势取消：弹回原位
+            navigating = false
             progress.animateTo(0f, spring(stiffness = Spring.StiffnessMediumLow))
             throw e
         }
