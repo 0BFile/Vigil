@@ -572,7 +572,7 @@ private fun GeneralGroupPage(
                     ) {
                         Toast.makeText(
                             context,
-                            I18n.t("未授予悬浮窗权限，已拒绝切换"),
+                            I18n.t("未授予悬浮窗权限"),
                             Toast.LENGTH_SHORT,
                         ).show()
                     } else if (v == "hidden") {
