@@ -749,6 +749,8 @@ val ZH_EN: Map<String, String> = mapOf(
     "15 秒" to "15 s",
     "帮助" to "Help",
     "监测与触发" to "Monitoring & triggers",
+    "识别准确性" to "Detection accuracy",
+    "画面变化、人形、声音、设备移动等识别结果由本机算法估算，受光照、遮挡、角度、距离、镜头、环境噪声、设备性能、阈值与抽帧设置影响，可能出现误报、漏报、延迟或无法识别。检测结果仅供参考，不应作为安全、安防、医疗或法律等关键决策的唯一依据，也不能替代人工值守或专业安防设备。" to "Frame-change, human, sound and device-movement results are estimated on-device and can be affected by lighting, occlusion, angle, distance, lens, ambient noise, device performance, thresholds and frame-skip settings. False positives, missed detections, delays or failures are possible. Results are for reference only, must not be the sole basis for critical security, safety, medical or legal decisions, and do not replace human supervision or professional security equipment.",
     "触发与告警" to "Triggers & alerts",
     "历史与回放" to "History & playback",
     "播放设置" to "Playback",
