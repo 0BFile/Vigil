@@ -125,8 +125,8 @@ object FileHelper {
         if (limitBytes <= 0) return 0
         var removed = 0
         target.fileDir?.let { dir ->
-            val files = dir.listFiles()?.filter { it.isFile }?.sortedBy { it.lastModified() }?.toMutableList()
-                ?: return 0
+            val files = dir.walkTopDown().filter { it.isFile }
+                .sortedBy { it.lastModified() }.toList()
             var used = files.sumOf { it.length() }
             for (f in files) {
                 if (used <= limitBytes) break
@@ -138,10 +138,38 @@ object FileHelper {
             }
             return removed
         }
+        target.treeUri?.let { treeUri ->
+            val root = runCatching {
+                androidx.documentfile.provider.DocumentFile.fromTreeUri(
+                    context,
+                    android.net.Uri.parse(treeUri),
+                )
+            }.getOrNull()
+            if (root != null) {
+                val files = mutableListOf<androidx.documentfile.provider.DocumentFile>()
+                fun walk(dir: androidx.documentfile.provider.DocumentFile) {
+                    dir.listFiles().forEach { f ->
+                        if (f.isDirectory) walk(f) else files += f
+                    }
+                }
+                walk(root)
+                val ordered = files.sortedBy { it.lastModified() }
+                var used = ordered.sumOf { it.length() }
+                for (f in ordered) {
+                    if (used <= limitBytes) break
+                    val len = f.length()
+                    if (f.delete()) {
+                        used -= len
+                        removed++
+                    }
+                }
+                return removed
+            }
+        }
         val uri = android.provider.MediaStore.Video.Media.getContentUri(
             android.provider.MediaStore.VOLUME_EXTERNAL_PRIMARY,
         )
-        val rel = if (target.relativeDir.endsWith("/")) target.relativeDir else target.relativeDir + "/"
+        val rel = target.relativeDir.trim('/').split('/').take(2).joinToString("/") + "/"
         data class Row(val id: Long, val size: Long, val added: Long)
         val rows = mutableListOf<Row>()
         runCatching {
@@ -152,8 +180,8 @@ object FileHelper {
                     android.provider.MediaStore.Video.Media.SIZE,
                     android.provider.MediaStore.Video.Media.DATE_ADDED,
                 ),
-                "${android.provider.MediaStore.Video.Media.RELATIVE_PATH}=?",
-                arrayOf(rel),
+                "${android.provider.MediaStore.Video.Media.RELATIVE_PATH} LIKE ?",
+                arrayOf("$rel%"),
                 "${android.provider.MediaStore.Video.Media.DATE_ADDED} ASC",
             )?.use { c ->
                 while (c.moveToNext()) rows += Row(c.getLong(0), c.getLong(1), c.getLong(2))

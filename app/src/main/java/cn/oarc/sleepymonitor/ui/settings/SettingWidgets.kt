@@ -84,7 +84,7 @@ fun settingsGroups(): List<SettingsGroup> = listOf(
     ),
     SettingsGroup("permissions", Icons.Filled.Security, Color(0xFF3949AB), emptyList()),
     SettingsGroup("about", Icons.Filled.Info, Color(0xFF6D4C41), listOf(I18n.t("版本号"), I18n.t("项目地址"), I18n.t("反馈与建议"), I18n.t("导出日志"), I18n.t("帮助文档"), I18n.t("开源项目使用声明"), I18n.t("隐私政策/使用条款"))),
-    SettingsGroup("experimental", Icons.Filled.Science, Color(0xFFD81B60), listOf(I18n.t("高级设置I/O"), I18n.t("以调试模式开始"))),
+    SettingsGroup("experimental", Icons.Filled.Science, Color(0xFFD81B60), listOf(I18n.t("高级设置"), I18n.t("以调试模式开始"))),
 )
 
 @Composable

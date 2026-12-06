@@ -1010,7 +1010,7 @@ private fun RecordGroupPage(
                 onCheckedChange = { v ->
                     scope.launch { repo.setHideGallery(v) }
                 },
-                desc = I18n.t("在文件夹内添加.nomedia"),
+                desc = I18n.t("在 App 内部或自定义目录添加 .nomedia；系统相册目录通常不允许写入"),
             )
             SwitchSubRow(
                 title = I18n.t("按每次录制分文件夹保存"),

@@ -442,6 +442,7 @@ val ZH_EN: Map<String, String> = mapOf(
     "文件存储位置" to "Storage location",
     "隐藏相册" to "Hide from gallery",
     "在文件夹内添加.nomedia" to "Add a .nomedia file to the folder",
+    "在 App 内部或自定义目录添加 .nomedia；系统相册目录通常不允许写入" to "Add .nomedia in app-internal or custom folders; system gallery folders usually do not allow it",
     "按每次录制分文件夹保存" to "Save in a folder per recording",
     "方便在系统相册中显示为多个相册" to "Helps the system gallery show them as separate albums",
     "音频与视频分开保存" to "Save audio and video separately",

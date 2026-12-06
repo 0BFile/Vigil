@@ -55,6 +55,25 @@ data class AlertConfigCard(
         params = buildMap {
             triggers.forEach { put("import:$it:triggers", "1") }
             actions.forEach { put("import:$it:actions", "1") }
+            if ("motion" in triggers) {
+                put("trigger:motion:amp", motionSens.toString())
+                put("trigger:motion:dur", motionDurMs.toString())
+            }
+            if ("human" in triggers) {
+                put("trigger:human:points", humanSens.toString())
+                put("trigger:human:dur", humanDurMs.toString())
+            }
+            if ("audio" in triggers) {
+                put("trigger:audio:db", audioSens.toString())
+                put("trigger:audio:dur", audioDurMs.toString())
+            }
+            if ("accel" in triggers) {
+                put("trigger:accel:g", accelSens.toString())
+                put("trigger:accel:dur", accelDurMs.toString())
+            }
+            if ("flashlight" in actions) {
+                put("action:flashlight:times", flashTimes.toString())
+            }
         },
     )
 

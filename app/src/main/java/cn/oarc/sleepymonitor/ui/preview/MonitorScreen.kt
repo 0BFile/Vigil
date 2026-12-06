@@ -1470,7 +1470,7 @@ fun MonitorScreen() {
                 cameraManager.setFrameListener(
                     FrameAnalyzer(
                         motionThresholdPct = effectiveMotion,
-                        cooldownMs = s.motionDurMs.toLong().coerceAtLeast(1L),
+                        cooldownMs = s.motionDurMs.toLong().coerceAtLeast(200L),
                         humanMinPoints = effectiveHuman,
                         frameSkipProvider = {
                             val st = latestDetection
