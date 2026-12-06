@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=yes">
-<meta name="description" content="Sleepy Monitor Privacy Policy: what data is collected, why, where it is stored, and your rights.">
+<meta name="description" content="Sleepy Monitor privacy policy: information processed on-device, purposes, storage and your rights.">
 <title>Privacy Policy - Sleepy Monitor</title>
 <style>
 *{margin:0;padding:0;box-sizing:border-box}
@@ -15,7 +15,7 @@
   :root{--bg:#121212;--card:#1e1f22;--fg:#e8eaed;--sub:#a8adb3;--line:#2f3136;--chip:#1b2436;--warn:#2a1c1c;--warn-line:#e5484d}
 }
 html{-webkit-text-size-adjust:100%}
-body{font-family:-apple-system,Roboto,"Segoe UI",sans-serif;background:var(--bg);color:var(--fg);line-height:1.75;padding:0 0 40px}
+body{font-family:-apple-system,"PingFang SC","Microsoft YaHei",Roboto,sans-serif;background:var(--bg);color:var(--fg);line-height:1.75;padding:0 0 40px}
 .top{position:sticky;top:0;z-index:9;background:var(--card);border-bottom:1px solid var(--line);padding:14px 20px}
 .top h1{font-size:19px;font-weight:700}
 .top .meta{font-size:12px;color:var(--sub);margin-top:3px}
@@ -29,131 +29,133 @@ li{margin:4px 0}
 .toc{background:var(--chip);border-radius:12px;padding:12px 14px;margin:14px 0 4px}
 .toc p{font-size:13px;font-weight:600;color:var(--accent);margin-bottom:4px}
 .toc a{display:block;font-size:14px;color:var(--fg);text-decoration:none;padding:3px 0;line-height:1.5}
+.toc a:active{color:var(--accent)}
 code{background:var(--chip);padding:1px 5px;border-radius:4px;font-size:13px}
 .note{background:var(--chip);border-left:4px solid var(--accent);padding:10px 12px;border-radius:6px;margin:10px 0;font-size:14px}
 .warn{background:var(--warn);border-left:4px solid var(--warn-line);padding:10px 12px;border-radius:6px;margin:10px 0;font-size:14px}
 table{width:100%;border-collapse:collapse;margin:10px 0}
 th,td{border:1px solid var(--line);padding:8px 10px;font-size:14px;text-align:left;vertical-align:top}
 th{background:var(--chip)}
-footer{max-width:760px;margin:0 auto;padding:0 20px;font-size:12px;color:var(--sub)}
 @media print{.top{position:static}.card{box-shadow:none}.toc{display:none}}
 </style>
 </head>
 <body>
 <div class="top">
   <h1>Privacy Policy</h1>
-  <div class="meta">Sleepy Monitor v0.10.97 (188) ｜ Last updated: 2026-12-06</div>
+  <div class="meta">Sleepy Monitor v0.10.98 (189) ｜ Last updated: 2026-12-06</div>
 </div>
 <div class="wrap">
 <div class="card">
 
 <div class="toc">
   <p>Contents</p>
-  <a href="#s1">1. What we collect</a>
-  <a href="#s2">2. What we never collect</a>
-  <a href="#s3">3. How the data is used</a>
-  <a href="#s4">4. Where data is stored</a>
+  <a href="#s1">1. Information processed by the app</a>
+  <a href="#s2">2. Information the app does not collect</a>
+  <a href="#s3">3. Purposes</a>
+  <a href="#s4">4. Storage locations</a>
   <a href="#s5">5. Detection and models</a>
-  <a href="#s6">6. Network and third parties</a>
+  <a href="#s6">6. Network and third-party components</a>
   <a href="#s7">7. Retention and deletion</a>
   <a href="#s8">8. Permissions</a>
   <a href="#s9">9. Your rights</a>
   <a href="#s10">10. Minors</a>
   <a href="#s11">11. Changes to this policy</a>
-  <a href="#s12">12. Contact</a>
+  <a href="#s12">12. Feedback and contact</a>
 </div>
 
-<h2 id="s1">1. What we collect</h2>
-<p>The app is <strong>local-first</strong>: nothing is uploaded by default. The following is processed and stored on your device only:</p>
+<h2 id="s1">1. Information processed by the app</h2>
+<p>The app is designed to be <strong>local-first</strong> and does not upload data to servers operated by the developer. The following information is processed or stored only on your device:</p>
 <table>
-<tr><th>Category</th><th>Details</th><th>When</th></tr>
-<tr><td>Video and audio</td><td>Recording files and optional audio files</td><td>While you record</td></tr>
-<tr><td>Detection results</td><td>Type, time, duration and label of events (frame change, human, sound, device movement, system state…)</td><td>While monitoring or recording</td></tr>
-<tr><td>Runtime logs</td><td>Detection/alert debug logs and crash information</td><td>While the app runs</td></tr>
-<tr><td>Settings</td><td>Thresholds, frame skip, storage locations, alert rules you configure</td><td>When you change them</td></tr>
-<tr><td>Diagnostics</td><td>Frame rate, recording size, storage used, <strong>device temperature</strong> (shown in the diagnostics page)</td><td>While the diagnostics page is open</td></tr>
-<tr><td>Optional location</td><td>Coordinates, if you grant permission and enable the location watermark</td><td>While recording</td></tr>
+<tr><th>Category</th><th>Details</th><th>When produced</th></tr>
+<tr><td>Video and audio</td><td>Video files and optional audio files</td><td>After you start recording</td></tr>
+<tr><td>Detection results</td><td>Type, time, duration and label of frame-change, human, sound, device-movement and system-state events</td><td>While monitoring or recording</td></tr>
+<tr><td>Runtime logs</td><td>Local diagnostic logs for detection, alerts, camera and recording status</td><td>While the app is running</td></tr>
+<tr><td>Settings</td><td>Thresholds, frame-skip values, storage locations and alert rules you configure</td><td>When you change settings</td></tr>
+<tr><td>Diagnostics</td><td>Frame rate, device temperature, camera and recording status</td><td>When you enter debug mode</td></tr>
+<tr><td>Optional location</td><td>Coordinates, only if you grant permission and enable location recording or the location watermark</td><td>During recording</td></tr>
 </table>
-<p class="note">Never collected: contacts, call logs, SMS content, clipboard, credentials, or device identifiers such as IMEI / ANDROID_ID.</p>
+<p class="note">Not collected: contacts, call history, SMS content, clipboard, account credentials or device identifiers (such as IMEI/ANDROID_ID).</p>
 
-<h2 id="s2">2. What we never collect</h2>
+<h2 id="s2">2. Information the app does not collect</h2>
 <ul>
-<li>No name, phone number, e-mail or identity documents.</li>
-<li>No SMS bodies; the app only sends text you wrote in a card to the number you configured.</li>
-<li>No device identifiers, no profiling, no cross-app tracking.</li>
-<li>No advertising or analytics SDKs.</li>
+<li>The app does not collect your name, phone number, email address or identity documents.</li>
+<li>The app does not read SMS content. Only when you configure and enable the “Send SMS” alert action does it send the content you provide to the number you specify.</li>
+<li>The app does not collect unique device identifiers and does not perform profiling, cross-app tracking or advertising.</li>
+<li>The app contains no advertising or user-behaviour analytics SDKs.</li>
 </ul>
 
-<h2 id="s3">3. How the data is used</h2>
+<h2 id="s3">3. Purposes</h2>
 <ul>
-<li>To run the monitoring and alert rules you configured.</li>
-<li>To save recordings and audio per your settings, honouring segment and loop-overwrite policies.</li>
-<li>To execute alert actions you enabled: notification, flashlight, recorded audio, ringtone, screen brightness, wait, stop recording, black screen, HTTP request (curl), SMS, phone call.</li>
-<li>To produce diagnostics that help you troubleshoot; live frame rate and temperature are visible in the diagnostics page.</li>
+<li>To execute the monitoring and alert rules you configure (frame change, human, sound, device movement, system states, etc.).</li>
+<li>To save, segment and apply cyclic-overwrite rules to recordings and audio according to your settings.</li>
+<li>To execute the alert actions you enable: notifications, flashlight, audio/ringtone playback, screen brightness, waiting, stopping recording, black-screen overlay, curl/wget requests, SMS and phone calls.</li>
+<li>To show frame rate, device temperature, camera and recording status in debug mode for troubleshooting.</li>
+<li>To continue or resume recording after screen lock, backgrounding or camera interruption according to your settings.</li>
 </ul>
 
-<h2 id="s4">4. Where data is stored</h2>
-<p>Everything is written to the location <strong>you choose</strong>; the app never uploads to the cloud by itself:</p>
+<h2 id="s4">4. Storage locations</h2>
+<p>All files are saved in <strong>locations you choose</strong>; the app does not upload them to the cloud on its own:</p>
 <table>
 <tr><th>Option</th><th>Path</th><th>Notes</th></tr>
-<tr><td>Default video folder</td><td><code>Movies/SleepyMonitor</code></td><td>Visible in the gallery</td></tr>
-<tr><td>Default audio folder</td><td><code>Recordings/SleepyMonitor</code></td><td>Visible in the sound recorder</td></tr>
-<tr><td>App-internal folder</td><td><code>Android/data/cn.oarc.sleepymonitor/files/record/…</code></td><td>Removed on uninstall</td></tr>
-<tr><td>Custom folder</td><td>Any folder you grant via the system picker</td><td>The app writes only there</td></tr>
-<tr><td>SMB network storage</td><td>The <code>smb://…</code> share you enter</td><td><strong>Only after you enable it</strong>; each finished segment is uploaded over your LAN, credentials stay on the device</td></tr>
+<tr><td>Default video folder</td><td><code>Movies/SleepyMonitor</code></td><td>Visible in the system gallery</td></tr>
+<tr><td>Default audio folder</td><td><code>Recordings/SleepyMonitor</code></td><td>Visible in system recorders</td></tr>
+<tr><td>App-internal folder</td><td><code>Android/data/cn.oarc.sleepymonitor/files/record/…</code></td><td>Deleted when the app is uninstalled</td></tr>
+<tr><td>Custom folder</td><td>Any folder you authorise through the system file picker</td><td>The app writes only to that folder</td></tr>
+<tr><td>SMB storage</td><td>The <code>smb://…</code> share you configure</td><td><strong>Only when enabled</strong>; uploaded over the LAN after each video segment; credentials stay on this device</td></tr>
 </table>
-<p>With “hide from gallery” enabled, the app writes <code>.nomedia</code> into the target folder so galleries skip it.</p>
+<p>With “hide from gallery” enabled, the app writes <code>.nomedia</code> into the target folder so galleries skip it. Temporary audio from hidden recording is kept in the app-private folder and saved to your audio storage location when hidden recording stops.</p>
 
 <h2 id="s5">5. Detection and models</h2>
 <p>Human detection uses Google ML Kit pose keypoints and runs <strong>on-device</strong>; frames never leave the phone. Frame-change, sound and motion detection are equally local.</p>
 <p class="note"><strong>Accuracy:</strong> Detection results are for reference only. Environment, device performance and settings may cause false positives, missed detections, delays or failures. Do not use them as the sole basis for critical security, safety, medical or legal decisions.</p>
 <p class="note">Object, action and gesture recognition are not included in this version (they require extra models); the corresponding components are placeholders only and no frame is uploaded or analysed.</p>
 
-<h2 id="s6">6. Network and third parties</h2>
+<h2 id="s6">6. Network and third-party components</h2>
 <ul>
-<li>No network communication by default.</li>
-<li>IP monitoring (ping) only probes reachability of the host you configure, sending no payload.</li>
-<li>The curl/wget action performs one request against the URL you configure; responses are not stored.</li>
-<li>SMB upload writes files to the share you configure, only after you enable it.</li>
-<li>Third-party components: ML Kit (local inference under Google terms) and jcifs-ng (SMB transfer under LGPL-2.1); see About → Open-source notices for details.</li>
+<li>By default, the app performs no network communication.</li>
+<li>IP monitoring (ping) probes the target configured for the relevant trigger component and does not send business data.</li>
+<li>The curl/wget action sends a request to the URL configured for a mapping card or global alert; responses are not stored.</li>
+<li>SMB upload writes files to the share you configure and only after you enable it.</li>
+<li>Third-party components: Google ML Kit (local inference under Google terms), jcifs-ng (SMB under LGPL-2.1), etc. See About → Open-source notices for details.</li>
 </ul>
 
 <h2 id="s7">7. Retention and deletion</h2>
 <ul>
-<li>Recordings live until you delete them, uninstall the app, or the loop-overwrite policy removes them.</li>
-<li>Events and logs stay in app-private storage: events in <code>files/record/</code>, diagnostics in <code>files/diag/</code>, monitoring-only logs in <code>cache/logs/</code> (system-cleared).</li>
-<li>Delete items from the History tab, or uninstall the app, to erase all local data.</li>
+<li>Recordings and audio are retained until you delete them, uninstall the app, or the cyclic-overwrite policy removes them.</li>
+<li>Events and logs are kept in app-private folders: event logs in <code>files/record/</code>, diagnostic logs in <code>files/diag/</code>, and monitoring-only logs in <code>cache/logs/</code> (which the system may clear).</li>
+<li>Delete an item on the History page, or uninstall the app, to remove the corresponding local data.</li>
 </ul>
 
 <h2 id="s8">8. Permissions</h2>
 <table>
 <tr><th>Permission</th><th>Purpose</th><th>If denied</th></tr>
-<tr><td>Camera</td><td>Viewfinder and recording</td><td>App unusable</td></tr>
-<tr><td>Microphone</td><td>Sound detection and audio</td><td>No sound detection or audio</td></tr>
-<tr><td>Notifications</td><td>Alerts</td><td>No notification alerts</td></tr>
-<tr><td>Location</td><td>Location watermark</td><td>No location recorded</td></tr>
-<tr><td>SMS / Phone</td><td>Alert actions you configure</td><td>Those actions unavailable</td></tr>
-<tr><td>Display over other apps</td><td>Black-screen overlay</td><td>No black screen</td></tr>
-<tr><td>File access</td><td>Saving to a custom folder</td><td>Only default/internal folders</td></tr>
+<tr><td>Camera</td><td>Preview, analysis and recording</td><td>App unavailable</td></tr>
+<tr><td>Microphone</td><td>Sound detection and recording</td><td>No sound detection or recording</td></tr>
+<tr><td>Notifications</td><td>Alert notifications</td><td>No notification alerts</td></tr>
+<tr><td>Location</td><td>Location watermark and location records</td><td>No location records</td></tr>
+<tr><td>SMS / Phone</td><td>Alert actions you configure</td><td>Corresponding action unavailable</td></tr>
+<tr><td>Display over other apps</td><td>Black-screen overlay; floating or transparent overlay for leaving the app</td><td>Those features are unavailable (picture-in-picture does not require this permission)</td></tr>
+<tr><td>Bluetooth</td><td>Bluetooth-disconnect trigger</td><td>Corresponding trigger unavailable</td></tr>
+<tr><td>Network access</td><td>IP monitoring, curl/wget and SMB</td><td>Corresponding network features unavailable</td></tr>
+<tr><td>Storage access</td><td>Save to a custom folder</td><td>Default or app-internal folders only</td></tr>
 </table>
-<p>See “Settings → Permissions” for per-item status and a jump to system settings.</p>
+<p>You can review each permission in Settings → App permissions and jump to the system settings to change it.</p>
 
 <h2 id="s9">9. Your rights</h2>
-<p>Because all data stays on your device you are in full control: pause or stop monitoring and recording, delete history and files, disable SMB and network actions, and uninstall to erase everything. No data is collected, so there is nothing to export or request deletion of.</p>
+<p>Because all data stays on your device, you have full control: pause or stop monitoring and recording, delete history and files, disable SMB and network actions, revoke permissions, or uninstall the app to remove local data. The developer does not hold your data, so there is no need to request export or deletion from the developer.</p>
 
 <h2 id="s10">10. Minors</h2>
-<p>This app is not intended for minors; use it under parental guidance.</p>
+<p>The app is not primarily intended for minors. Minors should use it under the guidance of a guardian.</p>
 
 <h2 id="s11">11. Changes to this policy</h2>
-<p>The policy is updated with feature changes; the applicable version and date appear at the top of the page. Significant changes are announced in the app.</p>
+<p>This policy is updated alongside feature changes; the applicable version and update date are shown at the top of this page. Material changes will be indicated in the app.</p>
 
-<h2 id="s12">12. Contact</h2>
-<p>Questions about privacy can be raised via “Settings → About → Feedback” or an issue on the project repository.</p>
+<h2 id="s12">12. Feedback and contact</h2>
+<p>If you have questions about this policy, use Settings → About → Feedback or open an issue in the project repository.</p>
 
-<div class="warn">This app may only be used on premises you own or are authorised to monitor. Covert or privacy-invading recording and any illegal use are prohibited.</div>
+<div class="warn">Use this app only in locations you own or are authorised to monitor. Do not use it for privacy invasion, covert recording or any unlawful purpose, and comply with local laws and regulations.</div>
 
 </div>
 </div>
-<footer>Sleepy Monitor · The Chinese version of this policy is equally applicable</footer>
 </body>
 </html>

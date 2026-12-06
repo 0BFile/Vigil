@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=yes">
-<meta name="description" content="Sleepy Monitor 用户手册：快速上手、监测与告警、映射卡与配置集、录制与存储、权限中心、诊断面板。">
+<meta name="description" content="Sleepy Monitor 用户手册：快速上手、监测与告警、映射卡与配置集、录制与存储、权限管理、调试模式。">
 <title>用户手册 - Sleepy Monitor</title>
 <style>
 *{margin:0;padding:0;box-sizing:border-box}
@@ -38,14 +38,13 @@ table{width:100%;border-collapse:collapse;margin:10px 0}
 th,td{border:1px solid var(--line);padding:8px 10px;font-size:14px;text-align:left;vertical-align:top}
 th{background:var(--chip)}
 .badge{display:inline-block;font-size:12px;padding:1px 7px;border-radius:20px;background:var(--chip);color:var(--accent);margin-left:6px}
-footer{max-width:780px;margin:0 auto;padding:0 20px;font-size:12px;color:var(--sub)}
 @media print{.top{position:static}.card{box-shadow:none}.toc{display:none}}
 </style>
 </head>
 <body>
 <div class="top">
   <h1>用户手册</h1>
-  <div class="meta">Sleepy Monitor v0.10.35 (126) ｜ 最近更新：2026-12-05</div>
+  <div class="meta">Sleepy Monitor v0.10.98 (189) ｜ 最近更新：2026-12-06</div>
 </div>
 <div class="wrap">
 <div class="card">
@@ -76,7 +75,7 @@ footer{max-width:780px;margin:0 auto;padding:0 20px;font-size:12px;color:var(--s
 <li>需要后台/锁屏录像时，允许应用<strong>显示在其他应用上层</strong>、加入<strong>电池优化白名单</strong>，并关闭系统的省电限制。</li>
 <li>可按需授予<strong>通知</strong>（告警推送）、<strong>位置</strong>（位置水印），以及短信/电话权限（仅当你要用这两个告警动作）。</li>
 </ol>
-<p class="tip">Android 15+ 部分机型还需开启「允许后台活动 / 自动启动」，否则系统可能杀掉后台录像。可在「设置 → 权限」中逐项确认。</p>
+<p class="tip">Android 15+ 部分机型还需开启「允许后台活动 / 自动启动」，否则系统可能杀掉后台录像。可在「设置 → 应用权限管理」中逐项确认。</p>
 
 <h3>1.2 第一次录像</h3>
 <ol>
@@ -206,7 +205,7 @@ footer{max-width:780px;margin:0 auto;padding:0 20px;font-size:12px;color:var(--s
 <p class="tip">这些触发项在「录制或监测中」才会监听，停止后自动注销，不额外耗电。</p>
 
 <h2 id="m9">9. 权限中心</h2>
-<p>「设置 → 权限」逐项列出 20 项权限与系统能力，显示<strong>已授权 / 未授权 / 需手动确认</strong>，点击可跳转到对应系统设置页（悬浮窗、电池白名单、全屏意图、写设置、无障碍等走各自入口）。</p>
+<p>「设置 → 应用权限管理」逐项列出 20 项权限与系统能力，显示<strong>已授权 / 未授权 / 需手动确认</strong>，点击可跳转到对应系统设置页（悬浮窗、电池白名单、全屏意图、写设置、无障碍等走各自入口）。</p>
 <p>页面底部还有<strong>电池优化白名单</strong>引导卡，未加入时一键申请，是保证后台录像稳定的关键一步。</p>
 
 <h2 id="m10">10. 调试模式</h2>
@@ -273,6 +272,5 @@ A：「关于 → 导出日志」，并附上调试模式页截图（FPS/温度/
 
 </div>
 </div>
-<footer>Sleepy Monitor · 英文版见 User Manual（应用内切换语言即可）</footer>
 </body>
 </html>

@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=yes">
-<meta name="description" content="Sleepy Monitor Terms of Service: acceptable use, recording and alert rules, disclaimer.">
+<meta name="description" content="Sleepy Monitor terms of service: lawful use, recording and alerting terms, detection-accuracy notice and liability limits.">
 <title>Terms of Service - Sleepy Monitor</title>
 <style>
 *{margin:0;padding:0;box-sizing:border-box}
@@ -15,7 +15,7 @@
   :root{--bg:#121212;--card:#1e1f22;--fg:#e8eaed;--sub:#a8adb3;--line:#2f3136;--chip:#1b2436;--warn:#2a1c1c;--warn-line:#e5484d}
 }
 html{-webkit-text-size-adjust:100%}
-body{font-family:-apple-system,Roboto,"Segoe UI",sans-serif;background:var(--bg);color:var(--fg);line-height:1.75;padding:0 0 40px}
+body{font-family:-apple-system,"PingFang SC","Microsoft YaHei",Roboto,sans-serif;background:var(--bg);color:var(--fg);line-height:1.75;padding:0 0 40px}
 .top{position:sticky;top:0;z-index:9;background:var(--card);border-bottom:1px solid var(--line);padding:14px 20px}
 .top h1{font-size:19px;font-weight:700}
 .top .meta{font-size:12px;color:var(--sub);margin-top:3px}
@@ -35,14 +35,13 @@ code{background:var(--chip);padding:1px 5px;border-radius:4px;font-size:13px}
 table{width:100%;border-collapse:collapse;margin:10px 0}
 th,td{border:1px solid var(--line);padding:8px 10px;font-size:14px;text-align:left;vertical-align:top}
 th{background:var(--chip)}
-footer{max-width:760px;margin:0 auto;padding:0 20px;font-size:12px;color:var(--sub)}
 @media print{.top{position:static}.card{box-shadow:none}.toc{display:none}}
 </style>
 </head>
 <body>
 <div class="top">
   <h1>Terms of Service</h1>
-  <div class="meta">Sleepy Monitor v0.10.97 (188) ｜ Last updated: 2026-12-06</div>
+  <div class="meta">Sleepy Monitor v0.10.98 (189) ｜ Last updated: 2026-12-06</div>
 </div>
 <div class="wrap">
 <div class="card">
@@ -50,45 +49,48 @@ footer{max-width:760px;margin:0 auto;padding:0 20px;font-size:12px;color:var(--s
 <div class="toc">
   <p>Contents</p>
   <a href="#t1">1. Scope</a>
-  <a href="#t2">2. Acceptable use</a>
+  <a href="#t2">2. Lawful use</a>
   <a href="#t3">3. Recording and audio</a>
   <a href="#t4">4. Monitoring and alerts</a>
   <a href="#t5">5. Network and external actions</a>
-  <a href="#t6">6. Storage and loop overwrite</a>
-  <a href="#t7">7. Third-party components</a>
-  <a href="#t8">8. Disclaimer and liability</a>
-  <a href="#t9">9. Privacy policy</a>
-  <a href="#t10">10. Changes</a>
+  <a href="#t6">6. Storage and cyclic overwrite</a>
+  <a href="#t7">7. Third-party components and open source</a>
+  <a href="#t8">8. Disclaimer and limitation of liability</a>
+  <a href="#t9">9. Privacy Policy</a>
+  <a href="#t10">10. Changes to these terms</a>
 </div>
 
 <h2 id="t1">1. Scope</h2>
-<p>These terms apply to Sleepy Monitor (cn.oarc.sleepymonitor) and all of its features. Using the app means you accept these terms and the accompanying Privacy Policy.</p>
+<p>These terms apply to Sleepy Monitor (package name <code>cn.oarc.sleepymonitor</code>) and all of its features. By downloading, installing or using the app, you confirm that you have read and agree to these terms and the Privacy Policy.</p>
 
-<h2 id="t2">2. Acceptable use</h2>
-<div class="warn">The app may only be used on premises <strong>you own or have explicit permission to monitor</strong>. Covert recording, stalking, privacy invasion or any illegal purpose is forbidden.</div>
+<h2 id="t2">2. Lawful use</h2>
+<div class="warn">Use this app only in locations you <strong>own or are explicitly authorised to monitor</strong>. It is strictly prohibited to use it for privacy invasion, covert recording, stalking or any unlawful purpose.</div>
 <ul>
-<li>You are responsible for ensuring that people being recorded know and consent.</li>
-<li>Comply with local laws on surveillance, audio recording, image distribution and data retention.</li>
-<li>Do not use recordings for blackmail, dissemination or profit.</li>
-<li>You bear all consequences and legal responsibility for improper use.</li>
+<li>You are responsible for obtaining the informed consent of anyone recorded; inform family members, employees and visitors in advance where applicable.</li>
+<li>You must comply with local laws and regulations on monitoring, audio recording, image distribution and data retention.</li>
+<li>Do not use recordings or audio for extortion, distribution, profit or any other unlawful purpose.</li>
+<li>You are solely responsible for the consequences and legal liability arising from misuse.</li>
 </ul>
 
 <h2 id="t3">3. Recording and audio</h2>
 <ul>
-<li>Three trigger/alert modes are provided: <strong>Off</strong>, <strong>Global</strong> and <strong>Mapping</strong>; mapping mode supports multiple “when…if…then…” cards enabled at once.</li>
-<li>Segmentation can be time-based and size-based (2048 MB by default); the loop-overwrite limit <strong>deletes</strong> the oldest files irreversibly. Back up anything important.</li>
-<li>Frame skip lowers the recording frame rate to reduce file size, which reduces motion smoothness.</li>
-<li>The time watermark is burned into the file and cannot be removed afterwards.</li>
-<li>With “store video” off no video file is produced; with “store audio and video separately” audio is saved as its own file.</li>
+<li>The app provides three trigger and alert modes: <strong>Off</strong>, <strong>Global</strong> and <strong>Mapping</strong>. Mapping mode lets you create multiple “when… if… then…” cards and enable them together.</li>
+<li>Segmentation can split recordings by duration and file size, and cyclic overwrite removes the oldest segments when the storage limit is reached. Removal <strong>permanently deletes files</strong>; back up important recordings separately.</li>
+<li>Frame skipping lowers the recording frame rate and file size, at the cost of smoothness. A frame skip of 0 means that interval is not recorded and detection continues.</li>
+<li>The timestamp watermark is burned into the video and cannot be removed later.</li>
+<li>With “store video” disabled, no video files are produced; with separate audio/video storage enabled, audio is saved as a separate file.</li>
+<li>When the screen is locked, the app is backgrounded, or you leave the app, it may continue hidden audio recording, enter picture-in-picture, or use a transparent overlay to stay alive according to your settings. The system may show a corresponding indicator, and these features depend on system limits and permissions.</li>
+<li>The camera may be interrupted by another app, system restrictions or screen lock. The app records the event and attempts to resume recording at intervals after unlock and return to the foreground, but success is not guaranteed.</li>
 </ul>
 
 <h2 id="t4">4. Monitoring and alerts</h2>
 <ul>
-<li>Detections include frame change, human, sound, device movement, plus system-state triggers (power, battery, Bluetooth, network, IP monitoring, device input, recording duration).</li>
-<li>Results depend on thresholds, frame skip, device performance and the environment; false positives and misses are possible. Use additional means for critical situations.</li>
-<li>While the flashlight flashes, frame-change triggers it causes are auto-exempted; strong light may still affect other detections.</li>
-<li>Mapping-card “if” conditions use a 3-second condition latch and time ranges; the variable condition is never satisfied in this version.</li>
-<li>When the device is hot (≥55 °C or severe thermal status) and “auto frame-drop when hot” is enabled, the recording frame rate drops — a protective behaviour.</li>
+<li>Detections include frame change, human, sound and device movement, plus system-state triggers such as power, battery, Bluetooth, network, IP monitoring, device input and recording duration.</li>
+<li>Results depend on thresholds, frame skip, device performance and the environment; false positives, missed detections and delays are possible. Use additional monitoring measures for critical situations.</li>
+<li>Camera-source interruption, system lock, system unlock and recording recovery are recorded as system events in the event list.</li>
+<li>During flashlight alerts, frame-change triggers caused by the flashing are exempted; strong light may still affect other detections.</li>
+<li>Mapping-card “if” conditions use a 3-second condition latch and time ranges; the variable condition is not satisfied in this version.</li>
+<li>When the device is hot (≥55 °C or severe thermal status) and “auto frame-drop when hot” is enabled, the recording frame rate drops as a protective measure.</li>
 </ul>
 <div class="warn">
 <strong>Detection-accuracy disclaimer:</strong> Frame-change, human, sound, device-movement, accelerometer and system-state results are estimated by on-device algorithms and can be affected by lighting, occlusion, angle, distance, lens, ambient noise, device performance, thresholds and frame-skip settings. False positives, missed detections, delays or failures are possible. Detection results are not professional security, safety, medical or legal conclusions, must not be used as the sole basis for decisions, and do not replace human supervision, professional security equipment or other monitoring measures. The developer is not liable for losses resulting from reliance on detection results.
@@ -96,36 +98,36 @@ footer{max-width:760px;margin:0 auto;padding:0 20px;font-size:12px;color:var(--s
 
 <h2 id="t5">5. Network and external actions</h2>
 <ul>
-<li>No network communication by default.</li>
-<li>IP monitoring (ping) probes only reachability of the host you set.</li>
-<li>The curl/wget action issues an HTTP request to the URL you configure; <strong>do not point it at sensitive internal endpoints</strong> — you assess the risk.</li>
-<li>SMS and phone calls require the matching system permission and a number you supply; do not use them for harassment.</li>
-<li>SMB upload writes files to the share you configure, only after you enable it; use an account with write permission.</li>
+<li>By default, the app performs no network communication.</li>
+<li>When IP monitoring (ping) is enabled, the app probes the target configured for the relevant trigger component.</li>
+<li>When curl/wget actions are configured, the app sends a request to the specified address. <strong>Do not point it at sensitive internal endpoints</strong>; you are responsible for assessing its security.</li>
+<li>SMS and phone-call actions require the corresponding system permissions; the number and content are provided by you. Do not use them for harassment or unlawful purposes.</li>
+<li>SMB upload writes files to the LAN share you configure; credentials are stored only on this device. Use an account with the necessary write permission.</li>
 </ul>
 
-<h2 id="t6">6. Storage and loop overwrite</h2>
+<h2 id="t6">6. Storage and cyclic overwrite</h2>
 <table>
-<tr><th>Behaviour</th><th>Notes</th></tr>
-<tr><td>New folder per start</td><td>Creates a timestamped subfolder each time recording starts</td></tr>
-<tr><td>Loop overwrite</td><td>Deletes oldest first once the limit is exceeded, <strong>not recoverable</strong></td></tr>
+<tr><th>Behaviour</th><th>Description</th></tr>
+<tr><td>Folder per recording</td><td>Each recording creates a timestamped subfolder, helping the system gallery show them as separate albums</td></tr>
+<tr><td>Cyclic overwrite</td><td>When the configured capacity is exceeded, the oldest files are deleted first and <strong>cannot be recovered</strong></td></tr>
 <tr><td>Hide from gallery</td><td>Writes <code>.nomedia</code> so galleries skip the folder</td></tr>
-<tr><td>Uninstall</td><td>Files in <code>Android/data/…</code> are removed with the app</td></tr>
+<tr><td>Hidden recording</td><td>Temporary audio is kept in the app-private folder and saved to the audio storage location when hidden recording stops</td></tr>
+<tr><td>Uninstall</td><td>Files in the app-internal folder (<code>Android/data/…</code>) are deleted</td></tr>
 </table>
 
-<h2 id="t7">7. Third-party components</h2>
-<p>The app uses open-source components such as AndroidX/Jetpack, CameraX and jcifs-ng, plus Google ML Kit for on-device pose detection. There are no advertising or analytics SDKs. See About → Open-source notices for the component list, versions and licenses.</p>
+<h2 id="t7">7. Third-party components and open source</h2>
+<p>The app uses open-source components such as AndroidX/Jetpack, CameraX and jcifs-ng, plus Google ML Kit for on-device pose detection; it contains no advertising or analytics SDKs. See About → Open-source notices for the component list, versions and licences.</p>
 
-<h2 id="t8">8. Disclaimer and liability</h2>
-<div class="warn">The app is provided “as is”, without warranties of merchantability or fitness for a particular purpose. To the maximum extent allowed by law, the developers are not liable for any direct, indirect, data-loss or privacy loss arising from use of, or inability to use, the app.</div>
+<h2 id="t8">8. Disclaimer and limitation of liability</h2>
+<div class="warn">The app is provided “as is”, without warranties of merchantability, fitness for a particular purpose or non-infringement. To the maximum extent permitted by law, the developer is not liable for direct or indirect loss, data loss, privacy leakage or other damage arising from the use of, or inability to use, the app.</div>
 
-<h2 id="t9">9. Privacy policy</h2>
-<p>See the Privacy Policy for data handling and storage. The app is local-first and uploads nothing by default.</p>
+<h2 id="t9">9. Privacy Policy</h2>
+<p>See the Privacy Policy for data processing and storage. The app is local-first and does not upload data by default.</p>
 
-<h2 id="t10">10. Changes</h2>
-<p>These terms are updated with each release; the applicable version and date are shown at the top. Continued use means accepting the updated terms.</p>
+<h2 id="t10">10. Changes to these terms</h2>
+<p>These terms are updated alongside releases; the applicable version and update date are shown at the top of this page. Continued use of the app constitutes acceptance of the updated terms.</p>
 
 </div>
 </div>
-<footer>Sleepy Monitor · The Chinese version of these terms is equally applicable</footer>
 </body>
 </html>

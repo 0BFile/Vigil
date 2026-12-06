@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=yes">
-<meta name="description" content="Sleepy Monitor User Manual: setup, detections, mapping cards and presets, recording and storage, permission centre, diagnostics.">
+<meta name="description" content="Sleepy Monitor User Manual: setup, detections, mapping cards and presets, recording and storage, permission management, debug mode.">
 <title>User Manual - Sleepy Monitor</title>
 <style>
 *{margin:0;padding:0;box-sizing:border-box}
@@ -38,14 +38,13 @@ table{width:100%;border-collapse:collapse;margin:10px 0}
 th,td{border:1px solid var(--line);padding:8px 10px;font-size:14px;text-align:left;vertical-align:top}
 th{background:var(--chip)}
 .badge{display:inline-block;font-size:12px;padding:1px 7px;border-radius:20px;background:var(--chip);color:var(--accent);margin-left:6px}
-footer{max-width:780px;margin:0 auto;padding:0 20px;font-size:12px;color:var(--sub)}
 @media print{.top{position:static}.card{box-shadow:none}.toc{display:none}}
 </style>
 </head>
 <body>
 <div class="top">
   <h1>User Manual</h1>
-  <div class="meta">Sleepy Monitor v0.10.35 (126) | Last updated: 2026-12-05</div>
+  <div class="meta">Sleepy Monitor v0.10.98 (189) | Last updated: 2026-12-06</div>
 </div>
 <div class="wrap">
 <div class="card">
@@ -76,7 +75,7 @@ footer{max-width:780px;margin:0 auto;padding:0 20px;font-size:12px;color:var(--s
 <li>For background/lock-screen recording, allow the app to <strong>display over other apps</strong>, add it to the <strong>battery optimisation whitelist</strong>, and exempt it from power saving.</li>
 <li>Optionally grant <strong>Notifications</strong>, <strong>Location</strong>, and SMS/phone permissions if you intend to use those alert actions.</li>
 </ol>
-<p class="tip">Some Android 15+ devices also require “background activity / auto-start”. Check every item in “Settings → Permissions”.</p>
+<p class="tip">Some Android 15+ devices also require “background activity / auto-start”. Check every item in “Settings → App permissions”.</p>
 
 <h3>1.2 First recording</h3>
 <ol>
@@ -206,7 +205,7 @@ footer{max-width:780px;margin:0 auto;padding:0 20px;font-size:12px;color:var(--s
 <p class="tip">These triggers are only listened to while recording or monitoring, and unregistered when stopped.</p>
 
 <h2 id="m9">9. Permission centre</h2>
-<p>“Settings → Permissions” lists 20 permissions and system capabilities with <strong>granted / not granted / confirm manually</strong>, and jumps to the right system page (overlay, battery whitelist, full-screen intent, write settings, accessibility…).</p>
+<p>“Settings → App permissions” lists 20 permissions and system capabilities with <strong>granted / not granted / confirm manually</strong>, and jumps to the right system page (overlay, battery whitelist, full-screen intent, write settings, accessibility…).</p>
 <p>A <strong>battery optimisation whitelist</strong> card at the bottom lets you add the app in one tap — the key step for stable background recording.</p>
 
 <h2 id="m10">10. Debug mode</h2>
@@ -266,13 +265,12 @@ A: check ① the card is enabled ② the trigger is in “WHEN” ③ “IF” c
 <p><strong>Q: Where is the high-temperature frame drop?</strong><br>
 A: “Settings → Sampling → Other → Auto frame-drop when hot”.</p>
 <p><strong>Q: How do I report a problem?</strong><br>
-A: “About → Export logs”, plus a screenshot of the diagnostics page (FPS / temperature / recent triggers).</p>
+A: “About → Export logs”, plus a screenshot of the debug page (FPS / temperature / current status).</p>
 
 <h2 id="m13">13. Disclaimer</h2>
 <div class="warn">This app may only be used on premises you own or are authorised to monitor. Covert or privacy-invading recording and any illegal use are prohibited. See the Terms of Service and Privacy Policy.</div>
 
 </div>
 </div>
-<footer>Sleepy Monitor · The Chinese version of this manual is equally applicable</footer>
 </body>
 </html>
