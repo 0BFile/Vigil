@@ -60,6 +60,7 @@ import androidx.compose.material.icons.filled.VolumeOff
 import androidx.compose.material.icons.filled.VolumeUp
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Share
+import androidx.compose.material.icons.filled.FileDownload
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material3.DropdownMenu
@@ -167,8 +168,25 @@ fun HistoryDetailScreen(
     val fallbackVideoId = item?.videoId ?: -1L
     val partUris = remember(item?.id, parts, fallbackVideoId) {
         if (parts.isNotEmpty()) {
-            parts.map {
-                ContentUris.withAppendedId(MediaStore.Video.Media.EXTERNAL_CONTENT_URI, it.videoId)
+            parts.mapNotNull { part ->
+                part.uri?.let { android.net.Uri.parse(it) }
+                    ?: part.filePath?.let { path ->
+                        runCatching {
+                            androidx.core.content.FileProvider.getUriForFile(
+                                context,
+                                "${context.packageName}.fileprovider",
+                                java.io.File(path),
+                            )
+                        }.getOrNull()
+                    }
+                    ?: if (part.videoId > 0) {
+                        ContentUris.withAppendedId(
+                            MediaStore.Video.Media.EXTERNAL_CONTENT_URI,
+                            part.videoId,
+                        )
+                    } else {
+                        null
+                    }
             }
         } else if (fallbackVideoId > 0) {
             listOf(ContentUris.withAppendedId(MediaStore.Video.Media.EXTERNAL_CONTENT_URI, fallbackVideoId))
@@ -807,6 +825,76 @@ fun HistoryDetailScreen(
             searchOpen = searchOpen,
             query = eventQuery,
             onQueryChange = { eventQuery = it },
+            onExport = {
+                detailScope.launch {
+                    val start = item.startEpochSec * 1000L
+                    val end = (item.startEpochSec + item.durationSec) * 1000L
+                    val rows = withContext(Dispatchers.IO) {
+                        if (item.startEpochSec > 0) {
+                            runCatching {
+                                cn.oarc.sleepymonitor.data.db.AppDatabase.get(context)
+                                    .triggerEventDao()
+                                    .between(start, end)
+                            }.getOrDefault(emptyList())
+                        } else {
+                            emptyList()
+                        }
+                    }
+                    fun csv(v: String): String = "\"" + v.replace("\"", "\"\"") + "\""
+                    val sb = StringBuilder("time,type,label,duration_ms,extras\n")
+                    if (rows.isNotEmpty()) {
+                        rows.forEach { row ->
+                            val time = java.text.SimpleDateFormat(
+                                "yyyy-MM-dd HH:mm:ss",
+                                java.util.Locale.US,
+                            ).format(java.util.Date(row.timestamp))
+                            sb.append(csv(time)).append(',')
+                                .append(csv(row.type)).append(',')
+                                .append(csv(row.label)).append(',')
+                                .append(row.durMs).append(',')
+                                .append(csv(row.extras.orEmpty())).append('\n')
+                        }
+                    } else {
+                        item.events.forEach { e ->
+                            sb.append(csv(eventTimeText(item.startEpochSec, e.startSec, playback.eventTimeFormat)))
+                                .append(',')
+                                .append(csv(e.type)).append(',')
+                                .append(csv(e.label)).append(',')
+                                .append((e.endSec?.minus(e.startSec) ?: 0) * 1000L).append(',')
+                                .append(csv("")).append('\n')
+                        }
+                    }
+                    if (rows.isEmpty() && item.events.isEmpty()) {
+                        Toast.makeText(context, I18n.t("暂无事件可导出"), Toast.LENGTH_SHORT).show()
+                        return@launch
+                    }
+                    val file = withContext(Dispatchers.IO) {
+                        val dir = java.io.File(context.cacheDir, "export").apply { mkdirs() }
+                        java.io.File(
+                            dir,
+                            "events_" + java.text.SimpleDateFormat(
+                                "yyyyMMdd_HHmmss",
+                                java.util.Locale.US,
+                            ).format(java.util.Date()) + ".csv",
+                        ).also { it.writeBytes(sb.toString().toByteArray()) }
+                    }
+                    runCatching {
+                        val uri = androidx.core.content.FileProvider.getUriForFile(
+                            context,
+                            "${context.packageName}.fileprovider",
+                            file,
+                        )
+                        val send = android.content.Intent(android.content.Intent.ACTION_SEND).apply {
+                            type = "text/csv"
+                            putExtra(android.content.Intent.EXTRA_STREAM, uri)
+                            addFlags(android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                        }
+                        context.startActivity(
+                            android.content.Intent.createChooser(send, I18n.t("导出事件")),
+                        )
+                    }
+                }
+            },
             onEventClick = { e ->
                 if (partUris.isEmpty()) {
                     Toast.makeText(context, detailStrings.cannotJump, Toast.LENGTH_SHORT).show()
@@ -1177,6 +1265,7 @@ private fun EventsSection(
     searchOpen: Boolean,
     query: String,
     onQueryChange: (String) -> Unit,
+    onExport: () -> Unit,
     onEventClick: (HistoryEvent) -> Unit,
 ) {
     var sortMode by remember { mutableStateOf(EventSort.TimeAsc) }
@@ -1298,6 +1387,14 @@ private fun EventsSection(
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Text(cn.oarc.sleepymonitor.ui.i18n.LocalStrings.current.events, color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 16.sp, modifier = Modifier.weight(1f))
+            IconButton(onClick = onExport) {
+                Icon(
+                    Icons.Filled.FileDownload,
+                    contentDescription = I18n.t("导出事件"),
+                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.size(20.dp),
+                )
+            }
             Box {
                 IconButton(onClick = { sortMenu = true }) {
                     Icon(

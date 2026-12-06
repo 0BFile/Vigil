@@ -427,10 +427,11 @@ fun HistoryScreen(
                 IconButton(onClick = {
                     val uris = arrayListOf<android.net.Uri>()
                     items.filter { it.id in selected }.forEach { item ->
-                        val ids = item.parts.map { it.videoId }.filter { it > 0 }
-                            .ifEmpty { listOfNotNull(item.videoId.takeIf { it > 0 }) }
-                        ids.forEach { id ->
-                            uris.add(ContentUris.withAppendedId(MediaStore.Video.Media.EXTERNAL_CONTENT_URI, id))
+                        item.parts.forEach { part ->
+                            part.uri?.let { uris.add(android.net.Uri.parse(it)) }
+                        }
+                        if (item.parts.isEmpty() && item.videoId > 0) {
+                            uris.add(ContentUris.withAppendedId(MediaStore.Video.Media.EXTERNAL_CONTENT_URI, item.videoId))
                         }
                     }
                     if (uris.isEmpty()) {
@@ -499,22 +500,14 @@ private fun HistoryCard(
     onLongClick: () -> Unit,
 ) {
     val cardContext = LocalContext.current
+    val firstPart = item.parts.firstOrNull()
+    val thumbKey = firstPart?.uri ?: item.videoId
     val thumb by androidx.compose.runtime.produceState<android.graphics.Bitmap?>(
         initialValue = null,
-        key1 = item.videoId,
+        key1 = thumbKey,
     ) {
-        value = if (item.videoId > 0) {
-            withContext(Dispatchers.IO) {
-                runCatching {
-                    cardContext.contentResolver.loadThumbnail(
-                        ContentUris.withAppendedId(MediaStore.Video.Media.EXTERNAL_CONTENT_URI, item.videoId),
-                        android.util.Size(480, 270),
-                        null,
-                    )
-                }.getOrNull()
-            }
-        } else {
-            null
+        value = withContext(Dispatchers.IO) {
+            loadHistoryThumbnail(cardContext, firstPart, item.videoId)
         }
     }
     val thumbBitmap = thumb
@@ -569,4 +562,32 @@ private fun HistoryCard(
             Text("${item.sizeText} ${item.durationText}", color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 12.sp)
         }
     }
+}
+
+private fun loadHistoryThumbnail(
+    context: android.content.Context,
+    part: HistoryPart?,
+    videoId: Long,
+): android.graphics.Bitmap? {
+    val uri = part?.uri?.let { android.net.Uri.parse(it) }
+        ?: if (videoId > 0) {
+            ContentUris.withAppendedId(MediaStore.Video.Media.EXTERNAL_CONTENT_URI, videoId)
+        } else {
+            null
+        }
+    if (uri == null) return null
+    runCatching {
+        context.contentResolver.loadThumbnail(uri, android.util.Size(480, 270), null)
+    }.getOrNull()?.let { return it }
+    runCatching {
+        val mmr = android.media.MediaMetadataRetriever()
+        try {
+            val path = part?.filePath
+            if (path != null) mmr.setDataSource(path) else mmr.setDataSource(context, uri)
+            mmr.getFrameAtTime(0)
+        } finally {
+            mmr.release()
+        }
+    }.getOrNull()?.let { return it }
+    return null
 }

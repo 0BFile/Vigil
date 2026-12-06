@@ -12,6 +12,10 @@ import java.util.Locale
 import cn.oarc.sleepymonitor.data.SettingsRepository
 import cn.oarc.sleepymonitor.utils.ClockFmt
 import cn.oarc.sleepymonitor.utils.DiagLog
+import androidx.core.content.FileProvider
+import androidx.documentfile.provider.DocumentFile
+import android.media.MediaMetadataRetriever
+import android.net.Uri
 import kotlinx.coroutines.flow.first
 
 data class HistoryEvent(
@@ -30,6 +34,10 @@ data class HistoryPart(
     val durationSec: Int,
     val sizeBytes: Long,
     val epochSec: Long,
+    /** MediaStore / SAF / FileProvider URI，供播放与分享 */
+    val uri: String? = null,
+    /** App 内部文件的绝对路径，供删除与缩略图兜底 */
+    val filePath: String? = null,
 )
 
 /** 日志中的分片点；sec 为相对录制起点的秒数，fps 为下一分片的实际帧率 */
@@ -95,6 +103,8 @@ object HistoryRepository {
     private data class RawVideo(
         val id: Long,
         val name: String,
+        val uri: String?,
+        val filePath: String?,
         val epochSec: Long,
         val sizeBytes: Long,
         val durationSec: Int,
@@ -211,12 +221,23 @@ object HistoryRepository {
                     videos += RawVideo(
                         id = c.getLong(idCol),
                         name = c.getString(nameCol) ?: "",
+                        uri = ContentUris.withAppendedId(
+                            MediaStore.Video.Media.EXTERNAL_CONTENT_URI,
+                            c.getLong(idCol),
+                        ).toString(),
+                        filePath = null,
                         epochSec = c.getLong(dateCol),
                         sizeBytes = c.getLong(sizeCol),
                         durationSec = ((c.getLong(durCol).coerceAtLeast(0L)) / 1000L).toInt(),
                     )
                 }
             }
+        }
+
+        videos += scanInternalVideos(context)
+        val storage = appSettings?.videoStoragePath.orEmpty()
+        if (storage.startsWith("content:")) {
+            videos += scanSafVideos(context, storage)
         }
 
         val logs = mutableListOf<LogEntry>()
@@ -270,6 +291,8 @@ object HistoryRepository {
                         durationSec = it.durationSec,
                         sizeBytes = it.sizeBytes,
                         epochSec = it.epochSec,
+                        uri = it.uri,
+                        filePath = it.filePath,
                     )
                 },
             )
@@ -278,6 +301,77 @@ object HistoryRepository {
         cache = items
         return items
     }
+
+    private fun scanInternalVideos(context: Context): List<RawVideo> {
+        val root = File(context.getExternalFilesDir(null), "record/video")
+        if (!root.exists()) return emptyList()
+        return root.walkTopDown()
+            .filter { it.isFile && it.name.endsWith(".mp4", ignoreCase = true) }
+            .mapNotNull { file ->
+                runCatching {
+                    val uri = FileProvider.getUriForFile(
+                        context,
+                        "${context.packageName}.fileprovider",
+                        file,
+                    )
+                    RawVideo(
+                        id = -1L,
+                        name = file.name,
+                        uri = uri.toString(),
+                        filePath = file.absolutePath,
+                        epochSec = file.lastModified() / 1000L,
+                        sizeBytes = file.length(),
+                        durationSec = videoDurationSec(context, uri, file.absolutePath),
+                    )
+                }.getOrNull()
+            }
+            .toList()
+    }
+
+    private fun scanSafVideos(context: Context, treeUri: String): List<RawVideo> {
+        val root = runCatching {
+            DocumentFile.fromTreeUri(context, Uri.parse(treeUri))
+        }.getOrNull() ?: return emptyList()
+        val out = mutableListOf<RawVideo>()
+        fun walk(dir: DocumentFile) {
+            dir.listFiles().forEach { doc ->
+                if (doc.isDirectory) {
+                    walk(doc)
+                } else if (doc.isFile) {
+                    val name = doc.name.orEmpty()
+                    val type = doc.type.orEmpty()
+                    if (!name.endsWith(".mp4", ignoreCase = true) && !type.startsWith("video/")) {
+                        return@forEach
+                    }
+                    runCatching {
+                        out += RawVideo(
+                            id = -1L,
+                            name = name,
+                            uri = doc.uri.toString(),
+                            filePath = null,
+                            epochSec = doc.lastModified() / 1000L,
+                            sizeBytes = doc.length(),
+                            durationSec = videoDurationSec(context, doc.uri, null),
+                        )
+                    }
+                }
+            }
+        }
+        walk(root)
+        return out
+    }
+
+    private fun videoDurationSec(context: Context, uri: Uri, filePath: String?): Int =
+        runCatching {
+            val mmr = MediaMetadataRetriever()
+            try {
+                if (filePath != null) mmr.setDataSource(filePath) else mmr.setDataSource(context, uri)
+                (mmr.extractMetadata(MediaMetadataRetriever.METADATA_KEY_DURATION)
+                    ?.toLongOrNull() ?: 0L).div(1000L).toInt()
+            } finally {
+                mmr.release()
+            }
+        }.getOrDefault(0)
 
     private fun parseLog(
         context: Context,
@@ -428,7 +522,7 @@ object HistoryRepository {
     }
 
     fun delete(context: Context, item: HistoryItem): Boolean {
-        var mediaDeleted = false
+        var deletedAny = false
         val ids = item.parts.map { it.videoId }.filter { it > 0 }.ifEmpty {
             listOfNotNull(item.videoId.takeIf { it > 0 })
         }
@@ -440,7 +534,26 @@ object HistoryRepository {
                     null,
                 )
             }.getOrDefault(0)
-            if (deleted > 0) mediaDeleted = true
+            if (deleted > 0) deletedAny = true
+        }
+        item.parts.forEach { part ->
+            part.filePath?.let { path ->
+                runCatching { if (File(path).delete()) deletedAny = true }
+            }
+            val uriText = part.uri
+            if (uriText != null && !uriText.startsWith("content://media/")) {
+                val uri = Uri.parse(uriText)
+                val viaDocument = runCatching {
+                    android.provider.DocumentsContract.deleteDocument(context.contentResolver, uri)
+                }.getOrDefault(false)
+                if (viaDocument) {
+                    deletedAny = true
+                } else {
+                    runCatching {
+                        if (context.contentResolver.delete(uri, null, null) > 0) deletedAny = true
+                    }
+                }
+            }
         }
         var logDeleted = false
         runCatching {
@@ -449,7 +562,7 @@ object HistoryRepository {
                 logDeleted = it.delete()
             }
         }
-        return mediaDeleted || logDeleted
+        return deletedAny || logDeleted
     }
 
     private fun formatEpoch(sec: Long): String? {

@@ -31,6 +31,9 @@ interface TriggerEventDao {
     @Query("SELECT * FROM trigger_events ORDER BY timestamp DESC")
     fun allDesc(): Flow<List<TriggerEventRow>>
 
+    @Query("SELECT * FROM trigger_events WHERE timestamp BETWEEN :start AND :end ORDER BY timestamp ASC")
+    suspend fun between(start: Long, end: Long): List<TriggerEventRow>
+
     @Query("DELETE FROM trigger_events")
     suspend fun clear()
 }
