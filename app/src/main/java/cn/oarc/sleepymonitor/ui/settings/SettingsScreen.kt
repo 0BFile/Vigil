@@ -2309,10 +2309,10 @@ private fun PermissionsGroupPage(
                         fontSize = 15.sp,
                     )
                     Text(
-                        text = when {
-                            item.manualCheck && granted -> I18n.t("已开启（需在系统设置确认）")
-                            granted -> I18n.t("已授权")
-                            else -> I18n.t("未授权")
+                        text = if (granted) {
+                            I18n.t("已授权")
+                        } else {
+                            I18n.t("未授权")
                         },
                         color = if (granted) {
                             MaterialTheme.colorScheme.primary
