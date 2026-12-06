@@ -23,6 +23,8 @@ import androidx.compose.animation.togetherWith
 import androidx.camera.core.CameraSelector
 import androidx.camera.view.PreviewView
 import androidx.compose.foundation.background
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Arrangement
@@ -98,6 +100,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
@@ -730,6 +733,7 @@ fun MonitorScreen() {
             if (recorder.state.value is RecordState.Recording) {
                 videoRetryActive = false
                 RecordEventLogger.event("sys", I18n.t("录制恢复"))
+                cn.oarc.sleepymonitor.utils.RuntimeStats.noteEvent("sys", I18n.t("录制恢复"), 0)
             }
         }
     }
@@ -839,6 +843,11 @@ fun MonitorScreen() {
                         RecordEventLogger.event(
                             "sys",
                             I18n.t("相机源被中断") + "：" + rs.message,
+                        )
+                        cn.oarc.sleepymonitor.utils.RuntimeStats.noteEvent(
+                            "sys",
+                            I18n.t("相机源被中断"),
+                            0,
                         )
                         if (recordedParts > 0) {
                             RecordEventLogger.split(I18n.t("相机源被中断"), 0)
@@ -986,6 +995,7 @@ fun MonitorScreen() {
                         if (RecordEventLogger.isActive()) {
                             RecordEventLogger.event("sys", I18n.t("系统锁定"))
                         }
+                        cn.oarc.sleepymonitor.utils.RuntimeStats.noteEvent("sys", I18n.t("系统锁定"), 0)
                         val recordingNow = recorder.state.value is RecordState.Recording
                         val monitoringNow = cn.oarc.sleepymonitor.service.MonitorStateBus.monitoring.value
                         if (s.overlayMode == "screen_off_exit" && overlayOn) {
@@ -1051,6 +1061,7 @@ fun MonitorScreen() {
                         if (RecordEventLogger.isActive()) {
                             RecordEventLogger.event("sys", I18n.t("系统解锁"))
                         }
+                        cn.oarc.sleepymonitor.utils.RuntimeStats.noteEvent("sys", I18n.t("系统解锁"), 0)
                         if (resumePending || audioFallback || resumeVideoAfterFallback) {
                             endAudioFallbackAndResumeFull()
                         }
@@ -1299,6 +1310,7 @@ fun MonitorScreen() {
             val cardPing = (type == "ping_lost" || type == "ping_online") &&
                 extras["target"]?.toString()?.startsWith("card:") == true
             if (cardPing && mode != "map") return
+            cn.oarc.sleepymonitor.utils.RuntimeStats.noteEvent(type, label, durMs)
             // 触发窗口独立于告警触发项：即使没有勾选该告警触发，帧率切换也应生效
             val holdMs = latestSettings.triggerHoldSeconds.coerceAtLeast(1) * 1000L
             triggerUntil.set(System.currentTimeMillis() + holdMs)
@@ -1907,48 +1919,6 @@ fun MonitorScreen() {
                         onRequestLocation = onRequestLocation,
                         onOpenPermissions = openPermissionsSettings,
                         previewFpsFallback = cameraManager.currentPreviewFps,
-                        debugStatus = {
-                            val act = context as? Activity
-                            val owner = context as? androidx.lifecycle.LifecycleOwner
-                            val appState = when {
-                                act?.isInPictureInPictureMode == true -> I18n.t("画中画")
-                                owner?.lifecycle?.currentState?.isAtLeast(
-                                    androidx.lifecycle.Lifecycle.State.RESUMED,
-                                ) == true -> I18n.t("前台")
-                                else -> I18n.t("后台")
-                            }
-                            val kg = context.getSystemService(android.content.Context.KEYGUARD_SERVICE)
-                                as? android.app.KeyguardManager
-                            val screenState = if (kg?.isKeyguardLocked == true) {
-                                I18n.t("锁定")
-                            } else {
-                                I18n.t("解锁")
-                            }
-                            val videoState = when (val rs = recordState) {
-                                is RecordState.Recording -> I18n.t("录制中")
-                                is RecordState.Failed ->
-                                    if (videoRetryActive) I18n.t("中断，2秒重试中") else rs.message
-                                else ->
-                                    if (videoRetryActive) I18n.t("中断，2秒重试中") else I18n.t("空闲")
-                            }
-                            listOf(
-                                I18n.t("录制会话") to
-                                    if (recordSession) I18n.t("进行中") else I18n.t("已停止"),
-                                I18n.t("录像状态") to videoState,
-                                I18n.t("监测状态") to
-                                    if (monitoring) I18n.t("进行中") else I18n.t("已关闭"),
-                                I18n.t("相机源") to
-                                    if (recordState is RecordState.Failed) I18n.t("中断") else I18n.t("正常"),
-                                I18n.t("隐式收音") to
-                                    if (audioFallback || AudioOnlyRecorder.isActive) I18n.t("已开启") else I18n.t("已关闭"),
-                                I18n.t("应用状态") to appState,
-                                I18n.t("屏幕状态") to screenState,
-                                I18n.t("抽帧") to
-                                    "${cameraManager.recordFrameSkip} · ${cameraManager.currentPreviewFps} FPS",
-                                I18n.t("累计触发") to
-                                    "${cn.oarc.sleepymonitor.utils.RuntimeStats.triggerCount}",
-                            )
-                        },
                         onToggleRecord = onToggleRecord,
                         onStartBoth = onStartBoth,
                         onToggleMonitor = onToggleMonitor,
@@ -2495,7 +2465,6 @@ private fun RightPanel(
     onRequestLocation: () -> Unit,
     onOpenPermissions: () -> Unit,
     previewFpsFallback: Int = 30,
-    debugStatus: () -> List<Pair<String, String>> = { emptyList() },
     onToggleRecord: () -> Unit,
     onStartBoth: () -> Unit,
     onToggleMonitor: () -> Unit,
@@ -2510,7 +2479,7 @@ private fun RightPanel(
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
         Spacer(Modifier.height(22.dp))
-        TopStatus()
+        TopStatus(debugMode = debugMode)
         Box(
             modifier = Modifier
                 .weight(1f)
@@ -2566,10 +2535,6 @@ private fun RightPanel(
                         modifier = Modifier.fillMaxWidth(),
                     )
                 }
-                if (debugMode) {
-                    Spacer(Modifier.height(10.dp))
-                    DebugStatusList(debugStatus)
-                }
             }
         }
         BottomStatus(
@@ -2586,7 +2551,7 @@ private fun RightPanel(
 }
 
 @Composable
-private fun TopStatus() {
+private fun TopStatus(debugMode: Boolean = false) {
     val context = androidx.compose.ui.platform.LocalContext.current
     val versionName = remember {
         runCatching {
@@ -2609,20 +2574,40 @@ private fun TopStatus() {
             lineHeight = 14.sp,
         )
         Spacer(Modifier.height(3.dp))
-        // 日期与时间合成一个 Text：宽度不够时自然换行，而不是被挤成逐字折行
-        Text(
-            text = "$date $time",
-            color = pvFg(),
-            fontSize = 18.sp,
-            lineHeight = 20.sp,
-            textAlign = TextAlign.Center,
-            modifier = Modifier.fillMaxWidth(),
-        )
+        if (debugMode) {
+            Text(
+                text = date,
+                color = pvFg(),
+                fontSize = 17.sp,
+                lineHeight = 19.sp,
+                textAlign = TextAlign.Center,
+                modifier = Modifier.fillMaxWidth(),
+            )
+            Text(
+                text = time,
+                color = pvFg(),
+                fontSize = 17.sp,
+                lineHeight = 19.sp,
+                textAlign = TextAlign.Center,
+                modifier = Modifier.fillMaxWidth(),
+            )
+            DebugCurrentStatus(Modifier.padding(top = 4.dp))
+        } else {
+            // 日期与时间合成一个 Text：宽度不够时自然换行，而不是被挤成逐字折行
+            Text(
+                text = "$date $time",
+                color = pvFg(),
+                fontSize = 18.sp,
+                lineHeight = 20.sp,
+                textAlign = TextAlign.Center,
+                modifier = Modifier.fillMaxWidth(),
+            )
+        }
     }
 }
 
 @Composable
-private fun DebugStatusList(provider: () -> List<Pair<String, String>>) {
+private fun DebugCurrentStatus(modifier: Modifier = Modifier) {
     var tick by remember { androidx.compose.runtime.mutableIntStateOf(0) }
     LaunchedEffect(Unit) {
         while (true) {
@@ -2630,50 +2615,95 @@ private fun DebugStatusList(provider: () -> List<Pair<String, String>>) {
             tick++
         }
     }
-    // 读取 tick 以每秒刷新一次非 Compose 状态（相机/应用状态等）
     tick.hashCode()
-    val lines = provider()
-    if (lines.isEmpty()) return
-    Column(
-        modifier = Modifier
+    val events = cn.oarc.sleepymonitor.utils.RuntimeStats.currentEvents()
+    val port = LocalConfiguration.current.orientation == Configuration.ORIENTATION_PORTRAIT
+    val columns = if (port) 3 else 2
+    Box(
+        modifier = modifier
             .fillMaxWidth()
-            .padding(horizontal = 8.dp)
-            .clip(RoundedCornerShape(10.dp))
-            .background(Color.Black.copy(alpha = 0.35f))
-            .padding(horizontal = 10.dp, vertical = 7.dp),
+            .height(52.dp)
+            .padding(top = 2.dp),
     ) {
-        lines.chunked(2).forEach { pair ->
+        if (events.isEmpty()) {
             Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(vertical = 2.dp),
-                horizontalArrangement = Arrangement.spacedBy(10.dp),
-                verticalAlignment = Alignment.Top,
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.Center,
             ) {
-                pair.forEach { (label, value) ->
-                    Column(modifier = Modifier.weight(1f)) {
-                        Text(
-                            label,
-                            color = pvFg(0.5f),
-                            fontSize = 10.sp,
-                            lineHeight = 12.sp,
-                            maxLines = 1,
-                        )
-                        Text(
-                            value,
-                            color = pvFg(0.92f),
-                            fontSize = 11.sp,
-                            lineHeight = 13.sp,
-                            maxLines = 2,
-                        )
+                DebugStatusCapsule(
+                    label = I18n.t("无事件"),
+                    type = "",
+                )
+            }
+        } else {
+            Column(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(4.dp),
+            ) {
+                events.chunked(columns).forEach { row ->
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    ) {
+                        row.forEach { e ->
+                            DebugStatusCapsule(
+                                label = e.label,
+                                type = e.type,
+                                modifier = Modifier.weight(1f),
+                            )
+                        }
+                        repeat(columns - row.size) {
+                            Spacer(Modifier.weight(1f))
+                        }
                     }
-                }
-                if (pair.size == 1) {
-                    Spacer(Modifier.weight(1f))
                 }
             }
         }
     }
+}
+
+@Composable
+private fun DebugStatusCapsule(
+    label: String,
+    type: String,
+    modifier: Modifier = Modifier,
+) {
+    val bg = debugEventColor(type)
+    val fg = debugChipForeground(bg)
+    Box(
+        modifier = modifier
+            .clip(RoundedCornerShape(50))
+            .background(bg)
+            .padding(horizontal = 8.dp, vertical = 3.dp),
+        contentAlignment = Alignment.Center,
+    ) {
+        Text(
+            text = label,
+            color = fg,
+            fontSize = 11.sp,
+            lineHeight = 13.sp,
+            maxLines = 1,
+            overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
+        )
+    }
+}
+
+private fun debugEventColor(type: String): Color = when (type) {
+    "motion" -> Color(0xFFFFB300)
+    "human" -> Color(0xFF66BB6A)
+    "audio" -> Color(0xFF29B6F6)
+    "accel" -> Color(0xFFAB47BC)
+    "gyro" -> Color(0xFF26A69A)
+    else -> Color(0xFF9E9E9E)
+}
+
+private fun debugChipForeground(bg: Color): Color {
+    val l = bg.luminance()
+    val contrastBlack = (l + 0.05f) / 0.05f
+    val contrastWhite = 1.05f / (l + 0.05f)
+    return if (contrastBlack >= contrastWhite) Color.Black else Color.White
 }
 
 @Composable

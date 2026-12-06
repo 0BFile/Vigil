@@ -2,11 +2,40 @@ package cn.oarc.sleepymonitor.utils
 
 import cn.oarc.sleepymonitor.rule.ThermalMonitor
 import java.util.concurrent.ConcurrentHashMap
+import java.util.concurrent.CopyOnWriteArrayList
 import java.util.concurrent.atomic.AtomicInteger
 import java.util.concurrent.atomic.AtomicLong
 
 /** 运行时统计：诊断面板的数据源（跨模块共享，故放在 utils）。 */
 object RuntimeStats {
+
+    /** 调试页「当前状态」用的瞬时事件（与历史回放的事件胶囊一致） */
+    data class ActiveEvent(
+        val type: String,
+        val label: String,
+        val startMs: Long,
+        val endMs: Long,
+    )
+
+    private val activeEventList = CopyOnWriteArrayList<ActiveEvent>()
+
+    fun noteEvent(type: String, label: String, durMs: Long) {
+        if (type.isBlank() || label.isBlank()) return
+        val now = System.currentTimeMillis()
+        activeEventList.add(ActiveEvent(type, label, now, now + durMs.coerceAtLeast(0L)))
+        activeEventList.removeIf { it.endMs < now - 60_000L }
+        while (activeEventList.size > 60) {
+            activeEventList.removeAt(0)
+        }
+    }
+
+    /** 当前仍在有效区间内的事件（与历史回放的 ±0.5 秒判定一致） */
+    fun currentEvents(now: Long = System.currentTimeMillis()): List<ActiveEvent> =
+        activeEventList
+            .filter { now >= it.startMs - 500L && now <= it.endMs + 500L }
+            .sortedBy { it.startMs }
+            .distinctBy { it.type to it.label }
+            .take(12)
 
     /** 分析帧率（由 FrameAnalyzer 统计） */
     private val analyzedFrames = AtomicLong(0)
