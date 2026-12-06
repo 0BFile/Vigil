@@ -272,6 +272,8 @@ fun MonitorScreen() {
     var detectOnlyPause by remember { mutableStateOf(false) }
     // 视频因锁屏/后台暂时停止；恢复前台后需要续录
     var resumeVideoAfterFallback by remember { mutableStateOf(false) }
+    // 录制被相机中断后的 2 秒重试状态
+    var videoRetryActive by remember { mutableStateOf(false) }
     // 录制会话起点：分片续录时保持不变，用于计时连续累加
     val sessionStartAt = remember { java.util.concurrent.atomic.AtomicLong(0L) }
     var torchMode by remember { mutableIntStateOf(TORCH_OFF) }
@@ -536,6 +538,7 @@ fun MonitorScreen() {
         recordedParts = 0
         detectOnlyPause = false
         resumeVideoAfterFallback = false
+        videoRetryActive = false
         sessionStampRef.set(FileHelper.sessionStamp(now))
     }
 
@@ -689,6 +692,48 @@ fun MonitorScreen() {
         recorder.stop()
     }
 
+    // 录像被中断后，解锁且回到前台时每 2 秒重试一次
+    LaunchedEffect(videoRetryActive, recordSession) {
+        while (videoRetryActive && recordSession) {
+            delay(2000L)
+            if (!videoRetryActive || !recordSession) break
+            if (recorder.state.value is RecordState.Recording) {
+                videoRetryActive = false
+                break
+            }
+            val pm = context.getSystemService(android.content.Context.POWER_SERVICE)
+                as? android.os.PowerManager
+            val kg = context.getSystemService(android.content.Context.KEYGUARD_SERVICE)
+                as? android.app.KeyguardManager
+            if (pm?.isInteractive != true || kg?.isKeyguardLocked == true) continue
+            val owner = context as? androidx.lifecycle.LifecycleOwner
+            if (owner != null &&
+                !owner.lifecycle.currentState.isAtLeast(androidx.lifecycle.Lifecycle.State.RESUMED)
+            ) {
+                continue
+            }
+            val s = latestSettings
+            val inTrigger = System.currentTimeMillis() < triggerUntil.get()
+            val skipNow = (if (segmentRestart && s.triggerFpsSwitch && appliedSkipRef.get() > 0) {
+                appliedSkipRef.get()
+            } else if (s.triggerFpsSwitch && inTrigger) {
+                s.frameSkipTrigger
+            } else {
+                s.frameSkipNormal
+            }).coerceAtLeast(0)
+            if (skipNow <= 0) {
+                // 当前设置本身是仅侦测，不需要重试视频
+                videoRetryActive = false
+                break
+            }
+            runCatching { startRecordingNow() }
+            if (recorder.state.value is RecordState.Recording) {
+                videoRetryActive = false
+                RecordEventLogger.event("sys", I18n.t("录制恢复"))
+            }
+        }
+    }
+
     // 分片监视：按时长/大小切段，按最长录制时间停止
     LaunchedEffect(recording) {
         val bytesJob = launch {
@@ -786,11 +831,29 @@ fun MonitorScreen() {
                 }
             }
             is RecordState.Failed -> {
-                sessionStartAt.set(0L)
-                recordSession = false
-                detectOnlyPause = false
-                resumeVideoAfterFallback = false
-                segmentRestart = false
+                if (recordSession) {
+                    // 相机被占用/源中断：保留录制会话，解锁且前台时按 2 秒重试
+                    if (!videoRetryActive) {
+                        videoRetryActive = true
+                        segmentRestart = false
+                        RecordEventLogger.event(
+                            "sys",
+                            I18n.t("相机源被中断") + "：" + rs.message,
+                        )
+                        if (recordedParts > 0) {
+                            RecordEventLogger.split(I18n.t("相机源被中断"), 0)
+                            detectOnlyPause = true
+                            partIndex.incrementAndGet()
+                        }
+                        cameraManager.setRestartPending(false)
+                    }
+                } else {
+                    sessionStartAt.set(0L)
+                    detectOnlyPause = false
+                    resumeVideoAfterFallback = false
+                    videoRetryActive = false
+                    segmentRestart = false
+                }
             }
             else -> {}
         }
@@ -864,6 +927,7 @@ fun MonitorScreen() {
             recordSession = false
             detectOnlyPause = false
             resumeVideoAfterFallback = false
+            videoRetryActive = false
             segmentRestart = false
             sessionStartAt.set(0L)
             recordSeconds = 0L
@@ -919,6 +983,9 @@ fun MonitorScreen() {
                 Log.d("SM_LOCK", "action=$action lock=${s.lockBehavior} overlay=${s.overlayMode} leave=${s.leaveBehavior}")
                 when (action) {
                     android.content.Intent.ACTION_SCREEN_OFF -> {
+                        if (RecordEventLogger.isActive()) {
+                            RecordEventLogger.event("sys", I18n.t("系统锁定"))
+                        }
                         val recordingNow = recorder.state.value is RecordState.Recording
                         val monitoringNow = cn.oarc.sleepymonitor.service.MonitorStateBus.monitoring.value
                         if (s.overlayMode == "screen_off_exit" && overlayOn) {
@@ -981,6 +1048,9 @@ fun MonitorScreen() {
                         }
                     }
                     android.content.Intent.ACTION_USER_PRESENT -> {
+                        if (RecordEventLogger.isActive()) {
+                            RecordEventLogger.event("sys", I18n.t("系统解锁"))
+                        }
                         if (resumePending || audioFallback || resumeVideoAfterFallback) {
                             endAudioFallbackAndResumeFull()
                         }
@@ -1046,6 +1116,7 @@ fun MonitorScreen() {
             recordSession = false
             detectOnlyPause = false
             resumeVideoAfterFallback = false
+            videoRetryActive = false
             segmentRestart = false
             sessionStartAt.set(0L)
             recordSeconds = 0L
@@ -1099,6 +1170,7 @@ fun MonitorScreen() {
         recordSession = false
         detectOnlyPause = false
         resumeVideoAfterFallback = false
+        videoRetryActive = false
         segmentRestart = false
         sessionStartAt.set(0L)
         recordSeconds = 0L

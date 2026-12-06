@@ -81,4 +81,29 @@ object OverlayWindowHelper {
         }
         overlayView = null
     }
+
+    /** 1x1 透明悬浮窗：仅用于隐式录制时保活，不显示任何内容 */
+    fun showTransparent(context: Context) {
+        if (overlayView != null) return
+        if (!Settings.canDrawOverlays(context)) return
+        runCatching {
+            val wm = context.getSystemService(Context.WINDOW_SERVICE) as WindowManager
+            val v = View(context)
+            val params = WindowManager.LayoutParams(
+                1,
+                1,
+                WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY,
+                WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE
+                    or WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE
+                    or WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL,
+                PixelFormat.TRANSLUCENT,
+            ).apply {
+                gravity = Gravity.TOP or Gravity.START
+                x = 0
+                y = 0
+            }
+            wm.addView(v, params)
+            overlayView = v
+        }
+    }
 }

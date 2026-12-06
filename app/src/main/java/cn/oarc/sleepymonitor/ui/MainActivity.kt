@@ -130,6 +130,9 @@ class MainActivity : ComponentActivity() {
                                         "hidden" -> {
                                             if (!isInPictureInPictureMode && !isFinishing) {
                                                 cn.oarc.sleepymonitor.ui.preview.RecordingHooks.pauseForBackground?.invoke()
+                                                if (cn.oarc.sleepymonitor.service.OverlayWindowHelper.isShowing().not()) {
+                                                    cn.oarc.sleepymonitor.service.OverlayWindowHelper.showTransparent(this@MainActivity)
+                                                }
                                             }
                                         }
                                         else -> Unit

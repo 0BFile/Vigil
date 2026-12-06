@@ -564,12 +564,10 @@ private fun GeneralGroupPage(
             )
             DropdownSubRow(
                 title = I18n.t("离开App时行为"),
-                options = listOf(Opt("stop", I18n.t("结束")), Opt("overlay", I18n.t("继续录制并显示悬浮窗")), Opt("hidden", I18n.t("隐式录制"))),
+                options = listOf(Opt("stop", I18n.t("结束")), Opt("overlay", I18n.t("继续录制并显示悬浮窗")), Opt("hidden", I18n.t("隐式录制（透明浮窗）"))),
                 selectedValue = settings.leaveBehavior,
                 onSelect = { v ->
-                    if (v == "hidden") {
-                        pendingLeave = "hidden"
-                    } else if (v == "overlay" &&
+                    if ((v == "overlay" || v == "hidden") &&
                         !android.provider.Settings.canDrawOverlays(context)
                     ) {
                         Toast.makeText(
@@ -577,6 +575,8 @@ private fun GeneralGroupPage(
                             I18n.t("未授予悬浮窗权限，已拒绝切换"),
                             Toast.LENGTH_SHORT,
                         ).show()
+                    } else if (v == "hidden") {
+                        pendingLeave = "hidden"
                     } else {
                         scope.launch { repo.setLeaveBehavior(v) }
                     }
@@ -649,7 +649,7 @@ private fun GeneralGroupPage(
             title = { Text(I18n.t("警告"), fontWeight = FontWeight.Bold, fontSize = 20.sp) },
             text = {
                 Text(
-                    text = I18n.t("「隐式录制」将在离开App后无任何可见提示地继续录像与收音。在他人不知情的情况下进行录音录像可能违反当地法律，请确保您的使用场景已获得相关人员的知情同意。因不当使用产生的法律责任由您自行承担。确定启用吗？"),
+                    text = I18n.t("「隐式录制（透明浮窗）」将在离开App后无任何可见提示地继续录像与收音。在他人不知情的情况下进行录音录像可能违反当地法律，请确保您的使用场景已获得相关人员的知情同意。因不当使用产生的法律责任由您自行承担。确定启用吗？"),
                     fontSize = 15.sp,
                     lineHeight = 21.sp,
                 )

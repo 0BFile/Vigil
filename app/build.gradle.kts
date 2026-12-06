@@ -14,8 +14,8 @@ android {
         applicationId = "cn.oarc.sleepymonitor"
         minSdk = 29
         targetSdk = 37
-        versionCode = 182
-        versionName = "0.10.91"
+        versionCode = 183
+        versionName = "0.10.92"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
 

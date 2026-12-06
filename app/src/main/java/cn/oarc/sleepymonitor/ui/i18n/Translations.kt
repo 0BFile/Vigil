@@ -24,6 +24,9 @@ val ZH_EN: Map<String, String> = mapOf(
     "录制开始" to "Recording started",
     "录制结束" to "Recording stopped",
     "锁屏保存" to "Lock-screen save",
+    "系统锁定" to "System locked",
+    "系统解锁" to "System unlocked",
+    "录制恢复" to "Recording resumed",
     "锁屏保持" to "Lock-screen keep",
     "锁屏后台" to "Lock-screen background",
     "隐式收音开始" to "Hidden audio started",
@@ -81,7 +84,7 @@ val ZH_EN: Map<String, String> = mapOf(
     "离开App时行为" to "When leaving the app",
     "结束" to "Stop",
     "继续录制并显示悬浮窗" to "Keep recording & show floating window",
-    "隐式录制" to "Hidden recording",
+    "隐式录制（透明浮窗）" to "Hidden recording (transparent overlay)",
     "离开App" to "Leaving app",
     "未授予悬浮窗权限，已拒绝切换" to "Overlay permission is not granted; switch refused",
     "后台保活引导" to "Background keep-alive guide",
@@ -570,8 +573,8 @@ val ZH_EN: Map<String, String> = mapOf(
         to "Enabling automation may pose privacy/security risks. Do you want to enable it?",
     "请知悉：开启后摄像头画面将被完全遮蔽。在他人不知情的情况下进行录像可能违反当地法律，请确保您的使用场景已获得相关人员的知情同意。因不当使用产生的法律责任由您自行承担。"
         to "Note: the camera view will be fully obscured. Recording others without their knowledge may be illegal; ensure you have consent. You are responsible for any legal consequences.",
-    "「隐式录制」将在离开App后无任何可见提示地继续录像与收音。在他人不知情的情况下进行录音录像可能违反当地法律，请确保您的使用场景已获得相关人员的知情同意。因不当使用产生的法律责任由您自行承担。确定启用吗？"
-        to "\"Hidden recording\" continues recording audio/video silently after leaving the app. Recording others without their knowledge may be illegal. Do you want to enable it?",
+    "「隐式录制（透明浮窗）」将在离开App后无任何可见提示地继续录像与收音。在他人不知情的情况下进行录音录像可能违反当地法律，请确保您的使用场景已获得相关人员的知情同意。因不当使用产生的法律责任由您自行承担。确定启用吗？"
+        to "\"Hidden recording (transparent overlay)\" continues recording audio/video silently after leaving the app. Recording others without their knowledge may be illegal. Do you want to enable it?",
     "请知悉：开启后摄像头画面将被完全遮蔽" to "Note: the camera view will be fully obscured",
     "开启黑屏后，轻触屏幕以退出黑屏" to "After enabling, tap the screen to exit the black screen",
     "在他人不知情的情况下进行录像可能违反当地法律，请确保您的使用场景已获得相关人员的知情同意。因不当使用产生的法律责任由您自行承担。"
