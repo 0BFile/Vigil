@@ -476,6 +476,7 @@ private fun GeneralGroupPage(
     val context = LocalContext.current
     var pendingLeave by remember { mutableStateOf<String?>(null) }
     var pendingOverlay by remember { mutableStateOf<String?>(null) }
+    var showBackgroundGuide by remember { mutableStateOf(false) }
     Column(
         modifier = Modifier
             .fillMaxSize()
@@ -585,7 +586,11 @@ private fun GeneralGroupPage(
         }
         Spacer(Modifier.height(10.dp))
         GroupSection(header = null) {
-            SubRow(I18n.t("后台保活引导"))
+            SubRow(
+                I18n.t("后台运行设置"),
+                summary = I18n.t("电池优化、自启动、锁屏与离开 App 行为"),
+                onClick = { showBackgroundGuide = true },
+            )
         }
         Spacer(Modifier.height(10.dp))
         GroupSection(header = null) {
@@ -663,6 +668,69 @@ private fun GeneralGroupPage(
             },
             dismissButton = {
                 TextButton(onClick = { pendingLeave = null }) { Text(I18n.t("取消")) }
+            },
+        )
+    }
+    if (showBackgroundGuide) {
+        val pm = context.getSystemService(android.os.PowerManager::class.java)
+        val whitelisted = pm?.isIgnoringBatteryOptimizations(context.packageName) == true
+        AlertDialog(
+            onDismissRequest = { showBackgroundGuide = false },
+            title = { Text(I18n.t("后台运行设置"), fontWeight = FontWeight.Bold, fontSize = 20.sp) },
+            text = {
+                Column {
+                    Text(
+                        text = I18n.t("为了减少锁屏或切到后台时被系统中断，建议完成以下设置：\n\n1. 电池优化：将本应用设为「不限制」或允许后台活动；\n2. 自启动/后台弹出界面：在系统应用设置中允许；\n3. 锁屏与离开 App 行为：选择「保持」「进入后台」「继续录制并显示悬浮窗」或「隐式录制（透明浮窗）」；\n4. 长时间监测时保持充电，并允许通知。\n\n不同厂商的设置路径不同，可在「应用详情」中查找「自启动」「省电策略」「后台运行」等选项。"),
+                        fontSize = 14.sp,
+                        lineHeight = 20.sp,
+                    )
+                    Spacer(Modifier.height(8.dp))
+                    Text(
+                        text = if (whitelisted) {
+                            I18n.t("已加入白名单，后台录像更稳定")
+                        } else {
+                            I18n.t("未加入白名单，系统可能中断后台录像，点击加入")
+                        },
+                        color = if (whitelisted) {
+                            MaterialTheme.colorScheme.primary
+                        } else {
+                            MaterialTheme.colorScheme.error
+                        },
+                        fontSize = 13.sp,
+                    )
+                    TextButton(
+                        onClick = {
+                            showBackgroundGuide = false
+                            runCatching {
+                                context.startActivity(
+                                    android.content.Intent(
+                                        android.provider.Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
+                                        android.net.Uri.parse("package:${context.packageName}"),
+                                    ),
+                                )
+                            }
+                        },
+                    ) { Text(I18n.t("打开应用详情")) }
+                }
+            },
+            confirmButton = {
+                TextButton(
+                    enabled = !whitelisted,
+                    onClick = {
+                        showBackgroundGuide = false
+                        runCatching {
+                            cn.oarc.sleepymonitor.rule.ActionExecutors
+                                .requestIgnoreBatteryOptimizations(context)
+                        }
+                    },
+                ) {
+                    Text(
+                        if (whitelisted) I18n.t("已加入白名单") else I18n.t("加入白名单"),
+                    )
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { showBackgroundGuide = false }) { Text(I18n.t("关闭")) }
             },
         )
     }
