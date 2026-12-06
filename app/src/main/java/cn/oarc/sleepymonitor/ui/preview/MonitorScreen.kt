@@ -1907,6 +1907,48 @@ fun MonitorScreen() {
                         onRequestLocation = onRequestLocation,
                         onOpenPermissions = openPermissionsSettings,
                         previewFpsFallback = cameraManager.currentPreviewFps,
+                        debugStatus = {
+                            val act = context as? Activity
+                            val owner = context as? androidx.lifecycle.LifecycleOwner
+                            val appState = when {
+                                act?.isInPictureInPictureMode == true -> I18n.t("画中画")
+                                owner?.lifecycle?.currentState?.isAtLeast(
+                                    androidx.lifecycle.Lifecycle.State.RESUMED,
+                                ) == true -> I18n.t("前台")
+                                else -> I18n.t("后台")
+                            }
+                            val kg = context.getSystemService(android.content.Context.KEYGUARD_SERVICE)
+                                as? android.app.KeyguardManager
+                            val screenState = if (kg?.isKeyguardLocked == true) {
+                                I18n.t("锁定")
+                            } else {
+                                I18n.t("解锁")
+                            }
+                            val videoState = when (val rs = recordState) {
+                                is RecordState.Recording -> I18n.t("录制中")
+                                is RecordState.Failed ->
+                                    if (videoRetryActive) I18n.t("中断，2秒重试中") else rs.message
+                                else ->
+                                    if (videoRetryActive) I18n.t("中断，2秒重试中") else I18n.t("空闲")
+                            }
+                            listOf(
+                                I18n.t("录制会话") to
+                                    if (recordSession) I18n.t("进行中") else I18n.t("已停止"),
+                                I18n.t("录像状态") to videoState,
+                                I18n.t("监测状态") to
+                                    if (monitoring) I18n.t("进行中") else I18n.t("已关闭"),
+                                I18n.t("相机源") to
+                                    if (recordState is RecordState.Failed) I18n.t("中断") else I18n.t("正常"),
+                                I18n.t("隐式收音") to
+                                    if (audioFallback || AudioOnlyRecorder.isActive) I18n.t("已开启") else I18n.t("已关闭"),
+                                I18n.t("应用状态") to appState,
+                                I18n.t("屏幕状态") to screenState,
+                                I18n.t("抽帧") to
+                                    "${cameraManager.recordFrameSkip} · ${cameraManager.currentPreviewFps} FPS",
+                                I18n.t("累计触发") to
+                                    "${cn.oarc.sleepymonitor.utils.RuntimeStats.triggerCount}",
+                            )
+                        },
                         onToggleRecord = onToggleRecord,
                         onStartBoth = onStartBoth,
                         onToggleMonitor = onToggleMonitor,
@@ -2453,6 +2495,7 @@ private fun RightPanel(
     onRequestLocation: () -> Unit,
     onOpenPermissions: () -> Unit,
     previewFpsFallback: Int = 30,
+    debugStatus: () -> List<Pair<String, String>> = { emptyList() },
     onToggleRecord: () -> Unit,
     onStartBoth: () -> Unit,
     onToggleMonitor: () -> Unit,
@@ -2523,6 +2566,10 @@ private fun RightPanel(
                         modifier = Modifier.fillMaxWidth(),
                     )
                 }
+                if (debugMode) {
+                    Spacer(Modifier.height(10.dp))
+                    DebugStatusList(debugStatus)
+                }
             }
         }
         BottomStatus(
@@ -2571,6 +2618,57 @@ private fun TopStatus() {
             textAlign = TextAlign.Center,
             modifier = Modifier.fillMaxWidth(),
         )
+    }
+}
+
+@Composable
+private fun DebugStatusList(provider: () -> List<Pair<String, String>>) {
+    var tick by remember { androidx.compose.runtime.mutableIntStateOf(0) }
+    LaunchedEffect(Unit) {
+        while (true) {
+            kotlinx.coroutines.delay(1000)
+            tick++
+        }
+    }
+    // 读取 tick 以每秒刷新一次非 Compose 状态（相机/应用状态等）
+    tick.hashCode()
+    val lines = provider()
+    if (lines.isEmpty()) return
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 8.dp)
+            .clip(RoundedCornerShape(10.dp))
+            .background(Color.Black.copy(alpha = 0.35f))
+            .padding(horizontal = 10.dp, vertical = 7.dp),
+    ) {
+        lines.forEach { (label, value) ->
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(vertical = 1.dp),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.Top,
+            ) {
+                Text(
+                    label,
+                    color = pvFg(0.55f),
+                    fontSize = 11.sp,
+                    lineHeight = 14.sp,
+                )
+                Text(
+                    value,
+                    color = pvFg(0.9f),
+                    fontSize = 11.sp,
+                    lineHeight = 14.sp,
+                    textAlign = TextAlign.End,
+                    maxLines = 2,
+                    modifier = Modifier
+                        .weight(1f, fill = false)
+                        .padding(start = 8.dp),
+                )
+            }
+        }
     }
 }
 
