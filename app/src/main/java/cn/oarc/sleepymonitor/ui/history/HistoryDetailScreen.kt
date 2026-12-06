@@ -100,15 +100,27 @@ import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 
 @Composable
 fun HistoryDetailScreen(
     itemId: Long,
     onBack: () -> Unit,
 ) {
-    val item = remember(itemId) { HistoryRepository.snapshot().firstOrNull { it.id == itemId } }
-    val isPortrait = LocalConfiguration.current.orientation == Configuration.ORIENTATION_PORTRAIT
     val context = androidx.compose.ui.platform.LocalContext.current
+    var loadedItem by remember(itemId) {
+        mutableStateOf(HistoryRepository.snapshot().firstOrNull { it.id == itemId })
+    }
+    LaunchedEffect(itemId) {
+        if (loadedItem == null) {
+            loadedItem = withContext(Dispatchers.IO) {
+                HistoryRepository.load(context).firstOrNull { it.id == itemId }
+            }
+        }
+    }
+    val item = loadedItem
+    val isPortrait = LocalConfiguration.current.orientation == Configuration.ORIENTATION_PORTRAIT
 
     // 播放设置
     val settingsRepo = remember { cn.oarc.sleepymonitor.data.SettingsRepository(context.applicationContext) }
@@ -118,6 +130,7 @@ fun HistoryDetailScreen(
 
     var positionFraction by remember { mutableFloatStateOf(0f) }
     var playing by remember { mutableStateOf(false) }
+    var playTick by remember { mutableIntStateOf(0) }
     var muted by remember(playback.defaultMuted) { mutableStateOf(playback.defaultMuted) }
     var fullscreen by remember { mutableStateOf(false) }
     var fullscreenBackdrop by remember { mutableStateOf<android.graphics.Bitmap?>(null) }
@@ -305,6 +318,7 @@ fun HistoryDetailScreen(
                         videoView.seekTo(0)
                         positionFraction = 0f
                         playing = true
+                        playTick++
                     } else {
                         pendingSeekSec = -1
                         partIndex = 0
@@ -361,7 +375,7 @@ fun HistoryDetailScreen(
     LaunchedEffect(prepared, playback.autoPlay) {
         if (prepared && playback.autoPlay) playing = true
     }
-    LaunchedEffect(playing, prepared, frozen) {
+    LaunchedEffect(playing, prepared, frozen, playTick) {
         if (!prepared) return@LaunchedEffect
         if (playing && !frozen) videoView.start() else videoView.pause()
     }
@@ -383,7 +397,10 @@ fun HistoryDetailScreen(
     // 倍速 / 静音即时生效
     LaunchedEffect(speed) {
         mediaPlayer?.let { mp ->
-            runCatching { mp.playbackParams = mp.playbackParams.setSpeed(speed.toFloat()) }
+            runCatching {
+                mp.playbackParams = mp.playbackParams.setSpeed(speed.toFloat())
+                if (!playing) mp.pause()
+            }
         }
     }
     LaunchedEffect(muted) {
@@ -456,7 +473,7 @@ fun HistoryDetailScreen(
         if (fullscreen) {
             insets.hide(androidx.core.view.WindowInsetsCompat.Type.systemBars())
         } else {
-            insets.show(androidx.core.view.WindowInsetsCompat.Type.statusBars())
+            insets.show(androidx.core.view.WindowInsetsCompat.Type.systemBars())
         }
     }
 
@@ -1561,7 +1578,7 @@ private fun eventTypeColor(type: String): Color = when (type) {
 
 /** 读取已保存的播放位置 */
 private fun playbackPositionOf(raw: String, id: Long): Int {
-    if (raw.isBlank() || id <= 0L) return 0
+    if (raw.isBlank()) return 0
     return runCatching {
         org.json.JSONObject(raw).optInt(id.toString(), 0)
     }.getOrDefault(0)

@@ -864,6 +864,12 @@ private fun RecordGroupPage(
     onOpenStorage: () -> Unit,
 ) {
     var namingPattern by remember { mutableStateOf(settings.namingPattern) }
+    var namingCustom by remember {
+        mutableStateOf(
+            settings.namingPattern.isNotBlank() &&
+                settings.namingPattern != FileHelper.PRESET_NAMING_PATTERN,
+        )
+    }
     var segmentMinutes by remember { mutableIntStateOf(settings.segmentMinutes) }
     var maxMinutes by remember { mutableIntStateOf(settings.maxRecordMinutes) }
     var loopGb by remember { mutableStateOf("${settings.loopGb}") }
@@ -1028,16 +1034,31 @@ private fun RecordGroupPage(
                         Opt(FileHelper.PRESET_NAMING_PATTERN, I18n.t("预设 YYYY/MM/DD_HH:mm-HH:mm")),
                         Opt("custom", I18n.t("自定义")),
                     ),
-                    selectedValue = if (namingPattern == FileHelper.PRESET_NAMING_PATTERN || namingPattern.isBlank()) {
-                        FileHelper.PRESET_NAMING_PATTERN
-                    } else {
-                        "custom"
-                    },
+                    selectedValue = if (namingCustom) "custom" else FileHelper.PRESET_NAMING_PATTERN,
                 ) { v ->
-                    namingPattern = if (v == "custom") "" else FileHelper.PRESET_NAMING_PATTERN
+                    if (v == "custom") {
+                        namingCustom = true
+                        if (namingPattern == FileHelper.PRESET_NAMING_PATTERN) {
+                            namingPattern = ""
+                        }
+                    } else {
+                        namingCustom = false
+                        namingPattern = FileHelper.PRESET_NAMING_PATTERN
+                        scope.launch { repo.setNamingPattern(FileHelper.PRESET_NAMING_PATTERN) }
+                    }
                 }
-                if (namingPattern != FileHelper.PRESET_NAMING_PATTERN && namingPattern.isNotBlank()) {
-                    InputSubBlock(I18n.t("自定义命名格式"), namingPattern, { namingPattern = it }, I18n.t("例如 yyyyMMdd_HHmm"))
+                if (namingCustom) {
+                    InputSubBlock(
+                        I18n.t("自定义命名格式"),
+                        namingPattern,
+                        { v ->
+                            namingPattern = v
+                            if (v.isNotBlank()) {
+                                scope.launch { repo.setNamingPattern(v) }
+                            }
+                        },
+                        I18n.t("例如 yyyyMMdd_HHmm"),
+                    )
                     Text(
                         text = I18n.t("占位符说明："),
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -1070,7 +1091,7 @@ private fun RecordGroupPage(
                 SwitchSubRow(
                     title = I18n.t("记录事件log"),
                     checked = settings.eventLogEnabled,
-                    desc = I18n.t("关闭后，历史记录将无法显示新的录制"),
+                    desc = I18n.t("关闭后不再记录画面变化、声音等事件（录像日志仍保留）"),
                 ) { v ->
                     scope.launch { repo.setEventLogEnabled(v) }
                 }
@@ -2480,6 +2501,43 @@ private fun AboutGroupPage(settings: AppSettings, onOpenHelp: () -> Unit) {
             )
         }
     }
+    fun shareLogs() {
+        val files = mutableListOf<File>()
+        File(context.cacheDir, "logs").listFiles()?.filter { it.isFile }?.let { files += it }
+        context.externalCacheDir?.let { ext ->
+            File(ext, "diag").listFiles()?.filter { it.isFile }?.let { files += it }
+        }
+        File(context.getExternalFilesDir(null), "record").listFiles()
+            ?.filter { it.isFile && it.name.endsWith(".log") }
+            ?.let { files += it }
+        if (files.isEmpty()) {
+            Toast.makeText(context, I18n.t("暂无日志"), Toast.LENGTH_SHORT).show()
+            return
+        }
+        val uris = files.sortedByDescending { it.lastModified() }.take(50).mapNotNull { file ->
+            runCatching {
+                androidx.core.content.FileProvider.getUriForFile(
+                    context,
+                    "${context.packageName}.fileprovider",
+                    file,
+                )
+            }.getOrNull()
+        }
+        if (uris.isEmpty()) {
+            Toast.makeText(context, I18n.t("暂无日志"), Toast.LENGTH_SHORT).show()
+            return
+        }
+        val send = android.content.Intent(android.content.Intent.ACTION_SEND_MULTIPLE).apply {
+            type = "text/plain"
+            putParcelableArrayListExtra(android.content.Intent.EXTRA_STREAM, ArrayList(uris))
+            addFlags(android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION)
+        }
+        runCatching {
+            context.startActivity(
+                android.content.Intent.createChooser(send, I18n.t("导出日志")),
+            )
+        }
+    }
     val items = listOf(
         Triple(I18n.t("反馈与建议"), "", false),
         Triple(I18n.t("导出日志"), "", false),
@@ -2560,6 +2618,12 @@ private fun AboutGroupPage(settings: AppSettings, onOpenHelp: () -> Unit) {
                     summary = summary.ifEmpty { null },
                     showChevron = chevron,
                     onClick = when (title) {
+                        I18n.t("反馈与建议") -> {
+                            { openUrl("$PROJECT_URL/issues") }
+                        }
+                        I18n.t("导出日志") -> {
+                            { shareLogs() }
+                        }
                         I18n.t("帮助文档") -> onOpenHelp
                         I18n.t("开源项目使用声明") -> {
                             {

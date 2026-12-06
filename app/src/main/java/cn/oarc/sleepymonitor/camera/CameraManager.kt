@@ -100,6 +100,9 @@ class CameraManager(private val context: Context) {
 
     var preferredQuality: String = "1080p"
 
+    /** 监测分析流目标分辨率；"full" 表示不限制 */
+    var monitorResolution: String = "full"
+
     /** 录制抽帧：每 X 个画面录 1 个，值越大帧率越低、存储占用越小。 */
     var recordFrameSkip: Int = 1
         private set
@@ -503,9 +506,14 @@ class CameraManager(private val context: Context) {
             android.util.Log.i("SM_FPS", "target fps=default 30 (no constraint)")
         }
         videoCapture = captureBuilder.build()
-        analysis = ImageAnalysis.Builder()
+        val analysisBuilder = ImageAnalysis.Builder()
             .setTargetRotation(rotation)
             .setBackpressureStrategy(ImageAnalysis.STRATEGY_KEEP_ONLY_LATEST)
+        monitorResolutionSize()?.let { size ->
+            runCatching { analysisBuilder.setTargetResolution(size) }
+                .onFailure { android.util.Log.w("SM_ANALYSIS", "setTargetResolution failed", it) }
+        }
+        analysis = analysisBuilder
             .build()
             .also { it.setAnalyzer(analysisExecutor, ::forwardFrame) }
         try {
@@ -585,8 +593,17 @@ class CameraManager(private val context: Context) {
         }
     }
 
-    private fun mapQuality(label: String): Quality = when (label) {
-        "640*480", "480p" -> Quality.SD
+    private fun monitorResolutionSize(): android.util.Size? {
+        if (monitorResolution == "full" || monitorResolution.isBlank()) return null
+        val parts = monitorResolution.split('*')
+        if (parts.size != 2) return null
+        val w = parts[0].toIntOrNull() ?: return null
+        val h = parts[1].toIntOrNull() ?: return null
+        if (w <= 0 || h <= 0) return null
+        return android.util.Size(w, h)
+    }
+
+    private fun mapQuality(label: String): Quality = when (label) {        "640*480", "480p" -> Quality.SD
         "1280*960", "720p" -> Quality.HD
         "1920*1440", "1080p" -> Quality.FHD
         "2560*1920", "2k" -> Quality.UHD

@@ -53,6 +53,8 @@ data class HistoryItem(
     val locations: List<HistoryLocation> = emptyList(),
     /** 同一次录制的所有视频分片（按时长/大小/帧率切换拆分） */
     val parts: List<HistoryPart> = emptyList(),
+    /** 第一段视频文件名，用于搜索 */
+    val videoName: String = "",
     /** 第一段录制的实际帧率 */
     val initialFps: Int = 0,
     /** 分片点（事件列表用分隔线展示） */
@@ -70,6 +72,7 @@ data class HistoryItem(
     /** 搜索用：把文件名、日期、位置、时长、大小、事件类型与标签拼在一起（小写） */
     val searchText: String by lazy {
         buildString {
+            append(videoName).append(' ')
             append(location).append(' ')
             append(startText).append(' ')
             append(durationText).append(' ')
@@ -91,6 +94,7 @@ object HistoryRepository {
 
     private data class RawVideo(
         val id: Long,
+        val name: String,
         val epochSec: Long,
         val sizeBytes: Long,
         val durationSec: Int,
@@ -182,6 +186,7 @@ object HistoryRepository {
             val collection = MediaStore.Video.Media.getContentUri(MediaStore.VOLUME_EXTERNAL)
             val projection = arrayOf(
                 MediaStore.Video.Media._ID,
+                MediaStore.Video.Media.DISPLAY_NAME,
                 MediaStore.Video.Media.DATE_ADDED,
                 MediaStore.Video.Media.SIZE,
                 MediaStore.Video.Media.DURATION,
@@ -195,6 +200,7 @@ object HistoryRepository {
                 "${MediaStore.Video.Media.DATE_ADDED} DESC",
             )?.use { c ->
                 val idCol = c.getColumnIndexOrThrow(MediaStore.Video.Media._ID)
+                val nameCol = c.getColumnIndexOrThrow(MediaStore.Video.Media.DISPLAY_NAME)
                 val dateCol = c.getColumnIndexOrThrow(MediaStore.Video.Media.DATE_ADDED)
                 val sizeCol = c.getColumnIndexOrThrow(MediaStore.Video.Media.SIZE)
                 val durCol = c.getColumnIndexOrThrow(MediaStore.Video.Media.DURATION)
@@ -204,6 +210,7 @@ object HistoryRepository {
                     if (!rel.contains("SleepyMonitor", ignoreCase = true)) continue
                     videos += RawVideo(
                         id = c.getLong(idCol),
+                        name = c.getString(nameCol) ?: "",
                         epochSec = c.getLong(dateCol),
                         sizeBytes = c.getLong(sizeCol),
                         durationSec = ((c.getLong(durCol).coerceAtLeast(0L)) / 1000L).toInt(),
@@ -256,6 +263,7 @@ object HistoryRepository {
                 locations = locations,
                 initialFps = log.initialFps,
                 splits = log.splits,
+                videoName = matched?.name ?: "",
                 parts = matchedParts.map {
                     HistoryPart(
                         videoId = it.id,

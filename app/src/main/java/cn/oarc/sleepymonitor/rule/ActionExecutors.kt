@@ -51,8 +51,9 @@ object ActionExecutors {
     /** 由 OverlayActivity 注册：关闭当前黑屏界面 */
     @Volatile var closeBlackScreen: (() -> Unit)? = null
 
-    fun toggleBlackScreen(context: Context, enter: Boolean): Boolean = runCatching {
-        if (enter) {
+    fun toggleBlackScreen(context: Context, enter: Boolean? = null): Boolean = runCatching {
+        val shouldEnter = enter ?: (closeBlackScreen == null)
+        if (shouldEnter) {
             context.startActivity(
                 Intent(context, OverlayActivity::class.java)
                     .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),

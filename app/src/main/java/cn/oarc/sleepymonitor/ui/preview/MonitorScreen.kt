@@ -386,6 +386,20 @@ fun MonitorScreen() {
             }
         }
     }
+    LaunchedEffect(appSettings.monitorResolution) {
+        val v = appSettings.monitorResolution
+        if (cameraManager.monitorResolution != v) {
+            cameraManager.monitorResolution = v
+            if (cameraGranted && !recording) {
+                val qid = selectedCameraId
+                if (qid != null) {
+                    cameraManager.bindCameraById(qid, previewView, lifecycleOwner)
+                } else {
+                    cameraManager.bindPreview(previewView, lifecycleOwner)
+                }
+            }
+        }
+    }
     LaunchedEffect(appSettings.locationIntervalMin) {
         RecordEventLogger.setLocationInterval(appSettings.locationIntervalMin)
     }
@@ -465,6 +479,7 @@ fun MonitorScreen() {
     val fireRef = remember {
         arrayOfNulls<(String, String, Long, Map<String, Any?>) -> Unit>(1)
     }
+    val alertEngineRef = remember { arrayOfNulls<AlertEngine>(1) }
     // 监测/录制开始结束等非检测类触发的派发入口
     val alertDispatchRef = remember {
         arrayOfNulls<(String, String) -> Unit>(1)
@@ -619,7 +634,7 @@ fun MonitorScreen() {
         if (!s.storeVideo) {
             // 不保存视频：仅按需保留隐式收音
             if (s.audioEnabled && s.storeAudio && audioPerm && !AudioOnlyRecorder.isActive) {
-                if (AudioOnlyRecorder.start(context)) {
+                if (AudioOnlyRecorder.start(context, s.audioSampleRate)) {
                     RecordEventLogger.event("sys", I18n.t("仅录音开始"))
                 }
             }
@@ -639,7 +654,7 @@ fun MonitorScreen() {
         lastNameRef.set("$name.mp4")
         val withAudio = s.audioEnabled && s.storeAudio && audioPerm && !s.separateAV
         if (s.separateAV && s.audioEnabled && s.storeAudio && audioPerm && !AudioOnlyRecorder.isActive) {
-            if (AudioOnlyRecorder.start(context)) {
+            if (AudioOnlyRecorder.start(context, s.audioSampleRate)) {
                 RecordEventLogger.event("sys", I18n.t("分离录音开始"))
             }
         }
@@ -916,7 +931,7 @@ fun MonitorScreen() {
         if (!AudioOnlyRecorder.isActive && latestSettings.audioEnabled &&
             hasPermission(context, Manifest.permission.RECORD_AUDIO)
         ) {
-            if (AudioOnlyRecorder.start(context)) {
+            if (AudioOnlyRecorder.start(context, latestSettings.audioSampleRate)) {
                 audioFallback = true
                 RecordEventLogger.event("sys", I18n.t("隐式收音开始"))
             }
@@ -1258,6 +1273,31 @@ fun MonitorScreen() {
     val overlayActive = overlayOn && anyActive && overlayEnabled
     var showOverlayConfirm by remember { mutableStateOf(false) }
 
+    val wakeLockPolicy = appSettings.wakeLock
+    val wakeLockWanted = when (wakeLockPolicy) {
+        "always" -> true
+        "recording" -> anyActive
+        else -> false
+    }
+    DisposableEffect(wakeLockPolicy, wakeLockWanted) {
+        if (!wakeLockWanted) {
+            onDispose { }
+        } else {
+            val pm = context.getSystemService(android.os.PowerManager::class.java)
+            val lock = pm?.newWakeLock(
+                android.os.PowerManager.PARTIAL_WAKE_LOCK,
+                "SleepyMonitor:${wakeLockPolicy}",
+            )
+            runCatching {
+                lock?.setReferenceCounted(false)
+                lock?.acquire()
+            }
+            onDispose {
+                runCatching { if (lock?.isHeld == true) lock.release() }
+            }
+        }
+    }
+
     LaunchedEffect(recordSession, monitoring) {
         if (!recordSession && !monitoring) {
             overlayOn = false
@@ -1308,6 +1348,7 @@ fun MonitorScreen() {
     }
     val detectActive = recordSession || monitoring
     LaunchedEffect(detectActive, screen) {
+        alertEngineRef[0]?.cancelFlash()
         val s = latestDetection
         val engine = AlertEngine(
             context,
@@ -1365,6 +1406,7 @@ fun MonitorScreen() {
                 engine.onTrigger(type, label)
             }
         }
+        alertEngineRef[0] = engine
         fireRef[0] = { type, label, durMs, extras -> fire(type, label, durMs, extras) }
         fun dispatchAlert(type: String, label: String) {
             when (latestSettings.alarmMode) {
@@ -1393,21 +1435,20 @@ fun MonitorScreen() {
                         humanMinPoints = s.humanSens.coerceAtLeast(1),
                         frameSkipProvider = {
                             val st = latestDetection
-                            // 分析抽帧与录像抽帧解耦：录像抽帧为 0（仅侦测）时，
-                            // 仍要用 monitorFrameSkip 或 1 保持检测运行。
+                            val now = System.currentTimeMillis()
+                            val inTrigger = now < triggerUntil.get()
+                            val monitoringNow = cn.oarc.sleepymonitor.service.MonitorStateBus.monitoring.value
+                            // 触发窗口优先用触发抽帧；监测开启时严格使用监测抽帧，0 = 不监测
                             val base = when {
-                                // 触发窗口优先用触发抽帧；为 0 时回退到其他非 0 值，保证侦测不停
-                                System.currentTimeMillis() < triggerUntil.get() &&
-                                    st.frameSkipTrigger > 0 -> st.frameSkipTrigger
-                                cn.oarc.sleepymonitor.service.MonitorStateBus.monitoring.value &&
-                                    st.monitorFrameSkip > 0 -> st.monitorFrameSkip
+                                inTrigger && st.frameSkipTrigger > 0 -> st.frameSkipTrigger
+                                monitoringNow -> st.monitorFrameSkip
                                 st.frameSkipNormal > 0 -> st.frameSkipNormal
                                 st.monitorFrameSkip > 0 -> st.monitorFrameSkip
                                 st.frameSkipTrigger > 0 -> st.frameSkipTrigger
                                 else -> 1
                             }
-                            // 高温自动降帧（录制侧）
-                            if (thermalMonitor.highTemperature && thermalMonitor.reduceEnabled) {
+                            // 高温自动降帧（分析侧）
+                            if (base > 0 && thermalMonitor.highTemperature && thermalMonitor.reduceEnabled) {
                                 base * 2
                             } else {
                                 base
@@ -1437,7 +1478,7 @@ fun MonitorScreen() {
                     thresholdDb = s.audioSens.toDouble(),
                     cooldownMs = s.audioDurMs.coerceAtLeast(1).toLong(),
                     onExceed = { level -> fire("audio", I18n.t("音量超阈"), s.audioDurMs.toLong(), mapOf("peak" to level)) },
-                ).also { it.start(context) }
+                ).also { it.start(context, s.audioSampleRate) }
             }
             accelMonitorRef = AccelMonitor(
                 threshold = s.accelSens.toFloat(),
@@ -1445,6 +1486,8 @@ fun MonitorScreen() {
                 onExceed = { level -> fire("accel", I18n.t("设备移动"), s.accelDurMs.toLong(), mapOf("level" to level)) },
             ).also { it.start(context) }
         } else {
+            alertEngineRef[0]?.cancelFlash()
+            alertEngineRef[0] = null
             // 未在录制/监测：调试页仍需要一个分析流来统计 FPS
             if (screen == AppScreen.Debug && hasPermission(context, Manifest.permission.CAMERA)) {
                 cameraManager.setFrameListener(
@@ -1633,6 +1676,9 @@ fun MonitorScreen() {
     SleepyMonitorTheme(darkTheme = darkTheme) {
     LaunchedEffect(appSettings.language) {
         cn.oarc.sleepymonitor.ui.i18n.I18n.language = appSettings.language
+    }
+    LaunchedEffect(appSettings.eventLogEnabled) {
+        RecordEventLogger.eventLogEnabled = appSettings.eventLogEnabled
     }
     CompositionLocalProvider(
         LocalMinimumInteractiveComponentSize provides 0.dp,

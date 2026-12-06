@@ -8,6 +8,10 @@ import java.util.Locale
 
 object RecordEventLogger {
 
+    /** 关闭后不再写入 EV 事件；START/END/FPS/SPLIT 等录像结构日志仍保留 */
+    @Volatile
+    var eventLogEnabled: Boolean = true
+
     private var file: File? = null
     private var cacheFile: File? = null
     private var startMs = 0L
@@ -146,6 +150,7 @@ object RecordEventLogger {
     }
 
     fun event(type: String, label: String, durMs: Long = 0L, extras: Map<String, Any?> = emptyMap()) {
+        if (!eventLogEnabled) return
         if (lazyPending) materialize()
         val f = activeTarget() ?: return
         runCatching {

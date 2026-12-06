@@ -25,6 +25,7 @@ object EventSink {
         durMs: Long = 0L,
         extras: Map<String, Any?> = emptyMap(),
     ) {
+        if (!RecordEventLogger.eventLogEnabled) return
         val clampedDur = durMs.coerceAtLeast(0L)
         RecordEventLogger.event(type, label, clampedDur, extras)
         val ctx = appContext ?: return

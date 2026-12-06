@@ -18,7 +18,7 @@ object AudioOnlyRecorder {
 
     val isActive: Boolean get() = recorder != null
 
-    fun start(context: Context): Boolean {
+    fun start(context: Context, sampleRate: Int = 44_100): Boolean {
         if (recorder != null) return false
         return runCatching {
             val mr = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
@@ -31,7 +31,7 @@ object AudioOnlyRecorder {
             mr.setOutputFormat(MediaRecorder.OutputFormat.MPEG_4)
             mr.setAudioEncoder(MediaRecorder.AudioEncoder.AAC)
             mr.setAudioEncodingBitRate(128_000)
-            mr.setAudioSamplingRate(44_100)
+            mr.setAudioSamplingRate(sampleRate.coerceIn(8_000, 192_000))
             val dir = File(context.getExternalFilesDir(null), "audio").apply { mkdirs() }
             val f = File(dir, "aud_" + SimpleDateFormat("yyyyMMdd_HHmmss", Locale.US).format(Date()) + ".m4a")
             mr.setOutputFile(f.absolutePath)

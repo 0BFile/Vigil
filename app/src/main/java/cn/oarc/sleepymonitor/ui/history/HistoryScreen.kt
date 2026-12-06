@@ -47,6 +47,8 @@ import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Share
 import androidx.compose.material.icons.automirrored.filled.Sort
 import androidx.compose.material3.Button
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Text
@@ -101,6 +103,12 @@ private enum class SortMode(val label: String) {
     DurationAsc(I18n.t("按时长：短 → 长")),
 }
 
+private enum class HistoryFilter(val label: String) {
+    All(I18n.t("全部")),
+    WithVideo(I18n.t("有视频")),
+    EventsOnly(I18n.t("仅事件")),
+}
+
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
 fun HistoryScreen(
@@ -121,7 +129,10 @@ fun HistoryScreen(
     var selected by remember { mutableStateOf(setOf<Long>()) }
     var menuOpen by remember { mutableStateOf(false) }
     var showSortMenu by remember { mutableStateOf(false) }
+    var showFilterMenu by remember { mutableStateOf(false) }
+    var filterMode by remember { mutableStateOf(HistoryFilter.All) }
     var sortMode by remember { mutableStateOf(SortMode.TimeDesc) }
+    var showDeleteConfirm by remember { mutableStateOf(false) }
     val scope = androidx.compose.runtime.rememberCoroutineScope()
     val isPortrait = LocalConfiguration.current.orientation == Configuration.ORIENTATION_PORTRAIT
 
@@ -130,7 +141,12 @@ fun HistoryScreen(
         .split(' ', '\t', '\n')
         .filter { it.isNotBlank() }
     val filtered = items.filter { item ->
-        if (searchTokens.isEmpty()) {
+        val filterOk = when (filterMode) {
+            HistoryFilter.All -> true
+            HistoryFilter.WithVideo -> item.parts.isNotEmpty() || item.videoId > 0
+            HistoryFilter.EventsOnly -> item.parts.isEmpty() && item.videoId <= 0
+        }
+        filterOk && if (searchTokens.isEmpty()) {
             true
         } else {
             val hay = item.searchText
@@ -214,6 +230,7 @@ fun HistoryScreen(
                         text = { Text(LocalStrings.current.filter, color = MaterialTheme.colorScheme.onSurface) },
                         onClick = {
                             menuOpen = false
+                            showFilterMenu = true
                         },
                     )
                     DropdownMenuItem(
@@ -242,6 +259,27 @@ fun HistoryScreen(
                             onClick = {
                                 sortMode = mode
                                 showSortMenu = false
+                            },
+                        )
+                    }
+                }
+                DropdownMenu(
+                    expanded = showFilterMenu,
+                    onDismissRequest = { showFilterMenu = false },
+                    containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+                ) {
+                    HistoryFilter.entries.forEach { mode ->
+                        DropdownMenuItem(
+                            text = {
+                                Text(
+                                    mode.label,
+                                    color = if (mode == filterMode) MaterialTheme.colorScheme.primary
+                                    else MaterialTheme.colorScheme.onSurface,
+                                )
+                            },
+                            onClick = {
+                                filterMode = mode
+                                showFilterMenu = false
                             },
                         )
                     }
@@ -299,6 +337,25 @@ fun HistoryScreen(
             verticalArrangement = Arrangement.spacedBy(8.dp),
             horizontalArrangement = Arrangement.spacedBy(8.dp),
         ) {
+            val renderCard: @Composable (HistoryItem) -> Unit = { item ->
+                HistoryCard(
+                    item = item,
+                    selectionMode = selectionMode,
+                    isSelected = item.id in selected,
+                    onClick = {
+                        if (selectionMode) {
+                            selected = if (item.id in selected) selected - item.id else selected + item.id
+                            if (selected.isEmpty()) selectionMode = false
+                        } else {
+                            onOpenDetail(item.id)
+                        }
+                    },
+                    onLongClick = {
+                        selectionMode = true
+                        selected = setOf(item.id)
+                    },
+                )
+            }
             if (displayed.isEmpty()) {
                 item(key = "empty", span = { androidx.compose.foundation.lazy.grid.GridItemSpan(maxLineSpan) }) {
                     Box(
@@ -318,27 +375,28 @@ fun HistoryScreen(
                         )
                     }
                 }
-            }
-            items(displayed, key = { it.id }) { item ->
-                Box(modifier = Modifier.animateItem()) {
-                HistoryCard(
-                    item = item,
-                    selectionMode = selectionMode,
-                    isSelected = item.id in selected,
-                    onClick = {
-                        if (selectionMode) {
-                            selected = if (item.id in selected) selected - item.id else selected + item.id
-                            if (selected.isEmpty()) selectionMode = false
-                        } else {
-                            onOpenDetail(item.id)
+            } else if (sortMode == SortMode.TimeDesc || sortMode == SortMode.TimeAsc) {
+                var lastDate: String? = null
+                displayed.forEach { item ->
+                    val date = item.startText.substringBefore(' ')
+                    if (date != lastDate) {
+                        item(
+                            key = "date-$date",
+                            span = { androidx.compose.foundation.lazy.grid.GridItemSpan(maxLineSpan) },
+                        ) {
+                            Text(
+                                text = date,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                fontSize = 13.sp,
+                                modifier = Modifier.padding(start = 4.dp, top = 4.dp),
+                            )
                         }
-                    },
-                    onLongClick = {
-                        selectionMode = true
-                        selected = setOf(item.id)
-                    },
-                )
+                        lastDate = date
+                    }
+                    item(key = item.id) { renderCard(item) }
                 }
+            } else {
+                items(displayed, key = { it.id }) { item -> renderCard(item) }
             }
         }
 
@@ -356,25 +414,24 @@ fun HistoryScreen(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.SpaceBetween,
             ) {
-                Button(onClick = {
-                    scope.launch {
-                        val targets = items.filter { it.id in selected }
-                        withContext(Dispatchers.IO) {
-                            targets.forEach { HistoryRepository.delete(context, it) }
-                        }
-                        items = HistoryRepository.load(context)
-                        selected = emptySet()
-                        selectionMode = false
-                    }
-                }) {
+                Button(onClick = { showDeleteConfirm = true }) {
                     Icon(Icons.Filled.Delete, contentDescription = null, modifier = Modifier.size(18.dp))
                     Spacer(Modifier.width(4.dp))
                     Text(strings.delete)
                 }
                 IconButton(onClick = {
+                    selected = displayed.map { it.id }.toSet()
+                }) {
+                    Icon(Icons.Filled.DoneAll, contentDescription = I18n.t("全选"), tint = MaterialTheme.colorScheme.onSurface)
+                }
+                IconButton(onClick = {
                     val uris = arrayListOf<android.net.Uri>()
-                    items.filter { it.id in selected && it.videoId > 0 }.forEach {
-                        uris.add(ContentUris.withAppendedId(MediaStore.Video.Media.EXTERNAL_CONTENT_URI, it.videoId))
+                    items.filter { it.id in selected }.forEach { item ->
+                        val ids = item.parts.map { it.videoId }.filter { it > 0 }
+                            .ifEmpty { listOfNotNull(item.videoId.takeIf { it > 0 }) }
+                        ids.forEach { id ->
+                            uris.add(ContentUris.withAppendedId(MediaStore.Video.Media.EXTERNAL_CONTENT_URI, id))
+                        }
                     }
                     if (uris.isEmpty()) {
                         Toast.makeText(context, I18n.t("所选项目不包含视频文件"), Toast.LENGTH_SHORT).show()
@@ -399,6 +456,30 @@ fun HistoryScreen(
                     Icon(Icons.Filled.Share, contentDescription = null, tint = MaterialTheme.colorScheme.onSurface)
                 }
             }
+        }
+        if (showDeleteConfirm) {
+            AlertDialog(
+                onDismissRequest = { showDeleteConfirm = false },
+                title = { Text(I18n.t("删除所选记录？")) },
+                text = { Text(I18n.t("删除后无法恢复")) },
+                confirmButton = {
+                    TextButton(onClick = {
+                        showDeleteConfirm = false
+                        scope.launch {
+                            val targets = items.filter { it.id in selected }
+                            withContext(Dispatchers.IO) {
+                                targets.forEach { HistoryRepository.delete(context, it) }
+                            }
+                            items = HistoryRepository.load(context)
+                            selected = emptySet()
+                            selectionMode = false
+                        }
+                    }) { Text(I18n.t("删除")) }
+                },
+                dismissButton = {
+                    TextButton(onClick = { showDeleteConfirm = false }) { Text(I18n.t("取消")) }
+                },
+            )
         }
     }
     }

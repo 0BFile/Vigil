@@ -134,6 +134,19 @@ class AlertEngine(
             return false
         }
         val time = SimpleDateFormat("HH:mm:ss", Locale.getDefault()).format(Date())
+        if ("wait" in enabledActions && waitSeconds > 0) {
+            Log.i(TAG, "wait ${waitSeconds}s before actions")
+            DiagLog.log(context, TAG, "wait ${waitSeconds}s before actions")
+            scope.launch {
+                delay(waitSeconds * 1000L)
+                executeEnabledActions(label, time)
+            }
+            return true
+        }
+        return executeEnabledActions(label, time)
+    }
+
+    private fun executeEnabledActions(label: String, time: String): Boolean {
         val fired = mutableListOf<AlertAction>()
         if ("notification" in enabledActions) {
             val action = AlertAction.AppNotification(label, time)
@@ -169,13 +182,10 @@ class AlertEngine(
             if (ActionExecutors.stopRecording()) fired += AlertAction.Other("end_record")
         }
         if ("overlay" in enabledActions) {
-            if (ActionExecutors.toggleBlackScreen(context, enter = true)) fired += AlertAction.Other("overlay")
+            if (ActionExecutors.toggleBlackScreen(context)) fired += AlertAction.Other("overlay")
         }
         if ("screen_light" in enabledActions) {
             if (ActionExecutors.screenBrightness(80)) fired += AlertAction.Other("screen_light")
-        }
-        if ("wait" in enabledActions) {
-            if (ActionExecutors.waitSeconds(waitSeconds) { }) fired += AlertAction.Other("wait")
         }
         Log.i(TAG, "fired=${fired.map { it::class.simpleName }}")
         DiagLog.log(context, TAG, "fired=${fired.map { it::class.simpleName }}")
