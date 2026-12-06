@@ -632,11 +632,11 @@ private fun GeneralGroupPage(
                 )
             },
             confirmButton = {
-                TextButton(onClick = {
+                CountdownConfirmButton {
                     val v = pendingOverlay
                     pendingOverlay = null
                     if (v != null) scope.launch { repo.setOverlayMode(v) }
-                }) { Text(I18n.t("启用")) }
+                }
             },
             dismissButton = {
                 TextButton(onClick = { pendingOverlay = null }) { Text(I18n.t("取消")) }
@@ -655,11 +655,11 @@ private fun GeneralGroupPage(
                 )
             },
             confirmButton = {
-                TextButton(onClick = {
+                CountdownConfirmButton {
                     val v = pendingLeave
                     pendingLeave = null
                     if (v != null) scope.launch { repo.setLeaveBehavior(v) }
-                }) { Text(I18n.t("确定")) }
+                }
             },
             dismissButton = {
                 TextButton(onClick = { pendingLeave = null }) { Text(I18n.t("取消")) }
@@ -1875,6 +1875,32 @@ private fun AlertsGroupPage(
                 pingEditing = null
             },
             onDismiss = { pingEditing = null },
+        )
+    }
+}
+
+@Composable
+private fun CountdownConfirmButton(
+    seconds: Int = 10,
+    onClick: () -> Unit,
+) {
+    var remaining by remember { mutableIntStateOf(seconds) }
+    LaunchedEffect(Unit) {
+        while (remaining > 0) {
+            delay(1000L)
+            remaining--
+        }
+    }
+    TextButton(
+        onClick = onClick,
+        enabled = remaining <= 0,
+    ) {
+        Text(
+            if (remaining > 0) {
+                I18n.t("确认（%d秒）").format(remaining)
+            } else {
+                I18n.t("确认")
+            },
         )
     }
 }

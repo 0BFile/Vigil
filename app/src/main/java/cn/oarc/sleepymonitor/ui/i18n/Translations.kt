@@ -202,6 +202,8 @@ val ZH_EN: Map<String, String> = mapOf(
     "该项无需额外设置" to "No extra settings for this item",
     "名称" to "Name",
     "确定" to "OK",
+    "确认" to "Confirm",
+    "确认（%d秒）" to "Confirm (%ds)",
     "声音识别" to "Sound",
     "画面变化幅度" to "Frame-change level",
     "人形关键点" to "Human keypoints",
