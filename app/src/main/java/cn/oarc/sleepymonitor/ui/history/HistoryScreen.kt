@@ -120,7 +120,7 @@ fun HistoryScreen(
     var items by remember { mutableStateOf(HistoryRepository.snapshot()) }
     var appeared by remember { mutableStateOf(false) }
     androidx.compose.runtime.LaunchedEffect(Unit) {
-        items = HistoryRepository.load(context)
+        items = withContext(Dispatchers.IO) { HistoryRepository.load(context) }
         appeared = true
     }
     var searchActive by remember { mutableStateOf(false) }
@@ -470,7 +470,9 @@ fun HistoryScreen(
                             withContext(Dispatchers.IO) {
                                 targets.forEach { HistoryRepository.delete(context, it) }
                             }
-                            items = HistoryRepository.load(context)
+                            items = withContext(Dispatchers.IO) {
+                                HistoryRepository.load(context)
+                            }
                             selected = emptySet()
                             selectionMode = false
                         }
@@ -502,13 +504,15 @@ private fun HistoryCard(
         key1 = item.videoId,
     ) {
         value = if (item.videoId > 0) {
-            runCatching {
-                cardContext.contentResolver.loadThumbnail(
-                    ContentUris.withAppendedId(MediaStore.Video.Media.EXTERNAL_CONTENT_URI, item.videoId),
-                    android.util.Size(480, 270),
-                    null,
-                )
-            }.getOrNull()
+            withContext(Dispatchers.IO) {
+                runCatching {
+                    cardContext.contentResolver.loadThumbnail(
+                        ContentUris.withAppendedId(MediaStore.Video.Media.EXTERNAL_CONTENT_URI, item.videoId),
+                        android.util.Size(480, 270),
+                        null,
+                    )
+                }.getOrNull()
+            }
         } else {
             null
         }

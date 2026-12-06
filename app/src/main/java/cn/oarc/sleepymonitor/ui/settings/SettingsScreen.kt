@@ -345,7 +345,7 @@ fun SettingsGroupScreen(
             "general" -> GeneralGroupPage(repo, scope, settings)
             "sampling" -> SamplingGroupPage(repo, scope, settings, onEditMonitorArea)
             "record" -> RecordGroupPage(repo, scope, settings, onOpenStorage = { onOpenSub("storage") })
-            "alerts" -> AlertsGroupPage(repo, scope, settings, pluginsVisible = true, onOpenPlugins = { onOpenSub("plugins") })
+            "alerts" -> AlertsGroupPage(repo, scope, settings, pluginsVisible = false, onOpenPlugins = { onOpenSub("plugins") })
             "permissions" -> PermissionsGroupPage(repo, scope, settings)
             "about" -> AboutGroupPage(settings, onOpenHelp)
             "playback" -> PlaybackGroupPage(repo, scope, settings)
@@ -1439,6 +1439,10 @@ private fun AlertsGroupPage(
         if (settings.alarmMode == "map") {
             GroupSection(header = null) {
                 ConfigSetsSection(repo, settings, scope)
+                SwitchSubRow(
+                    title = I18n.t("自动保存配置集修改"),
+                    checked = settings.configSetAutoSave,
+                ) { v -> scope.launch { repo.setConfigSetAutoSave(v) } }
             }
         }
         when (settings.alarmMode) {
@@ -2675,7 +2679,6 @@ private fun ExperimentalGroupPage(
     settings: AppSettings,
     onEnterDebug: () -> Unit,
 ) {
-    var pendingToggle by remember { mutableStateOf<String?>(null) }
     Column(
         modifier = Modifier
             .fillMaxSize()
@@ -2703,26 +2706,6 @@ private fun ExperimentalGroupPage(
             }
         }
         Spacer(Modifier.height(12.dp))
-        GroupSection(header = I18n.t("rtmp推流")) {
-            SwitchSubRow(I18n.t("rtmp推流"), settings.rtmpEnabled) { v ->
-                scope.launch { repo.setRtmpEnabled(v) }
-            }
-            InputSubBlock(I18n.t("rtmp推流地址"), settings.rtmpUrl, { v ->
-                scope.launch { repo.setRtmpUrl(v) }
-            }, "rtmp://...")
-        }
-        Spacer(Modifier.height(12.dp))
-        GroupSection(header = I18n.t("自动化相关")) {
-            SwitchSubRow(I18n.t("计时器系统I/O"), settings.timersEnabled) { v ->
-                if (v) pendingToggle = "timers"
-                else scope.launch { repo.setTimersEnabled(false) }
-            }
-            SwitchSubRow(I18n.t("变量系统I/O"), settings.variablesEnabled) { v ->
-                if (v) pendingToggle = "variables"
-                else scope.launch { repo.setVariablesEnabled(false) }
-            }
-        }
-        Spacer(Modifier.height(12.dp))
         GroupSection(header = null) {
             Button(
                 onClick = onEnterDebug,
@@ -2743,28 +2726,7 @@ private fun ExperimentalGroupPage(
         }
         Spacer(Modifier.height(24.dp))
     }
-    if (pendingToggle != null) {
-        AlertDialog(
-            onDismissRequest = { pendingToggle = null },
-            title = { Text(I18n.t("警告")) },
-            text = {
-                Text(I18n.t("开启自动化相关功能可能带来隐私与安全风险，请确认已充分了解后果。确定要开启吗？"))
-            },
-            confirmButton = {
-                TextButton(onClick = {
-                    val t = pendingToggle
-                    if (t == "timers") scope.launch { repo.setTimersEnabled(true) }
-                    if (t == "variables") scope.launch { repo.setVariablesEnabled(true) }
-                    pendingToggle = null
-                }) { Text(I18n.t("确定")) }
-            },
-            dismissButton = {
-                TextButton(onClick = { pendingToggle = null }) { Text(I18n.t("取消")) }
-            },
-        )
-    }
 }
-
 @Composable
 private fun RealTimeTestDialog(
     type: String,

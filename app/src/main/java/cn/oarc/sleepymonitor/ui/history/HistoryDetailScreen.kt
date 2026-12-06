@@ -56,6 +56,8 @@ import androidx.compose.material.icons.filled.Fullscreen
 import androidx.compose.material.icons.filled.FullscreenExit
 import androidx.compose.material.icons.filled.Pause
 import androidx.compose.material.icons.filled.PlayArrow
+import androidx.compose.material.icons.filled.VolumeOff
+import androidx.compose.material.icons.filled.VolumeUp
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Share
 import androidx.compose.material.icons.filled.Check
@@ -649,8 +651,38 @@ fun HistoryDetailScreen(
                     factory = { videoView },
                 )
             }
-            // 全屏时控件被隐藏，这里提供退出入口
+            // 全屏时控件被隐藏，这里提供退出入口与基础播放控制
             if (fullscreen) {
+                Row(
+                    modifier = Modifier
+                        .align(Alignment.BottomCenter)
+                        .padding(12.dp)
+                        .clip(RoundedCornerShape(50))
+                        .background(Color.Black.copy(alpha = 0.55f))
+                        .padding(horizontal = 6.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    IconButton(onClick = { seekBy(-playback.seekStepSec) }) {
+                        Icon(Icons.Filled.FastRewind, contentDescription = I18n.t("快退"), tint = Color.White)
+                    }
+                    IconButton(onClick = { playing = !playing }) {
+                        Icon(
+                            if (playing) Icons.Filled.Pause else Icons.Filled.PlayArrow,
+                            contentDescription = null,
+                            tint = Color.White,
+                        )
+                    }
+                    IconButton(onClick = { seekBy(playback.seekStepSec) }) {
+                        Icon(Icons.Filled.FastForward, contentDescription = I18n.t("快进"), tint = Color.White)
+                    }
+                    IconButton(onClick = { muted = !muted }) {
+                        Icon(
+                            if (muted) Icons.Filled.VolumeOff else Icons.Filled.VolumeUp,
+                            contentDescription = null,
+                            tint = Color.White,
+                        )
+                    }
+                }
                 IconButton(
                     onClick = { fullscreen = false },
                     modifier = Modifier

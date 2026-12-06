@@ -257,6 +257,7 @@ val ZH_EN: Map<String, String> = mapOf(
     "应用" to "Apply",
     "以当前配置新建" to "New from current",
     "自动保存" to "Auto-save",
+    "自动保存配置集修改" to "Auto-save preset changes",
     "关闭" to "Close",
     "重命名配置集" to "Rename preset",
     // 配置卡 / 导入
@@ -736,6 +737,8 @@ val ZH_EN: Map<String, String> = mapOf(
     "调试模式：录制与监测进行中，点“终止”结束后保持调试模式" to "Debug: recording and monitoring are running; tap Stop to end and stay in debug mode",
     "当前配置集为「全局」，不可编辑；请先切换到其他配置集或新建配置集" to "The current preset is Global, which cannot be edited. Switch to another preset or create a new one first",
     "播放" to "Playback",
+    "快退" to "Rewind",
+    "快进" to "Fast forward",
     "事件列表" to "Event list",
     "事件时间格式" to "Event time format",
     "显示日期分隔" to "Show date dividers",

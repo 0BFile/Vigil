@@ -136,7 +136,8 @@ fun ConfigSetsSection(
 
     // 修改后立刻保存：当前配置变化时写回选中的配置集（内置全局集跟随当前配置，无需写库）
     val signature = AlertConfigSet.fromSettings("", settings).signature()
-    LaunchedEffect(signature, activeId) {
+    LaunchedEffect(signature, activeId, settings.configSetAutoSave) {
+        if (!settings.configSetAutoSave) return@LaunchedEffect
         if (activeId == BUILTIN_CONFIG_SET_ID) return@LaunchedEffect
         val list = AlertConfigSet.decode(settings.configSets).toMutableList()
         val at = list.indexOfFirst { it.id == activeId }
