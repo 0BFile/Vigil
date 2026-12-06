@@ -2286,7 +2286,7 @@ private fun PermissionsGroupPage(
             )
         }
         items(PermissionCenter.items) { item ->
-            val granted = remember(item, refreshTick) { PermissionCenter.granted(context, item) }
+            val status = remember(item, refreshTick) { PermissionCenter.status(context, item) }
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -2309,15 +2309,15 @@ private fun PermissionsGroupPage(
                         fontSize = 15.sp,
                     )
                     Text(
-                        text = if (granted) {
-                            I18n.t("已授权")
-                        } else {
-                            I18n.t("未授权")
+                        text = when (status) {
+                            PermissionCenter.Status.GRANTED -> I18n.t("已授权")
+                            PermissionCenter.Status.PARTIAL -> I18n.t("部分授权")
+                            PermissionCenter.Status.DENIED -> I18n.t("未授权")
                         },
-                        color = if (granted) {
-                            MaterialTheme.colorScheme.primary
-                        } else {
+                        color = if (status == PermissionCenter.Status.DENIED) {
                             MaterialTheme.colorScheme.error
+                        } else {
+                            MaterialTheme.colorScheme.primary
                         },
                         fontSize = 12.sp,
                     )
