@@ -18,12 +18,15 @@ import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.ContentScale
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.launch
 
 /** 预测返回完成、正在把当前页面滑出并准备切换页面 */
 val LocalPredictiveBackSettling = compositionLocalOf { false }
@@ -47,6 +50,7 @@ fun PredictiveBackScale(
 ) {
     val progress = remember { Animatable(0f) }
     val exit = remember { Animatable(0f) }
+    val scope = rememberCoroutineScope()
     var settling by remember { mutableStateOf(false) }
     // onBack 触发的目标页要到下一次组合才会出现。必须等这次组合完成后再清 settling，
     // 否则 AnimatedContent 会看到 false，在预测动画结束后再播一次普通返回动画。
@@ -54,7 +58,15 @@ fun PredictiveBackScale(
     if (clearSettlingAfterComposition) {
         SideEffect {
             clearSettlingAfterComposition = false
-            settling = false
+            scope.launch {
+                // 多等两帧，让 AnimatedContent 先移除退出的旧页面。
+                // 期间保持 exit=1（旧页不可见），露出上一页快照，避免旧页面闪回。
+                withFrameNanos { }
+                withFrameNanos { }
+                progress.snapTo(0f)
+                exit.snapTo(0f)
+                settling = false
+            }
         }
     }
     PredictiveBackHandler(enabled = enabled) { events ->
@@ -66,9 +78,7 @@ fun PredictiveBackScale(
             // 手势完成：从预测位置继续滑出，完全露出上一页后再切换，避免叠加页面滑动
             settling = true
             exit.animateTo(1f, tween(durationMillis = 220))
-            // 先复位自身位移，让目标页在无过渡的情况下直接出现在正常位置
-            progress.snapTo(0f)
-            exit.snapTo(0f)
+            // 保持滑出状态直到目标页组合并移除旧页面，避免旧页面在复位瞬间闪回
             clearSettlingAfterComposition = true
             onBack()
         } catch (e: CancellationException) {

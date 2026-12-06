@@ -3,20 +3,17 @@ package cn.oarc.sleepymonitor.ui.preview
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.detectDragGestures
-import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -43,13 +40,13 @@ private enum class AreaDragMode { None, New, Move, TopLeft, TopRight, BottomLeft
  */
 @Composable
 internal fun MonitorAreaEditor(
-    initial: MonitorArea,
-    onCancel: () -> Unit,
-    onConfirm: (MonitorArea) -> Unit,
+    area: MonitorArea,
+    onAreaChange: (MonitorArea) -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    var area by remember { mutableStateOf(initial) }
     var size by remember { mutableStateOf(IntSize.Zero) }
+    val currentArea by rememberUpdatedState(area)
+    val currentOnChange by rememberUpdatedState(onAreaChange)
     val density = LocalDensity.current
     val handleHitPx = with(density) { 26.dp.toPx() }
     val minSize = 0.05f
@@ -63,6 +60,7 @@ internal fun MonitorAreaEditor(
                 .pointerInput(Unit) {
                     var mode = AreaDragMode.None
                     var startArea = MonitorArea.Full
+                    var draggedArea = MonitorArea.Full
                     var anchor = Offset.Zero
                     var startPoint = Offset.Zero
 
@@ -77,7 +75,7 @@ internal fun MonitorAreaEditor(
                     detectDragGestures(
                         onDragStart = { offset ->
                             if (size.width <= 0 || size.height <= 0) return@detectDragGestures
-                            val current = area
+                            val current = currentArea
                             val l = current.left * size.width
                             val t = current.top * size.height
                             val r = current.right * size.width
@@ -86,6 +84,7 @@ internal fun MonitorAreaEditor(
                                 (offset - Offset(x, y)).getDistance() <= handleHitPx
 
                             startArea = current
+                            draggedArea = current
                             startPoint = offset
                             anchor = toNorm(offset)
                             mode = when {
@@ -107,7 +106,7 @@ internal fun MonitorAreaEditor(
                             }
                             val p = toNorm(change.position)
                             val a = startArea
-                            area = when (mode) {
+                            val next = when (mode) {
                                 AreaDragMode.New -> MonitorArea.normalized(
                                     anchor.x, anchor.y, p.x, p.y, minSize,
                                 )
@@ -134,17 +133,19 @@ internal fun MonitorAreaEditor(
                                 )
                                 AreaDragMode.None -> a
                             }
+                            draggedArea = next
+                            currentOnChange(next)
                         },
                         onDragEnd = {
                             if (mode == AreaDragMode.New &&
-                                (area.width < minSize || area.height < minSize)
+                                (draggedArea.width < minSize || draggedArea.height < minSize)
                             ) {
-                                area = startArea
+                                currentOnChange(startArea)
                             }
                             mode = AreaDragMode.None
                         },
                         onDragCancel = {
-                            area = startArea
+                            currentOnChange(startArea)
                             mode = AreaDragMode.None
                         },
                     )
@@ -190,27 +191,5 @@ internal fun MonitorAreaEditor(
                 .background(Color.Black.copy(alpha = 0.55f), RoundedCornerShape(50))
                 .padding(horizontal = 12.dp, vertical = 6.dp),
         )
-
-        Row(
-            modifier = Modifier
-                .align(Alignment.BottomCenter)
-                .fillMaxWidth()
-                .background(Color.Black.copy(alpha = 0.62f))
-                .padding(horizontal = 4.dp, vertical = 2.dp),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            TextButton(onClick = onCancel) {
-                Text(I18n.t("取消"), color = Color.White)
-            }
-            Row {
-                TextButton(onClick = { area = MonitorArea.Full }) {
-                    Text(I18n.t("全选"), color = Color.White)
-                }
-                TextButton(onClick = { onConfirm(MonitorArea.normalized(area.left, area.top, area.right, area.bottom)) }) {
-                    Text(I18n.t("确定"), color = Color.White)
-                }
-            }
-        }
     }
 }
