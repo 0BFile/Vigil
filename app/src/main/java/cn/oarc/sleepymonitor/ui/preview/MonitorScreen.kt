@@ -1391,10 +1391,22 @@ fun MonitorScreen() {
             )
             // 条件锁存：供映射卡「若」段求值
             when (type) {
-                "audio" -> mappingEngine.notifyCondition("audio_level")
-                "motion" -> mappingEngine.notifyCondition("motion_level")
-                "human" -> mappingEngine.notifyCondition("human_points")
-                "accel" -> mappingEngine.notifyCondition("accel_level")
+                "audio" -> mappingEngine.notifyCondition(
+                    "audio_level",
+                    extras["peak"]?.toString()?.toFloatOrNull(),
+                )
+                "motion" -> mappingEngine.notifyCondition(
+                    "motion_level",
+                    extras["diff"]?.toString()?.toFloatOrNull(),
+                )
+                "human" -> mappingEngine.notifyCondition(
+                    "human_points",
+                    extras["points"]?.toString()?.toFloatOrNull(),
+                )
+                "accel" -> mappingEngine.notifyCondition(
+                    "accel_level",
+                    extras["level"]?.toString()?.toFloatOrNull(),
+                )
             }
             if (!alertAllowed) return
             if (latestSettings.alarmMode == "map") {
@@ -1428,11 +1440,38 @@ fun MonitorScreen() {
         }
         alertDispatchRef[0] = { type, label -> dispatchAlert(type, label) }
         if (detectActive) {
+            val mapCards = if (latestSettings.alarmMode == "map") {
+                cn.oarc.sleepymonitor.data.MappingCard.decodeCached(latestSettings.mappingCards)
+                    .filter { it.enabled }
+            } else {
+                emptyList()
+            }
+            fun cardMin(type: String, key: String): Float? =
+                mapCards.filter { type in it.triggerIds }
+                    .mapNotNull { it.param("trigger", type, key).toFloatOrNull() }
+                    .minOrNull()
+            val effectiveMotion = minOf(
+                s.motionSens.toFloat(),
+                cardMin("motion", "amp") ?: Float.MAX_VALUE,
+            )
+            val effectiveHuman = minOf(
+                s.humanSens,
+                cardMin("human", "points")?.toInt() ?: s.humanSens,
+            ).coerceAtLeast(1)
+            val effectiveAudio = minOf(
+                s.audioSens.toDouble(),
+                cardMin("audio", "db")?.toDouble() ?: Double.MAX_VALUE,
+            )
+            val effectiveAccel = minOf(
+                s.accelSens.toFloat(),
+                cardMin("accel", "g") ?: Float.MAX_VALUE,
+            )
             if (s.cameraEnabled && hasPermission(context, Manifest.permission.CAMERA)) {
                 cameraManager.setFrameListener(
                     FrameAnalyzer(
-                        motionThresholdPct = s.motionSens.toFloat(),
-                        humanMinPoints = s.humanSens.coerceAtLeast(1),
+                        motionThresholdPct = effectiveMotion,
+                        cooldownMs = s.motionDurMs.toLong().coerceAtLeast(1L),
+                        humanMinPoints = effectiveHuman,
                         frameSkipProvider = {
                             val st = latestDetection
                             val now = System.currentTimeMillis()
@@ -1464,9 +1503,10 @@ fun MonitorScreen() {
                                 )
                             }
                         },
-                        onHuman = {
+                        onHuman = { points ->
                             fire(
                                 "human", I18n.t("人形检测"), 0,
+                                mapOf("points" to points),
                                 alertAllowed = cn.oarc.sleepymonitor.service.MonitorStateBus.monitoring.value,
                             )
                         },
@@ -1475,13 +1515,13 @@ fun MonitorScreen() {
             }
             if (s.audioEnabled && hasPermission(context, Manifest.permission.RECORD_AUDIO)) {
                 audioMonitorRef = AudioMonitor(
-                    thresholdDb = s.audioSens.toDouble(),
+                    thresholdDb = effectiveAudio,
                     cooldownMs = s.audioDurMs.coerceAtLeast(1).toLong(),
                     onExceed = { level -> fire("audio", I18n.t("音量超阈"), s.audioDurMs.toLong(), mapOf("peak" to level)) },
                 ).also { it.start(context, s.audioSampleRate) }
             }
             accelMonitorRef = AccelMonitor(
-                threshold = s.accelSens.toFloat(),
+                threshold = effectiveAccel,
                 cooldownMs = s.accelDurMs.coerceAtLeast(1).toLong(),
                 onExceed = { level -> fire("accel", I18n.t("设备移动"), s.accelDurMs.toLong(), mapOf("level" to level)) },
             ).also { it.start(context) }

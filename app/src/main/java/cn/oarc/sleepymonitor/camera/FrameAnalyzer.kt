@@ -21,7 +21,7 @@ class FrameAnalyzer(
     /** 前摄预览镜像时置 true，把预览选区换算到分析帧。 */
     private val mirrorXProvider: () -> Boolean = { false },
     private val onMotion: (Float) -> Unit,
-    private val onHuman: () -> Unit,
+    private val onHuman: (Int) -> Unit,
 ) : ImageAnalysis.Analyzer {
 
     private val detector = PoseDetection.getClient(
@@ -91,7 +91,7 @@ class FrameAnalyzer(
                                 landmark.position.y / orientedHeight,
                             )
                         }
-                        if (visible.size >= humanMinPoints && anyInArea) onHuman()
+                        if (visible.size >= humanMinPoints && anyInArea) onHuman(visible.size)
                     }
                     .addOnCompleteListener { proxy.close() }
                 return

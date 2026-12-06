@@ -28,16 +28,17 @@ class MappingRuleEngine(
     /** 动作链执行作用域：用于「等待 X 秒」真正延迟后续动作 */
     private val actionScope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
 
-    /** 条件锁存：监测组件 id -> 最近一次满足的时间戳 */
-    private val conditionLatch = ConcurrentHashMap<String, Long>()
+    /** 条件锁存：监测组件 id -> 最近一次满足的时间与数值 */
+    private data class ConditionHit(val at: Long, val value: Float?)
+    private val conditionLatch = ConcurrentHashMap<String, ConditionHit>()
 
     /** 由宿主按当前告警模式设置（关闭/全局模式下映射卡不生效） */
     @Volatile
     var enabled: Boolean = false
 
     /** 记录某个监测条件刚刚满足（检测回调调用）。 */
-    fun notifyCondition(componentId: String) {
-        conditionLatch[componentId] = System.currentTimeMillis()
+    fun notifyCondition(componentId: String, value: Float? = null) {
+        conditionLatch[componentId] = ConditionHit(System.currentTimeMillis(), value)
     }
 
     fun reset() {
@@ -62,6 +63,7 @@ class MappingRuleEngine(
             if (!card.enabled) return@forEach
             if (card.triggerIds.isEmpty() || type !in card.triggerIds) return@forEach
             if (!targetMatches(card, type, extras)) return@forEach
+            if (!triggerThresholdMet(card, type, extras)) return@forEach
             if (now - (lastFiredAt[card.id] ?: 0L) < DEBOUNCE_MS) return@forEach
             if (!conditionsSatisfied(card, now)) {
                 Log.i(TAG, "card=${card.name} trigger=$type conditions not satisfied")
@@ -103,6 +105,25 @@ class MappingRuleEngine(
         return eventTarget == "card:${card.id}:$type"
     }
 
+    /** 每张映射卡自己的触发阈值；未配置时沿用全局检测结果。 */
+    private fun triggerThresholdMet(card: MappingCard, type: String, extras: Map<String, Any?>): Boolean {
+        val key = when (type) {
+            "motion" -> "amp"
+            "human" -> "points"
+            "audio" -> "db"
+            "accel" -> "g"
+            else -> return true
+        }
+        val limit = card.param(SEC_TRIGGER, type, key).toFloatOrNull() ?: return true
+        val raw = when (type) {
+            "motion" -> extras["diff"]
+            "human" -> extras["points"]
+            "audio" -> extras["peak"]
+            else -> extras["level"]
+        }?.toString()?.toFloatOrNull() ?: return true
+        return raw >= limit
+    }
+
     private fun actionParams(card: MappingCard, actionId: String): Map<String, String> =
         ACTION_PARAM_SPECS.mapNotNull { spec ->
             card.param(SEC_ACTION, actionId, spec)
@@ -125,8 +146,20 @@ class MappingRuleEngine(
                 false
             }
             else -> {
-                val at = conditionLatch[componentId] ?: return false
-                now - at <= CONDITION_WINDOW_MS
+                val hit = conditionLatch[componentId] ?: return false
+                if (now - hit.at > CONDITION_WINDOW_MS) return false
+                val key = when (componentId) {
+                    "audio_level" -> "db"
+                    "motion_level" -> "amp"
+                    "human_points" -> "points"
+                    else -> null
+                }
+                if (key != null) {
+                    val limit = card.param(SEC_MONITOR, componentId, key).toFloatOrNull()
+                    val value = hit.value
+                    if (limit != null && value != null) return value >= limit
+                }
+                true
             }
         }
 
