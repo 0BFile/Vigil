@@ -178,6 +178,8 @@ private const val ROUTE_DETAIL = "detail/{itemId}"
 private const val TORCH_OFF = 0
 private const val TORCH_ON = 1
 private const val TORCH_AUTO = 2
+private const val TORCH_LIGHT_ON_LUX = 15f
+private const val TORCH_LIGHT_OFF_LUX = 45f
 
 private const val LOC_TAG = "SM-LOC"
 
@@ -1254,9 +1256,16 @@ fun MonitorScreen() {
         torchMode = mode
         cameraManager.setTorch(mode == TORCH_ON)
         if (mode == TORCH_AUTO) {
+            val sensor = (context.getSystemService(Context.SENSOR_SERVICE)
+                as? android.hardware.SensorManager)
+                ?.getDefaultSensor(android.hardware.Sensor.TYPE_LIGHT)
             Toast.makeText(
                 context,
-                I18n.t("闪光灯开关可能使画面变化，闪耀期间已自动豁免运动触发"),
+                if (sensor != null) {
+                    I18n.t("自动闪光灯：环境较暗时自动开启")
+                } else {
+                    I18n.t("设备不支持光线传感器，无法使用自动闪光灯")
+                },
                 Toast.LENGTH_SHORT,
             ).show()
         }
@@ -1345,6 +1354,48 @@ fun MonitorScreen() {
     // 「缺少 X 项权限」点击后进入设置-权限
     val openPermissionsSettings: () -> Unit = {
         openSettingsGroup("permissions")
+    }
+    val currentTorchMode by androidx.compose.runtime.rememberUpdatedState(torchMode)
+    DisposableEffect(torchMode, isFrontCamera, screen) {
+        val onCameraScreen = screen == AppScreen.Preview || screen == AppScreen.Debug
+        if (!onCameraScreen || torchMode != TORCH_AUTO || isFrontCamera) {
+            onDispose {
+                if (currentTorchMode != TORCH_ON) cameraManager.setTorch(false)
+            }
+        } else {
+            val sm = context.getSystemService(Context.SENSOR_SERVICE)
+                as? android.hardware.SensorManager
+            val sensor = sm?.getDefaultSensor(android.hardware.Sensor.TYPE_LIGHT)
+            if (sm == null || sensor == null) {
+                cameraManager.setTorch(false)
+                onDispose { }
+            } else {
+                var lit = false
+                val listener = object : android.hardware.SensorEventListener {
+                    override fun onSensorChanged(event: android.hardware.SensorEvent) {
+                        val lux = event.values.firstOrNull() ?: return
+                        if (!lit && lux <= TORCH_LIGHT_ON_LUX) {
+                            lit = true
+                            cameraManager.setTorch(true)
+                        } else if (lit && lux >= TORCH_LIGHT_OFF_LUX) {
+                            lit = false
+                            cameraManager.setTorch(false)
+                        }
+                    }
+
+                    override fun onAccuracyChanged(sensor: android.hardware.Sensor?, accuracy: Int) {}
+                }
+                sm.registerListener(
+                    listener,
+                    sensor,
+                    android.hardware.SensorManager.SENSOR_DELAY_NORMAL,
+                )
+                onDispose {
+                    sm.unregisterListener(listener)
+                    if (currentTorchMode != TORCH_ON) cameraManager.setTorch(false)
+                }
+            }
+        }
     }
     val detectActive = recordSession || monitoring
     LaunchedEffect(detectActive, screen) {

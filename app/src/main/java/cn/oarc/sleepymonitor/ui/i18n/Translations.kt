@@ -677,6 +677,8 @@ val ZH_EN: Map<String, String> = mapOf(
         to "Note: while the flashlight is flashing, motion triggers it causes are exempted to avoid a trigger loop.",
     "闪光灯开关可能使画面变化，闪耀期间已自动豁免运动触发"
         to "The flashlight may change the view; motion triggers are auto-exempted while it flashes.",
+    "自动闪光灯：环境较暗时自动开启" to "Auto torch: turns on automatically in low light",
+    "设备不支持光线传感器，无法使用自动闪光灯" to "No ambient light sensor; auto torch is unavailable",
     "闪烁次数：" to "Flash count: ",
     " 次" to " times",
     "加速度计" to "Accelerometer",

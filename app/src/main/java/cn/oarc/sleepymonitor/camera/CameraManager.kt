@@ -177,7 +177,7 @@ class CameraManager(private val context: Context) {
 
     fun setTorch(on: Boolean) {
         torchOn = on
-        camera?.cameraControl?.enableTorch(on)
+        runCatching { camera?.cameraControl?.enableTorch(on) }
     }
 
     /** 后摄镜头切换：设置变焦倍率；尚未绑定时记录下来，绑定完成后自动应用。 */
