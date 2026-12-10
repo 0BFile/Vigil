@@ -306,6 +306,8 @@ fun MonitorScreen() {
     // 录制会话起点：分片续录时保持不变，用于计时连续累加
     val sessionStartAt = remember { java.util.concurrent.atomic.AtomicLong(0L) }
     var torchMode by remember { mutableIntStateOf(TORCH_OFF) }
+    // 手电切换会造成画面剧烈变化，短暂豁免运动触发，避免自动开关灯形成告警循环
+    val torchMotionExemptUntil = remember { java.util.concurrent.atomic.AtomicLong(0L) }
     var overlayOn by remember { mutableStateOf(false) }
     var cameraItems by remember { mutableStateOf<List<CameraItem>>(emptyList()) }
     var selectedCameraId by remember { mutableStateOf<String?>(null) }
@@ -1253,6 +1255,7 @@ fun MonitorScreen() {
         }
     }
     val onSetTorch = { mode: Int ->
+        torchMotionExemptUntil.set(System.currentTimeMillis() + 1500L)
         torchMode = mode
         cameraManager.setTorch(mode == TORCH_ON)
         if (mode == TORCH_AUTO) {
@@ -1376,9 +1379,11 @@ fun MonitorScreen() {
                         val lux = event.values.firstOrNull() ?: return
                         if (!lit && lux <= TORCH_LIGHT_ON_LUX) {
                             lit = true
+                            torchMotionExemptUntil.set(System.currentTimeMillis() + 1500L)
                             cameraManager.setTorch(true)
                         } else if (lit && lux >= TORCH_LIGHT_OFF_LUX) {
                             lit = false
+                            torchMotionExemptUntil.set(System.currentTimeMillis() + 1500L)
                             cameraManager.setTorch(false)
                         }
                     }
@@ -1547,7 +1552,9 @@ fun MonitorScreen() {
                         areaProvider = { latestDetection.monitorArea },
                         mirrorXProvider = { latestFrontCamera },
                         onMotion = { diff ->
-                            if (!engine.isMotionSuppressed()) {
+                            if (System.currentTimeMillis() >= torchMotionExemptUntil.get() &&
+                                !engine.isMotionSuppressed()
+                            ) {
                                 fire(
                                     "motion", I18n.t("画面变化"), 0, mapOf("diff" to diff),
                                     alertAllowed = cn.oarc.sleepymonitor.service.MonitorStateBus.monitoring.value,
@@ -1555,11 +1562,13 @@ fun MonitorScreen() {
                             }
                         },
                         onHuman = { points ->
+                            if (System.currentTimeMillis() >= torchMotionExemptUntil.get()) {
                             fire(
                                 "human", I18n.t("人形检测"), 0,
                                 mapOf("points" to points),
                                 alertAllowed = cn.oarc.sleepymonitor.service.MonitorStateBus.monitoring.value,
                             )
+                            }
                         },
                     ),
                 )
