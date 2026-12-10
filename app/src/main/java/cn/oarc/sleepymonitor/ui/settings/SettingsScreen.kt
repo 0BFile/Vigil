@@ -387,7 +387,7 @@ fun SettingsSubScreen(
         }
         when (subId) {
             "plugins" -> PluginManagerPage(repo, settings) { onBack() }
-            else -> StorageLocationPage(repo, settings) { onBack() }
+            else -> StorageLocationPage(repo, settings)
         }
     }
 }
@@ -863,6 +863,7 @@ private fun RecordGroupPage(
     settings: AppSettings,
     onOpenStorage: () -> Unit,
 ) {
+    val context = LocalContext.current
     var namingPattern by remember { mutableStateOf(settings.namingPattern) }
     var namingCustom by remember {
         mutableStateOf(
@@ -1008,7 +1009,28 @@ private fun RecordGroupPage(
                 title = I18n.t("隐藏相册"),
                 checked = settings.hideGallery,
                 onCheckedChange = { v ->
-                    scope.launch { repo.setHideGallery(v) }
+                    if (!v) {
+                        scope.launch { repo.setHideGallery(false) }
+                    } else {
+                        val targets = buildList {
+                            if (settings.storeVideo) add(settings.videoStoragePath)
+                            if (settings.storeAudio) add(settings.audioStoragePath)
+                        }
+                        val bad = targets.firstOrNull {
+                            !cn.oarc.sleepymonitor.utils.StorageAccess.isWritable(context, it)
+                        }
+                        if (bad == null) {
+                            scope.launch { repo.setHideGallery(true) }
+                        } else {
+                            val opened = cn.oarc.sleepymonitor.utils.StorageAccess.requestWriteAccess(context, bad)
+                            Toast.makeText(
+                                context,
+                                cn.oarc.sleepymonitor.utils.StorageAccess.hintFor(bad) +
+                                    if (opened) I18n.t("；授权后请重新打开隐藏相册") else "",
+                                Toast.LENGTH_LONG,
+                            ).show()
+                        }
+                    }
                 },
                 desc = I18n.t("在 App 内部或自定义目录添加 .nomedia；系统相册目录通常不允许写入"),
             )
@@ -1166,10 +1188,26 @@ private fun RecordGroupPage(
 private fun StorageLocationPage(
     repo: SettingsRepository,
     settings: AppSettings,
-    onBack: () -> Unit,
 ) {
     val scope = rememberCoroutineScope()
     val context = LocalContext.current
+    fun commitPath(path: String, video: Boolean) {
+        if (settings.hideGallery &&
+            !cn.oarc.sleepymonitor.utils.StorageAccess.isWritable(context, path)
+        ) {
+            val opened = cn.oarc.sleepymonitor.utils.StorageAccess.requestWriteAccess(context, path)
+            Toast.makeText(
+                context,
+                cn.oarc.sleepymonitor.utils.StorageAccess.hintFor(path) +
+                    if (opened) I18n.t("；授权后请重新选择该目录") else "",
+                Toast.LENGTH_LONG,
+            ).show()
+            return
+        }
+        scope.launch {
+            if (video) repo.setVideoStoragePath(path) else repo.setAudioStoragePath(path)
+        }
+    }
     val videoPicker = rememberLauncherForActivityResult(
         ActivityResultContracts.OpenDocumentTree(),
     ) { uri ->
@@ -1180,7 +1218,7 @@ private fun StorageLocationPage(
                     Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION,
                 )
             }
-            scope.launch { repo.setVideoStoragePath(uri.toString()) }
+            commitPath(uri.toString(), true)
         }
     }
     val audioPicker = rememberLauncherForActivityResult(
@@ -1193,7 +1231,7 @@ private fun StorageLocationPage(
                     Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION,
                 )
             }
-            scope.launch { repo.setAudioStoragePath(uri.toString()) }
+            commitPath(uri.toString(), false)
         }
     }
 
@@ -1202,18 +1240,6 @@ private fun StorageLocationPage(
             .fillMaxSize()
             .background(MaterialTheme.colorScheme.background),
     ) {
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .height(52.dp)
-                .padding(horizontal = 4.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            IconButton(onClick = onBack) {
-                Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = null, tint = MaterialTheme.colorScheme.onSurface)
-            }
-            Text(I18n.t("文件存储位置"), color = MaterialTheme.colorScheme.onSurface, fontSize = 20.sp, modifier = Modifier.weight(1f))
-        }
         Column(
             modifier = Modifier
                 .fillMaxSize()
@@ -1229,7 +1255,7 @@ private fun StorageLocationPage(
                 StorageOptionsList(
                     currentPath = settings.videoStoragePath,
                     options = videoStorageOptions(),
-                    onSelect = { v -> scope.launch { repo.setVideoStoragePath(v) } },
+                    onSelect = { v -> commitPath(v, true) },
                 )
                 NewDirectoryButton(onClick = { videoPicker.launch(null) })
             }
@@ -1244,7 +1270,7 @@ private fun StorageLocationPage(
                 StorageOptionsList(
                     currentPath = settings.audioStoragePath,
                     options = audioStorageOptions(),
-                    onSelect = { v -> scope.launch { repo.setAudioStoragePath(v) } },
+                    onSelect = { v -> commitPath(v, false) },
                 )
                 NewDirectoryButton(onClick = { audioPicker.launch(null) })
             }

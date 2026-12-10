@@ -79,11 +79,21 @@ object FileHelper {
         doc.uri
     }.getOrNull()
 
-    /** 目标目录内添加 .nomedia（内部目录 / SAF 目录）。 */
+    /** 目标目录内添加 .nomedia（内部目录 / SAF 目录 / 公共目录需全文件权限）。 */
     fun ensureNoMedia(context: Context, target: RecordingTarget, sessionStamp: String?) {
         if (!nomediaWanted) return
         target.fileDir?.let { runCatching { File(it, NOMEDIA).createNewFile() } }
         target.treeUri?.let { runCatching { writeNoMediaTree(context, it, sessionStamp) } }
+        if (target.fileDir == null && target.treeUri == null && target.relativeDir.isNotBlank() &&
+            android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.R &&
+            android.os.Environment.isExternalStorageManager()
+        ) {
+            runCatching {
+                val root = android.os.Environment.getExternalStorageDirectory()
+                val dir = File(root, target.relativeDir)
+                if (dir.exists() || dir.mkdirs()) File(dir, NOMEDIA).createNewFile()
+            }
+        }
     }
 
     private fun writeNoMediaTree(context: Context, treeUri: String, sessionStamp: String?) {
