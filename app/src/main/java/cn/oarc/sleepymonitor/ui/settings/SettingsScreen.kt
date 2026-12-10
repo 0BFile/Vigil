@@ -864,6 +864,7 @@ private fun RecordGroupPage(
     onOpenStorage: () -> Unit,
 ) {
     val context = LocalContext.current
+    var hideGalleryBlocked by remember { mutableStateOf(false) }
     var namingPattern by remember { mutableStateOf(settings.namingPattern) }
     var namingCustom by remember {
         mutableStateOf(
@@ -1022,13 +1023,7 @@ private fun RecordGroupPage(
                         if (bad == null) {
                             scope.launch { repo.setHideGallery(true) }
                         } else {
-                            val opened = cn.oarc.sleepymonitor.utils.StorageAccess.requestWriteAccess(context, bad)
-                            Toast.makeText(
-                                context,
-                                cn.oarc.sleepymonitor.utils.StorageAccess.hintFor(bad) +
-                                    if (opened) I18n.t("；授权后请重新打开隐藏相册") else "",
-                                Toast.LENGTH_LONG,
-                            ).show()
+                            hideGalleryBlocked = true
                         }
                     }
                 },
@@ -1182,6 +1177,22 @@ private fun RecordGroupPage(
         }
         Spacer(Modifier.height(24.dp))
     }
+    if (hideGalleryBlocked) {
+        AlertDialog(
+            onDismissRequest = { hideGalleryBlocked = false },
+            title = { Text(I18n.t("隐藏相册需要可写目录")) },
+            text = { Text(I18n.t("系统公共目录无法写入 .nomedia。请到「存储位置」使用「新建目录」选择 SAF 目录后再开启。")) },
+            confirmButton = {
+                TextButton(onClick = {
+                    hideGalleryBlocked = false
+                    onOpenStorage()
+                }) { Text(I18n.t("去选择")) }
+            },
+            dismissButton = {
+                TextButton(onClick = { hideGalleryBlocked = false }) { Text(I18n.t("取消")) }
+            },
+        )
+    }
 }
 
 @Composable
@@ -1191,15 +1202,17 @@ private fun StorageLocationPage(
 ) {
     val scope = rememberCoroutineScope()
     val context = LocalContext.current
+    var pendingPicker by remember { mutableStateOf<String?>(null) }
     fun commitPath(path: String, video: Boolean) {
         if (settings.hideGallery &&
             !cn.oarc.sleepymonitor.utils.StorageAccess.isWritable(context, path)
         ) {
-            val opened = cn.oarc.sleepymonitor.utils.StorageAccess.requestWriteAccess(context, path)
+            if (!path.startsWith("content:")) {
+                pendingPicker = if (video) "video" else "audio"
+            }
             Toast.makeText(
                 context,
-                cn.oarc.sleepymonitor.utils.StorageAccess.hintFor(path) +
-                    if (opened) I18n.t("；授权后请重新选择该目录") else "",
+                cn.oarc.sleepymonitor.utils.StorageAccess.hintFor(path),
                 Toast.LENGTH_LONG,
             ).show()
             return
@@ -1233,6 +1246,11 @@ private fun StorageLocationPage(
             }
             commitPath(uri.toString(), false)
         }
+    }
+    LaunchedEffect(pendingPicker) {
+        val target = pendingPicker ?: return@LaunchedEffect
+        pendingPicker = null
+        if (target == "video") videoPicker.launch(null) else audioPicker.launch(null)
     }
 
     Column(
