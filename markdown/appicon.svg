@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1024" viewBox="0 0 1024 1024">
+  <title>Sleepy Monitor app icon</title>
+  <rect width="1024" height="1024" fill="#000000"/>
+  <path fill="#C3C3C3" d="M0 742H280V218H470V282H344V806H0Z"/>
+  <path fill="#C3C3C3" d="M744 742H1024V806H744Z"/>
+  <path fill="#7F7F7F" d="M470 154L744 218V806L470 870Z"/>
+</svg>
