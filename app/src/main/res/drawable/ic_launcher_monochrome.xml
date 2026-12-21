@@ -18,7 +18,11 @@
                 android:pathData="M744,742H1024V806H744Z" />
             <path
                 android:fillColor="#A6FFFFFF"
-                android:pathData="M470,154L744,218V806L470,870Z" />
+                android:fillType="evenOdd"
+                android:pathData="M514,218H700A44,44 0 0,1 744,262V762A44,44 0 0,1 700,806H514A44,44 0 0,1 470,762V262A44,44 0 0,1 514,218ZM526,254H686A24,24 0 0,1 710,278V746A24,24 0 0,1 686,770H526A24,24 0 0,1 502,746V278A24,24 0 0,1 526,254Z" />
+            <path
+                android:fillColor="#A6FFFFFF"
+                android:pathData="M607,276A10,10 0 1,1 607,296A10,10 0 1,1 607,276Z" />
         </group>
     </group>
 </vector>
