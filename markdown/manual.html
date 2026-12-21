@@ -1,285 +1,278 @@
 <!DOCTYPE html>
 <html lang="zh-CN">
 <head>
-    <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=yes">
-    <title>帮助 - Sleepy Monitor</title>
-    <style>
-        * {
-            margin: 0;
-            padding: 0;
-            box-sizing: border-box;
-        }
-        body {
-            font-family: -apple-system, "PingFang SC", "Microsoft YaHei", sans-serif;
-            background: #f5f5f5;
-            color: #1a1a1a;
-            padding: 16px 20px 40px;
-            line-height: 1.7;
-        }
-        .container {
-            max-width: 720px;
-            margin: 0 auto;
-            background: #ffffff;
-            border-radius: 16px;
-            padding: 28px 24px 36px;
-            box-shadow: 0 1px 3px rgba(0,0,0,0.06);
-        }
-        h1 {
-            font-size: 24px;
-            font-weight: 700;
-            margin-bottom: 8px;
-            color: #0a0a0a;
-        }
-        .subtitle {
-            font-size: 14px;
-            color: #888;
-            margin-bottom: 24px;
-            border-bottom: 1px solid #eee;
-            padding-bottom: 16px;
-        }
-        .search-box {
-            background: #f0f0f0;
-            border-radius: 10px;
-            padding: 10px 16px;
-            margin-bottom: 24px;
-            color: #888;
-            font-size: 15px;
-            border: 1px solid #e0e0e0;
-        }
-        .search-box span {
-            color: #aaa;
-        }
-        h2 {
-            font-size: 18px;
-            font-weight: 600;
-            margin: 24px 0 12px;
-            color: #0a0a0a;
-        }
-        h3 {
-            font-size: 16px;
-            font-weight: 600;
-            margin: 18px 0 8px;
-            color: #1a1a1a;
-        }
-        p {
-            margin: 8px 0 12px;
-            color: #2c2c2c;
-        }
-        ul, ol {
-            padding-left: 22px;
-            margin: 8px 0 12px;
-        }
-        li {
-            margin: 4px 0;
-        }
-        .step-list {
-            list-style: none;
-            padding-left: 0;
-            counter-reset: step;
-        }
-        .step-list li {
-            counter-increment: step;
-            padding: 12px 16px 12px 52px;
-            position: relative;
-            background: #f8f9fa;
-            border-radius: 10px;
-            margin-bottom: 10px;
-            border-left: 3px solid #1a73e8;
-        }
-        .step-list li::before {
-            content: counter(step);
-            position: absolute;
-            left: 14px;
-            top: 12px;
-            background: #1a73e8;
-            color: #fff;
-            width: 26px;
-            height: 26px;
-            border-radius: 50%;
-            text-align: center;
-            line-height: 26px;
-            font-size: 14px;
-            font-weight: 600;
-        }
-        .step-list li strong {
-            color: #0a0a0a;
-        }
-        .faq-item {
-            padding: 14px 0;
-            border-bottom: 1px solid #f0f0f0;
-        }
-        .faq-item:last-child {
-            border-bottom: none;
-        }
-        .faq-q {
-            font-weight: 600;
-            color: #0a0a0a;
-            margin-bottom: 4px;
-        }
-        .faq-q::before {
-            content: "Q: ";
-            color: #1a73e8;
-        }
-        .faq-a {
-            color: #444;
-            padding-left: 28px;
-        }
-        .faq-a::before {
-            content: "A: ";
-            color: #888;
-        }
-        .index-grid {
-            display: grid;
-            grid-template-columns: 1fr 1fr;
-            gap: 10px;
-            margin: 12px 0 8px;
-        }
-        .index-item {
-            background: #f8f9fa;
-            padding: 10px 14px;
-            border-radius: 8px;
-            font-size: 14px;
-            color: #1a1a1a;
-            border: 1px solid #eee;
-        }
-        .index-item .tag {
-            display: block;
-            font-size: 12px;
-            color: #888;
-            font-weight: 400;
-        }
-        .footer-link {
-            margin-top: 24px;
-            padding-top: 16px;
-            border-top: 1px solid #eee;
-            text-align: center;
-        }
-        .footer-link a {
-            color: #1a73e8;
-            text-decoration: none;
-            font-weight: 500;
-        }
-        @media (max-width: 480px) {
-            body { padding: 10px 12px 30px; }
-            .container { padding: 20px 16px 28px; }
-            h1 { font-size: 20px; }
-            h2 { font-size: 16px; }
-            .index-grid { grid-template-columns: 1fr; }
-        }
-    </style>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=yes">
+<meta name="description" content="Sleepy Monitor 用户手册：快速上手、监测与告警、映射卡与配置集、录制与存储、权限管理、调试模式。">
+<title>用户手册 - Sleepy Monitor</title>
+<style>
+*{margin:0;padding:0;box-sizing:border-box}
+:root{
+  --bg:#f5f5f5; --card:#ffffff; --fg:#1a1a1a; --sub:#5f6368; --line:#e8eaed;
+  --accent:#2f6fed; --chip:#f0f4ff; --warn:#fff6f6; --warn-line:#e5484d; --code-bg:#f7f8fa;
+}
+@media (prefers-color-scheme: dark){
+  :root{--bg:#121212;--card:#1e1f22;--fg:#e8eaed;--sub:#a8adb3;--line:#2f3136;--chip:#1b2436;--warn:#2a1c1c;--warn-line:#e5484d;--code-bg:#22252a}
+}
+html{-webkit-text-size-adjust:100%;scroll-behavior:smooth}
+body{font-family:-apple-system,"PingFang SC","Microsoft YaHei",Roboto,sans-serif;background:var(--bg);color:var(--fg);line-height:1.75;padding:0 0 40px}
+.top{position:sticky;top:0;z-index:9;background:var(--card);border-bottom:1px solid var(--line);padding:14px 20px}
+.top h1{font-size:19px;font-weight:700}
+.top .meta{font-size:12px;color:var(--sub);margin-top:3px}
+.wrap{max-width:780px;margin:0 auto;padding:16px}
+.card{background:var(--card);border-radius:16px;padding:24px 22px 34px;box-shadow:0 1px 3px rgba(0,0,0,.06)}
+h2{font-size:18px;margin:28px 0 8px;padding-left:10px;border-left:4px solid var(--accent);scroll-margin-top:64px}
+h3{font-size:15px;margin:16px 0 4px}
+p,li{font-size:15px;color:var(--fg)}
+ul,ol{margin:6px 0 6px 22px}
+li{margin:4px 0}
+.toc{background:var(--chip);border-radius:12px;padding:12px 14px;margin:14px 0 4px}
+.toc p{font-size:13px;font-weight:600;color:var(--accent);margin-bottom:4px}
+.toc a{display:block;font-size:14px;color:var(--fg);text-decoration:none;padding:3px 0;line-height:1.45}
+code{background:var(--code-bg);border:1px solid var(--line);padding:1px 5px;border-radius:4px;font-size:13px}
+pre{background:var(--code-bg);border:1px solid var(--line);border-radius:8px;padding:10px 12px;overflow-x:auto;margin:8px 0}
+pre code{background:none;border:none;padding:0}
+.tip{background:var(--chip);border-left:4px solid var(--accent);padding:10px 12px;border-radius:6px;margin:10px 0;font-size:14px}
+.warn{background:var(--warn);border-left:4px solid var(--warn-line);padding:10px 12px;border-radius:6px;margin:10px 0;font-size:14px}
+table{width:100%;border-collapse:collapse;margin:10px 0}
+th,td{border:1px solid var(--line);padding:8px 10px;font-size:14px;text-align:left;vertical-align:top}
+th{background:var(--chip)}
+.badge{display:inline-block;font-size:12px;padding:1px 7px;border-radius:20px;background:var(--chip);color:var(--accent);margin-left:6px}
+@media print{.top{position:static}.card{box-shadow:none}.toc{display:none}}
+</style>
 </head>
 <body>
-    <div class="container">
-        <h1>帮助与使用指南</h1>
-        <div class="subtitle">快速上手 · 常见问题 · 设置项索引</div>
+<div class="top">
+  <h1>用户手册</h1>
+  <div class="meta">Sleepy Monitor v0.11.21 (218) ｜ 最近更新：2026-12-22</div>
+</div>
+<div class="wrap">
+<div class="card">
 
-        <!-- 搜索框占位 -->
-        <div class="search-box">
-            <span>搜索帮助内容……</span>
-        </div>
+<p>Sleepy Monitor 把手机变成「值守看护相机」：在锁屏或后台持续录像，并在检测到画面变化、人形、声音、设备移动或设备状态变化时按规则告警。全部数据默认只留在本机。</p>
 
-        <!-- ============ 快速上手 ============ -->
-        <h2>快速上手</h2>
-        <p>三步即可开始监测：</p>
-        <ol class="step-list">
-            <li>
-                <strong>连接电源并授予权限</strong><br>
-                插入充电器，首次启动时按提示授予摄像头、麦克风和相册权限。
-            </li>
-            <li>
-                <strong>选择监测模式</strong><br>
-                点击「开始」按钮，应用将同时进行画面监测和视频录制。
-                您也可以选择「仅录制」或「仅监测」模式。
-            </li>
-            <li>
-                <strong>锁屏即开始监测</strong><br>
-                锁定屏幕后，应用将继续在后台运行。解锁屏幕即可停止监测并查看录制的视频。
-            </li>
-        </ol>
+<div class="toc">
+  <p>目录</p>
+  <a href="#m1">1. 开始使用</a>
+  <a href="#m2">2. 界面总览</a>
+  <a href="#m3">3. 监测与检测项</a>
+  <a href="#m4">4. 告警：关闭 / 全局 / 映射</a>
+  <a href="#m5">5. 映射卡与配置集</a>
+  <a href="#m6">6. 录制与分片</a>
+  <a href="#m7">7. 存储位置与 SMB</a>
+  <a href="#m8">8. 系统类触发项</a>
+  <a href="#m9">9. 权限中心</a>
+  <a href="#m10">10. 调试模式</a>
+  <a href="#m11">11. 历史、回放与播放设置</a>
+  <a href="#m12">12. 常见问题</a>
+  <a href="#m13">13. 免责声明</a>
+</div>
 
-        <!-- ============ 设置项索引 ============ -->
-        <h2>设置项索引</h2>
-        <p>按功能分组查找：</p>
-        <div class="index-grid">
-            <div class="index-item">
-                通用与界面设置
-                <span class="tag">语言 · 深色模式 · 黑屏遮罩 · 生物识别 · 唤醒锁 · 锁屏行为</span>
-            </div>
-            <div class="index-item">
-                画面与音频采样设置
-                <span class="tag">摄像头选择 · 分辨率 · 帧率 · 音频采样 · 解析度</span>
-            </div>
-            <div class="index-item">
-                监测设置
-                <span class="tag">监测范围 · 抽帧比例 · 人形检测 · 分贝监测 · curl 保活</span>
-            </div>
-            <div class="index-item">
-                告警与触发设置
-                <span class="tag">全局/映射模式 · 触发条件 · 告警方式 · 配置集</span>
-            </div>
-            <div class="index-item">
-                录制设置
-                <span class="tag">录制模式 · 存储位置 · 抽帧 · 水印 · 分片 · 循环覆盖</span>
-            </div>
-            <div class="index-item">
-                系统权限设置
-                <span class="tag">摄像头 · 麦克风 · 相册 · 通知 · 悬浮窗 · 电池优化</span>
-            </div>
-        </div>
+<h2 id="m1">1. 开始使用</h2>
+<h3>1.1 首次启动</h3>
+<ol>
+<li>按引导页授予<strong>相机</strong>与<strong>麦克风</strong>权限（无麦克风则无声音检测与录音）。</li>
+<li>需要后台/锁屏录像时，允许应用<strong>显示在其他应用上层</strong>、加入<strong>电池优化白名单</strong>，并关闭系统的省电限制。</li>
+<li>可按需授予<strong>通知</strong>（告警推送）、<strong>位置</strong>（位置水印），以及短信/电话权限（仅当你要用这两个告警动作）。</li>
+<li>相册/媒体读取权限用于在历史记录中读取系统相册录像与音频；自定义存储目录通过系统文件选择器（SAF）授权，应用不申请「所有文件访问」权限。</li>
+</ol>
+<p class="tip">Android 15+ 部分机型还需开启「允许后台活动 / 自动启动」，否则系统可能杀掉后台录像。可在「设置 → 应用权限管理」中逐项确认。</p>
 
-        <!-- ============ 常见问题 ============ -->
-        <h2>常见问题</h2>
+<h3>1.2 第一次录像</h3>
+<ol>
+<li>预览页点击录制按钮开始，再次点击停止。</li>
+<li>默认保存到 <code>Movies/SleepyMonitor</code>。</li>
+<li>停止后到「历史」页查看录像、事件与详情。</li>
+</ol>
 
-        <div class="faq-item">
-            <div class="faq-q">锁屏后监测会停止？</div>
-            <div class="faq-a">
-                Android 系统锁屏后会释放相机资源。请在「通用与界面设置」中，
-                将「系统锁定后App行为」设为「保持」，并授予「锁屏显示」和「后台弹出界面」权限。
-                部分国产机型还需在系统设置中将应用加入电池优化白名单并锁定在最近任务中。
-            </div>
-        </div>
+<h2 id="m2">2. 界面总览</h2>
+<table>
+<tr><th>区域</th><th>内容</th></tr>
+<tr><td>预览页</td><td>取景、录制/监测开关、闪光灯（关/开/自动）、相机切换、水印预览、时间水印开关</td></tr>
+<tr><td>历史</td><td>录像列表（缩略图、分享、6 种排序、搜索、筛选、空态）、播放页、事件详情</td></tr>
+<tr><td>设置</td><td>通用 / 采样 / 触发与告警 / 录制 / 播放 / 应用权限管理 / 关于 / 实验性设置</td></tr>
+</table>
 
-        <div class="faq-item">
-            <div class="faq-q">如何省电并防止设备过热？</div>
-            <div class="faq-a">
-                建议开启「监测时启用全屏黑色遮罩」（OLED 屏幕可显著省电），
-                在「录制设置」中适当提高「非触发时抽帧」比例（如设为 10），
-                降低监测分辨率和帧率也有助于减少发热。
-            </div>
-        </div>
+<h2 id="m3">3. 监测与检测项</h2>
+<table>
+<tr><th>检测项</th><th>说明</th><th>参数</th></tr>
+<tr><td>画面变化</td><td>逐帧灰度对比超阈值</td><td>灵敏度(%)、持续时间(ms)</td></tr>
+<tr><td>人形检测</td><td>ML Kit 人体关键点（本地推理）</td><td>关键点数、持续时间</td></tr>
+<tr><td>音量超阈</td><td>麦克风分贝超阈值</td><td>灵敏度(dB)、持续时间(ms)</td></tr>
+<tr><td>设备移动</td><td>加速度计超阈值</td><td>灵敏度(m/s²)、持续时间(ms)</td></tr>
+</table>
+<ul>
+<li><strong>监测画面范围</strong>：在「采样设置 → 监测画面范围」的独立页面拖动框选需要分析的画面区域，点击「恢复默认」还原为全画面；框选外的画面变化与人形关键点不参与判定。</li>
+<li><strong>监测使用的抽帧</strong>：仅监测时每 X 个画面分析 1 个，<code>0</code> 表示不监测。</li>
+<li><strong>自动闪光灯</strong>：闪光灯切到「自动」后根据环境光自动开关（需要设备支持环境光传感器）；切换闪光灯后的短时间内豁免画面变化与人形触发，避免误报。</li>
+<li><strong>识别触发测试</strong>：立即拉起一次模拟触发，验证链路是否通。</li>
+<li>闪光灯闪耀期间会<strong>自动豁免</strong>其造成的画面变化触发，避免循环。</li>
+</ul>
+<p class="tip">物品监测、动作识别、手势识别需要额外的识别模型，本版本未内置，界面中不提供这些检测项。</p>
 
-        <div class="faq-item">
-            <div class="faq-q">映射卡（当-若-就）是什么？</div>
-            <div class="faq-a">
-                映射卡是一条独立的规则：当指定事件触发时，若附加条件满足，则执行一组动作。
-                您可以为「人形检测」配置「播放警笛声」，同时为「画面变化」配置「仅发通知」，
-                实现不同场景的差异化响应。多条映射卡可同时启用，互不干扰。
-            </div>
-        </div>
+<h2 id="m4">4. 告警：关闭 / 全局 / 映射</h2>
+<h3>4.1 关闭</h3>
+<p>不做告警；只想安静录像/监测时使用。</p>
 
-        <div class="faq-item">
-            <div class="faq-q">录制的视频保存在哪里？</div>
-            <div class="faq-a">
-                视频和音频文件保存在设备本地相册的 Sleepy Monitor 文件夹中。
-                您可以在「录制设置」中更改存储位置，或开启「隐私相册」模式
-                （写入 .nomedia 文件，防止其他应用扫描）。
-            </div>
-        </div>
+<h3>4.2 全局</h3>
+<p>任一勾选的检测项触发，就执行所有勾选的告警动作。</p>
+<ul>
+<li><strong>当 · 检测到</strong>：勾选触发项，点右侧「…」调阈值。</li>
+<li><strong>就 · 告警方式</strong>：
+  <span class="badge">已可用</span>通知、闪光灯、播放指定录音、铃声
+  <span class="badge">系统能力</span>发送短信、拨打电话、结束录制、进入/退出黑屏、屏幕亮度、等待X秒、curl/wget 请求
+</li>
+<li>勾选短信/电话后需填写号码；勾选 curl 后需填写地址；勾选等待后需填写秒数。</li>
+</ul>
+<p class="warn">短信与拨打电话需要相应运行时权限，未授权时应用会弹窗申请；请勿用于骚扰他人。</p>
 
-        <div class="faq-item">
-            <div class="faq-q">RTMP 推流、计时器、变量是什么？</div>
-            <div class="faq-a">
-                这些属于实验性功能，默认关闭。RTMP 推流可将实时画面推送到直播服务器；
-                计时器和变量可用于构建复杂的自动化规则（如在检测到人形后启动一个 60 秒计时器，
-                计时结束后执行下一组动作）。请在「实验性设置」中启用，启用前请知悉功能可能存在不稳定性。
-            </div>
-        </div>
+<h3>4.3 映射（当…如果…就…）</h3>
+<p>为每种组合建立独立「映射卡」，可多张同时启用。</p>
+<pre><code>┌──────────────────────────────┐
+│ [✓] 客厅夜间        − ⛶ ⋯     │
+│ 当            任一触发        │
+│ [画面变化] [人形] [+]          │
+│ 若   全部满足   任一满足       │
+│ [音量超阈] [+]                 │
+│ 就            顺序执行        │
+│ [通知] [闪光灯] [+]            │
+└──────────────────────────────┘</code></pre>
+<ul>
+<li>勾选框：启用/停用；名称：点击重命名。</li>
+<li><code>−</code> / <code>+</code>：缩小/放大卡片；<code>⛶</code>：全屏编辑；<code>⋯</code>：重命名、复制、清空「当…/若…/就…」、删除（清空需二次确认）。</li>
+<li>组件条左右滑动，<code>✕</code> 移除，<code>+</code> 从底部弹出的可滑动列表中添加。</li>
+<li>全屏编辑：组件行<strong>长按拖拽</strong>排序，点击行弹出该项设定（持续时间、变化幅度、关键点数、灵敏度、闪烁次数、地址、号码、亮度、秒数…）。</li>
+<li>「若」可选<strong>全部满足</strong>或<strong>任一满足</strong>，未选中显示为灰色；时间段条件形如 <code>22:00-06:00</code>（支持跨零点）。</li>
+</ul>
+<div class="tip">判定逻辑：命中「当」→ 检查「若」→ 按「就」的顺序执行；每张卡有 800ms 去抖，条件锁存窗口 3 秒。变量条件在本版本恒不满足。</div>
 
-        <!-- ============ 底部 ============ -->
-        <div class="footer-link">
-            <a href="#">查看完整文档 (GitHub)</a>
-        </div>
-    </div>
+<h2 id="m5">5. 映射卡与配置集</h2>
+<p>配置集用于<strong>快速切换多套触发/告警配置</strong>（仅在「映射」模式可见）。</p>
+<table>
+<tr><th>操作</th><th>行为</th></tr>
+<tr><td>色块列表</td><td>每个配置集一个色块，高亮为当前；长按非内置色块可重命名/删除</td></tr>
+<tr><td>选中即切换</td><td>点选用户配置集立即套用其触发项、动作与阈值</td></tr>
+<tr><td>修改后立刻保存</td><td>选中后任何修改立即写回该配置集</td></tr>
+<tr><td>+ 新建空白配置集</td><td>创建空白集（不复制当前配置），再逐项配置</td></tr>
+<tr><td>全局</td><td>内置、默认选中、<strong>不可修改</strong>，代表当前实时配置</td></tr>
+<tr><td>从配置集导入映射卡</td><td>色块选集 → 复选框勾选配置卡 → 导入(n)，批量生成映射卡</td></tr>
+</table>
+
+<h2 id="m6">6. 录制与分片</h2>
+<table>
+<tr><th>设置</th><th>说明</th></tr>
+<tr><td>存储视频 / 存储音频</td><td>关闭「存储视频」时不录视频，仅按需保留隐式收音</td></tr>
+<tr><td>保存分辨率</td><td>与采样一致，或 SD / HD / FHD / UHD / UHD+</td></tr>
+<tr><td>非触发时抽帧</td><td>录制时每 X 个画面录 1 个（降低录制帧率），值越大<strong>存储占用越小</strong>；<code>0</code> 表示该时段仅侦测、不存视频</td></tr>
+<tr><td>触发时抽帧</td><td>检测触发后「触发后保持时间」内使用的抽帧值（默认 1，即不抽帧；<code>0</code> 为仅侦测）</td></tr>
+<tr><td>触发后保持时间(秒)</td><td>检测触发后保持「触发时抽帧」的秒数，默认 10 秒</td></tr>
+<tr><td>触发时切换录制帧率</td><td>默认关闭；开启后触发时会按「触发时抽帧」重建录制会话，会结束当前片段并接续下一片</td></tr>
+<tr><td>时间水印</td><td>不启用 / 叠加 / 白底黑字 / 黑底白字（<strong>烧录进文件</strong>）</td></tr>
+<tr><td>按每次录制分文件夹</td><td>每次录制创建时间戳子目录，方便在系统相册中显示为多个相册</td></tr>
+<tr><td>音频与视频分开保存</td><td>视频不录声音，声音单独存为音频文件</td></tr>
+<tr><td>文件命名</td><td>预设 <code>YYYY/MM/DD_HH:mm-HH:mm</code> 或自定义占位符：<code>YYYY/yyyy YY MM M DD/dd D HH H mm m SS S E p Length</code></td></tr>
+</table>
+<table>
+<tr><th>分片</th><th>说明</th></tr>
+<tr><td>单片最大时长(分钟)</td><td>到点自动切段续录，<code>0</code> 表示不分片</td></tr>
+<tr><td>达到指定大小(MB)</td><td>默认 2048MB，<strong>始终生效</strong>（单片过大会导致系统异常）</td></tr>
+<tr><td>循环录制覆盖(GB)</td><td>超出后按最旧优先删除，<code>0</code> 不清理（<strong>不可恢复</strong>）</td></tr>
+<tr><td>最长录制时间(分钟)</td><td>到点停止整段录制，<code>0</code> 不停止</td></tr>
+</table>
+<p class="warn">命名未包含 <code>p</code> 占位符时，分片续录会自动追加 <code>_p2</code>、<code>_p3</code>。</p>
+
+<h2 id="m7">7. 存储位置与 SMB</h2>
+<table>
+<tr><th>位置</th><th>路径</th></tr>
+<tr><td>默认视频</td><td><code>Movies/SleepyMonitor</code>（另可选 <code>DCIM/SleepyMonitor</code>、<code>Pictures/SleepyMonitor</code>）</td></tr>
+<tr><td>默认音频</td><td><code>Recordings/SleepyMonitor</code>（另可选 <code>Music/SleepyMonitor</code>）</td></tr>
+<tr><td>App 内部</td><td><code>Android/data/cn.oarc.sleepymonitor/files/record/…</code>（卸载即删）</td></tr>
+<tr><td>自定义目录</td><td>通过系统文件选择器（SAF）授权的任意文件夹；仅访问所选目录，不申请「所有文件访问」权限（先录临时文件，结束后搬运过去）</td></tr>
+<tr><td>SMB 网络存储</td><td><code>smb://服务器/共享目录</code> + 用户名/密码/域（可留空匿名）</td></tr>
+</table>
+<ul>
+<li>「隐藏相册」仅在 App 内部目录或可写的 SAF 自定义目录中写入 <code>.nomedia</code>；<code>Movies/…</code> 等系统公共目录无法写入，开启或更改到不受支持的位置时会提示并引导通过「新建目录 / 自定义位置」选择 SAF 目录。</li>
+<li>SMB 在每个分片结束后于后台上传，目录不存在会自动创建；凭据只存在本机。</li>
+</ul>
+
+<h2 id="m8">8. 系统类触发项</h2>
+<p>在「设置 → 采样设置 → 其他」与「触发与告警」中均可使用：</p>
+<table>
+<tr><th>触发项</th><th>说明</th><th>参数</th></tr>
+<tr><td>IP 监测(ping)</td><td>连续失败 N 次判离线，恢复判在线</td><td>监测地址、检测间隔、连续失败次数</td></tr>
+<tr><td>电源接入/断开</td><td>充电状态变化</td><td>—</td></tr>
+<tr><td>电量低于/高于阈值</td><td>带滞回，避免临界抖动</td><td>百分比阈值</td></tr>
+<tr><td>蓝牙断开</td><td>由开启变为关闭</td><td>—</td></tr>
+<tr><td>网络断开/连接</td><td>默认网络变化</td><td>—</td></tr>
+<tr><td>设备有输入</td><td>触摸/按键（3 秒去抖）</td><td>—</td></tr>
+<tr><td>录制时长达到</td><td>单次录制累计时长达标</td><td>分钟，0=不触发</td></tr>
+</table>
+<p class="tip">这些触发项在「录制或监测中」才会监听，停止后自动注销，不额外耗电。</p>
+
+<h2 id="m9">9. 权限中心</h2>
+<p>「设置 → 应用权限管理」顶部可开启「在预览界面提醒权限缺失」；权限中心逐项列出 14 项权限与系统能力（摄像头、麦克风、相册读写、媒体读写、通知、粗略/详细位置、联网、网络状态、附近设备/蓝牙、悬浮窗、锁屏上显示、发送短信、拨打电话），状态由应用 API / 系统能力实时检测并显示<strong>已授权 / 部分授权 / 未授权</strong>；点击大多跳转到应用详情页，悬浮窗跳转到悬浮窗授权页。</p>
+<p>页面底部还有<strong>电池优化白名单</strong>卡片，未加入时点击即可申请，是保证后台录像稳定的关键一步。</p>
+
+<h2 id="m10">10. 调试模式</h2>
+<p>「设置 → 实验性设置 → 进入调试模式」打开独立的调试页（默认横屏）：</p>
+<ul>
+<li><strong>左侧</strong>：摄像头画面、闪光灯 / 切换摄像头、播放控制与退出入口；</li>
+<li><strong>右侧</strong>：日期时间、录制 / 监测状态、录制时长、负载与权限提示，以及经纬度、FPS、设备温度、网络、蓝牙和电量；</li>
+<li>面板控制区与标准预览完全一致（同一套「录制 / 终止 / 监测」药丸）。</li>
+</ul>
+<div class="tip">结束录制或监测后<strong>仍保持调试模式</strong>；点左上角 debug 图标、其右侧的关闭按钮或按返回键退出，并自动回到「设置 → 实验性设置」。</div>
+
+<h2 id="m11">11. 历史、回放与播放设置</h2>
+<h3>11.1 历史列表</h3>
+<ul>
+<li>按时间倒序排列，显示日期、时长、大小与事件数量，支持搜索、6 种排序、多选（全选/取消全选）删除与分享；删除前会确认。</li>
+<li>支持系统相册、App 内部目录与 SAF 自定义目录中的录像索引、缩略图、播放、分享与删除。</li>
+<li>点击进入播放详情；无视频的记录只能查看事件。</li>
+</ul>
+<h3>11.2 播放页</h3>
+<ul>
+<li>左侧：视频、进度条、播放控制（快退 / 播放暂停 / 快进 / 倍速 / 扬声器 / 全屏）；右侧：当前状态与事件列表。</li>
+<li>进度条左侧显示当前播放时间、右侧显示总时长；播放进度以半透明方式叠加。</li>
+<li>开启「进度条显示事件区间」后，事件按类型以不同颜色半透明叠加（重叠处混色）；<strong>监测/录制的开始与结束等系统事件不显示</strong>。</li>
+<li>顶部信息行显示日期、当时时间、视频帧率与位置，可分别关闭。</li>
+<li>点击事件直接跳转到对应时间，播放/暂停状态保持不变。</li>
+<li>事件列表支持搜索、按类型筛选、按时间/类型排序，并可通过「导出事件」生成 CSV 文件分享；播放控件下方只显示当前播放位置 <strong>±0.5 秒</strong>内的事件标签，可横向滚动。</li>
+<li><strong>事件详情</strong>：列出该次录像的全部事件（时间、类型、时长）。</li>
+</ul>
+<h3>11.3 事件合并与日期分隔</h3>
+<ul>
+<li>连续触发的同类事件会合并为一段；合并阈值取「该类型持续时间」与「告警间隔」的较大值，即监测防抖造成的间隔会被忽略。</li>
+<li>开启「显示日期分隔」后按日期分组，日期以圆形胶囊左对齐吸顶显示，直到被下一个日期顶出；右侧按钮可折叠该日期下的事件。</li>
+</ul>
+<h3>11.4 播放设置</h3>
+<ul>
+<li><strong>事件列表</strong>：事件时间格式（相对录制时间 / 24 小时制 / 12 小时制）、显示日期分隔、显示类型图标、进度条显示事件区间；</li>
+<li><strong>播放</strong>：默认倍速、自动播放、循环播放、记忆播放位置、默认静音、快进/快退步长；</li>
+<li><strong>顶部信息</strong>：日期 / 位置 / 帧率分别可关。</li>
+</ul>
+
+<h2 id="m12">12. 常见问题</h2>
+<p><strong>Q：锁屏后应用被系统杀掉，录像中断？</strong><br>
+A：允许后台运行、关闭电池优化、加入电池白名单，并在自启动管理中允许自启动。</p>
+<p><strong>Q：录像文件在哪里？</strong><br>
+A：默认在系统相册 <code>Movies/SleepyMonitor</code>；若设置了自定义或内部目录，请到对应位置查看。</p>
+<p><strong>Q：隐藏相册开关无法开启，或切换存储位置后被拒绝？</strong><br>
+A：系统公共目录（如 <code>Movies</code>、<code>Recordings</code>）无法写入 <code>.nomedia</code>。请到「存储位置」使用「新建目录 / 自定义位置」通过系统文件选择器选择 SAF 目录，或改用 App 内部目录后再开启；切换到不可写目录时也会提示并阻止。</p>
+<p><strong>Q：为什么抽帧值越大画质越差？</strong><br>
+A：抽帧降低录制帧率以省空间；需要高流畅度时把值调小（<code>1</code> 为不抽帧）。</p>
+<p><strong>Q：闪光灯告警会不会自己反复触发？</strong><br>
+A：不会，闪耀期间及之后短窗口内的画面变化触发会被自动豁免。</p>
+<p><strong>Q：映射卡配了但不告警？</strong><br>
+A：检查 ①卡片是否启用 ②「当」是否包含该触发项 ③「若」条件是否满足（时间段/条件锁存）④模式是否为「映射」⑤动作参数、号码/地址与对应权限是否完整。</p>
+<p><strong>Q：高温降帧在哪里开关？</strong><br>
+A：先开启「实验性设置 → 高级设置」，再到「采样设置 → 其他 → 高温自动降帧」。</p>
+<p><strong>Q：如何反馈问题？</strong><br>
+A：「关于 → 导出日志」，并附上调试模式页截图（FPS/温度/状态）。</p>
+
+<h2 id="m13">13. 免责声明</h2>
+<div class="warn">本应用仅可用于本人拥有或已获得授权的场所。请勿用于侵犯隐私、秘密拍摄或任何违法用途，并遵守所在地法律法规。详见《使用条款》与《隐私政策》。</div>
+
+</div>
+</div>
 </body>
 </html>

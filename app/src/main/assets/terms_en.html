@@ -41,7 +41,7 @@ th{background:var(--chip)}
 <body>
 <div class="top">
   <h1>Terms of Service</h1>
-  <div class="meta">Sleepy Monitor v0.10.99 (190) ｜ Last updated: 2026-12-06</div>
+  <div class="meta">Sleepy Monitor v0.11.21 (218) | Last updated: 2026-12-22</div>
 </div>
 <div class="wrap">
 <div class="card">
@@ -88,7 +88,7 @@ th{background:var(--chip)}
 <li>Detections include frame change, human, sound and device movement, plus system-state triggers such as power, battery, Bluetooth, network, IP monitoring, device input and recording duration.</li>
 <li>Results depend on thresholds, frame skip, device performance and the environment; false positives, missed detections and delays are possible. Use additional monitoring measures for critical situations.</li>
 <li>Camera-source interruption, system lock, system unlock and recording recovery are recorded as system events in the event list.</li>
-<li>During flashlight alerts, frame-change triggers caused by the flashing are exempted; strong light may still affect other detections.</li>
+<li>During manual flashlight alerts, frame-change triggers caused by the flashing are exempted; strong light may still affect other detections. Auto torch switches according to the ambient-light sensor, and frame-change and human triggers are exempted briefly after each switch to avoid false alarms.</li>
 <li>Mapping-card “if” conditions use a 3-second condition latch and time ranges; the variable condition is not satisfied in this version.</li>
 <li>When the device is hot (≥55 °C or severe thermal status) and “auto frame-drop when hot” is enabled, the recording frame rate drops as a protective measure.</li>
 </ul>
@@ -110,7 +110,8 @@ th{background:var(--chip)}
 <tr><th>Behaviour</th><th>Description</th></tr>
 <tr><td>Folder per recording</td><td>Each recording creates a timestamped subfolder, helping the system gallery show them as separate albums</td></tr>
 <tr><td>Cyclic overwrite</td><td>When the configured capacity is exceeded, the oldest files are deleted first and <strong>cannot be recovered</strong></td></tr>
-<tr><td>Hide from gallery</td><td>Writes <code>.nomedia</code> so galleries skip the folder</td></tr>
+<tr><td>Hide from gallery</td><td>Writes <code>.nomedia</code> only in app-internal folders or writable SAF custom folders so galleries skip the folder; public system folders cannot hold it and prompt you to pick a SAF folder</td></tr>
+<tr><td>Custom folder</td><td>Access to the selected folder is granted via the system file picker (SAF); the app does not request “all files access”</td></tr>
 <tr><td>Hidden recording</td><td>Temporary audio is kept in the app-private folder and saved to the audio storage location when hidden recording stops</td></tr>
 <tr><td>Uninstall</td><td>Files in the app-internal folder (<code>Android/data/…</code>) are deleted</td></tr>
 </table>

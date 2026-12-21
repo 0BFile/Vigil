@@ -42,7 +42,7 @@ th{background:var(--chip)}
 <body>
 <div class="top">
   <h1>Privacy Policy</h1>
-  <div class="meta">Sleepy Monitor v0.10.99 (190) ｜ Last updated: 2026-12-06</div>
+  <div class="meta">Sleepy Monitor v0.11.21 (218) | Last updated: 2026-12-22</div>
 </div>
 <div class="wrap">
 <div class="card">
@@ -73,6 +73,7 @@ th{background:var(--chip)}
 <tr><td>Settings</td><td>Thresholds, frame-skip values, storage locations and alert rules you configure</td><td>When you change settings</td></tr>
 <tr><td>Diagnostics</td><td>Frame rate, device temperature, camera and recording status</td><td>When you enter debug mode</td></tr>
 <tr><td>Optional location</td><td>Coordinates, only if you grant permission and enable location recording or the location watermark</td><td>During recording</td></tr>
+<tr><td>Sensor data</td><td>Ambient light level (auto torch only), accelerometer readings for trigger decisions and similar inputs</td><td>At runtime; raw sensor data is not stored locally</td></tr>
 </table>
 <p class="note">Not collected: contacts, call history, SMS content, clipboard, account credentials or device identifiers (such as IMEI/ANDROID_ID).</p>
 
@@ -100,15 +101,15 @@ th{background:var(--chip)}
 <tr><td>Default video folder</td><td><code>Movies/SleepyMonitor</code></td><td>Visible in the system gallery</td></tr>
 <tr><td>Default audio folder</td><td><code>Recordings/SleepyMonitor</code></td><td>Visible in system recorders</td></tr>
 <tr><td>App-internal folder</td><td><code>Android/data/cn.oarc.sleepymonitor/files/record/…</code></td><td>Deleted when the app is uninstalled</td></tr>
-<tr><td>Custom folder</td><td>Any folder you authorise through the system file picker</td><td>The app writes only to that folder</td></tr>
+<tr><td>Custom folder</td><td>Any folder you authorise through the system file picker (SAF)</td><td>The app only accesses the selected folder and does not request “all files access”</td></tr>
 <tr><td>SMB storage</td><td>The <code>smb://…</code> share you configure</td><td><strong>Only when enabled</strong>; uploaded over the LAN after each video segment; credentials stay on this device</td></tr>
 </table>
-<p>With “hide from gallery” enabled, the app writes <code>.nomedia</code> into the target folder so galleries skip it. Temporary audio from hidden recording is kept in the app-private folder and saved to your audio storage location when hidden recording stops.</p>
+<p>With “hide from gallery” enabled, the app writes <code>.nomedia</code> in app-internal folders or writable SAF folders you selected; public system folders such as <code>Movies</code> and <code>Recordings</code> cannot hold <code>.nomedia</code>, in which case the app prompts you to pick a SAF folder. Temporary audio from hidden recording is kept in the app-private folder and saved to your audio storage location when hidden recording stops.</p>
 
 <h2 id="s5">5. Detection and models</h2>
 <p>Human detection uses Google ML Kit pose keypoints and runs <strong>on-device</strong>; frames never leave the phone. Frame-change, sound and motion detection are equally local.</p>
 <p class="note"><strong>Accuracy:</strong> Detection results are for reference only. Environment, device performance and settings may cause false positives, missed detections, delays or failures. Do not use them as the sole basis for critical security, safety, medical or legal decisions.</p>
-<p class="note">Object, action and gesture recognition are not included in this version (they require extra models); the corresponding components are placeholders only and no frame is uploaded or analysed.</p>
+<p class="note">Object, action and gesture recognition are not offered in this version (they require extra models); these detections are not listed in the UI and no related frame data is uploaded or analysed.</p>
 
 <h2 id="s6">6. Network and third-party components</h2>
 <ul>
@@ -135,11 +136,12 @@ th{background:var(--chip)}
 <tr><td>Location</td><td>Location watermark and location records</td><td>No location records</td></tr>
 <tr><td>SMS / Phone</td><td>Alert actions you configure</td><td>Corresponding action unavailable</td></tr>
 <tr><td>Display over other apps</td><td>Black-screen overlay; floating or transparent overlay for leaving the app</td><td>Those features are unavailable (picture-in-picture does not require this permission)</td></tr>
-<tr><td>Bluetooth</td><td>Bluetooth-disconnect trigger</td><td>Corresponding trigger unavailable</td></tr>
-<tr><td>Network access</td><td>IP monitoring, curl/wget and SMB</td><td>Corresponding network features unavailable</td></tr>
-<tr><td>Storage access</td><td>Save to a custom folder</td><td>Default or app-internal folders only</td></tr>
+<tr><td>Nearby devices (Bluetooth)</td><td>Bluetooth-disconnect trigger (uses Nearby devices on Android 12+, Bluetooth on older versions)</td><td>Corresponding trigger unavailable</td></tr>
+<tr><td>Network access</td><td>IP monitoring, curl/wget and SMB (internet, network state, Wi-Fi state)</td><td>Corresponding network features unavailable</td></tr>
+<tr><td>Photos/media read access (photos and media read/write)</td><td>Read and index system-gallery videos and audio in History</td><td>History cannot read system-gallery media; app-internal or SAF custom folders still work</td></tr>
 </table>
-<p>You can review each permission in Settings → App permissions and jump to the system settings to change it.</p>
+<p>You can review each permission in Settings → App permissions and jump to the system settings to change it. The app also uses foreground services and wake locks to keep recording stable.</p>
+<p class="note">The app does not request “all files access” (MANAGE_EXTERNAL_STORAGE) or accessibility permissions; access outside its own folders is granted only through the system file picker (SAF) for the specific folder you choose.</p>
 
 <h2 id="s9">9. Your rights</h2>
 <p>Because all data stays on your device, you have full control: pause or stop monitoring and recording, delete history and files, disable SMB and network actions, revoke permissions, or uninstall the app to remove local data. The developer does not hold your data, so there is no need to request export or deletion from the developer.</p>

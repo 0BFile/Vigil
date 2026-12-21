@@ -44,7 +44,7 @@ th{background:var(--chip)}
 <body>
 <div class="top">
   <h1>User Manual</h1>
-  <div class="meta">Sleepy Monitor v0.10.99 (190) | Last updated: 2026-12-06</div>
+  <div class="meta">Sleepy Monitor v0.11.21 (218) | Last updated: 2026-12-22</div>
 </div>
 <div class="wrap">
 <div class="card">
@@ -74,6 +74,7 @@ th{background:var(--chip)}
 <li>Grant <strong>Camera</strong> and <strong>Microphone</strong> permissions when prompted (no microphone means no sound detection or audio).</li>
 <li>For background/lock-screen recording, allow the app to <strong>display over other apps</strong>, add it to the <strong>battery optimisation whitelist</strong>, and exempt it from power saving.</li>
 <li>Optionally grant <strong>Notifications</strong>, <strong>Location</strong>, and SMS/phone permissions if you intend to use those alert actions.</li>
+<li>Photo/media read permissions are used to read system-gallery videos and audio in History; custom storage folders are authorised through the system file picker (SAF), and the app does not request “all files access”.</li>
 </ol>
 <p class="tip">Some Android 15+ devices also require “background activity / auto-start”. Check every item in “Settings → App permissions”.</p>
 
@@ -88,8 +89,8 @@ th{background:var(--chip)}
 <table>
 <tr><th>Area</th><th>Contents</th></tr>
 <tr><td>Preview</td><td>Viewfinder, record/monitor toggles, flashlight (off/on/auto), camera switching, watermark preview, time-watermark toggle</td></tr>
-<tr><td>History</td><td>Recording list (thumbnail, share, 6 sort modes, empty state), player, event details</td></tr>
-<tr><td>Settings</td><td>General / Sampling / Triggers &amp; Alerts / Recording / Permissions / About / Experimental</td></tr>
+<tr><td>History</td><td>Recording list (thumbnail, share, 6 sort modes, search, filters, empty state), player, event details</td></tr>
+<tr><td>Settings</td><td>General / Sampling / Triggers &amp; Alerts / Recording / Playback / App permissions / About / Experimental</td></tr>
 </table>
 
 <h2 id="m3">3. Detections</h2>
@@ -101,11 +102,13 @@ th{background:var(--chip)}
 <tr><td>Device moved</td><td>Accelerometer above the threshold</td><td>Sensitivity (m/s²), duration (ms)</td></tr>
 </table>
 <ul>
+<li><strong>Monitoring area</strong>: drag to select the analysed picture region on the dedicated “Sampling → Monitoring area” page; tap “Restore default” to reset to the full frame. Frame changes and human keypoints outside the selection are ignored.</li>
 <li><strong>Frame skip for monitoring</strong>: analyse 1 of every X frames while monitoring; <code>0</code> disables it.</li>
+<li><strong>Auto torch</strong>: in Auto mode the torch turns on or off according to ambient light (requires an ambient-light sensor); frame-change and human triggers are exempted briefly after torch changes to avoid false alarms.</li>
 <li><strong>Detection test</strong>: fires a simulated trigger to verify the pipeline.</li>
 <li>While the flashlight flashes, frame-change triggers it causes are <strong>auto-exempted</strong>.</li>
 </ul>
-<p class="tip">Object, action and gesture recognition need extra models and are not bundled; those components are placeholders only.</p>
+<p class="tip">Object, action and gesture recognition need extra models and are not bundled; these detections are not offered in the UI.</p>
 
 <h2 id="m4">4. Alerts: Off / Global / Mapping</h2>
 <h3>4.1 Off</h3>
@@ -160,12 +163,14 @@ th{background:var(--chip)}
 <tr><th>Setting</th><th>Description</th></tr>
 <tr><td>Store video / Store audio</td><td>With video off, no video file is produced (implicit audio may be kept)</td></tr>
 <tr><td>Save resolution</td><td>Same as sampling, or SD / HD / FHD / UHD / UHD+</td></tr>
-<tr><td>Frame skip when idle</td><td>1 of every X frames is kept while recording; larger values use <strong>less storage</strong></td></tr>
-<tr><td>Frame skip when triggered</td><td>Used for 5 s after a detection (default 1)</td></tr>
+<tr><td>Frame skip when idle</td><td>1 of every X frames is kept while recording; larger values use <strong>less storage</strong>; <code>0</code> means detection only without saving video in that interval</td></tr>
+<tr><td>Frame skip when triggered</td><td>Used during the trigger hold time after a detection (default 1 = no skipping; <code>0</code> = detection only)</td></tr>
+<tr><td>Trigger hold time (s)</td><td>Seconds to keep using the triggered frame-skip value after a detection; default 10 s</td></tr>
+<tr><td>Switch recording frame rate on trigger</td><td>Off by default; when enabled, a trigger rebuilds the recording session at the triggered frame rate, finishing the current segment and continuing with the next</td></tr>
 <tr><td>Time watermark</td><td>Off / overlaid / white-on-black / black-on-white (<strong>burned in</strong>)</td></tr>
 <tr><td>New folder per start</td><td>Creates a timestamped subfolder for each session</td></tr>
 <tr><td>Store audio and video separately</td><td>Video has no audio; audio is saved as its own file</td></tr>
-<tr><td>File naming</td><td>Preset or custom placeholders: <code>YYYY YY MM M DD D HH H mm m SS S E p Length type</code></td></tr>
+<tr><td>File naming</td><td>Preset <code>YYYY/MM/DD_HH:mm-HH:mm</code> or custom placeholders: <code>YYYY/yyyy YY MM M DD/dd D HH H mm m SS S E p Length</code></td></tr>
 </table>
 <table>
 <tr><th>Segments</th><th>Description</th></tr>
@@ -179,14 +184,14 @@ th{background:var(--chip)}
 <h2 id="m7">7. Storage locations and SMB</h2>
 <table>
 <tr><th>Location</th><th>Path</th></tr>
-<tr><td>Default video</td><td><code>Movies/SleepyMonitor</code></td></tr>
-<tr><td>Default audio</td><td><code>Recordings/SleepyMonitor</code></td></tr>
+<tr><td>Default video</td><td><code>Movies/SleepyMonitor</code> (also <code>DCIM/SleepyMonitor</code> or <code>Pictures/SleepyMonitor</code>)</td></tr>
+<tr><td>Default audio</td><td><code>Recordings/SleepyMonitor</code> (also <code>Music/SleepyMonitor</code>)</td></tr>
 <tr><td>App-internal</td><td><code>Android/data/cn.oarc.sleepymonitor/files/record/…</code> (removed on uninstall)</td></tr>
-<tr><td>Custom folder</td><td>Any folder granted via the system picker (records to a temp file, then moves it)</td></tr>
+<tr><td>Custom folder</td><td>Any folder granted via the system file picker (SAF); only that folder is accessed, no “all files access” permission is requested (records to a temp file, then moves it)</td></tr>
 <tr><td>SMB storage</td><td><code>smb://server/share</code> + username / password / domain (all optional)</td></tr>
 </table>
 <ul>
-<li>“Hide from gallery” writes <code>.nomedia</code> into the target folder.</li>
+<li>“Hide from gallery” writes <code>.nomedia</code> only in app-internal folders or writable SAF custom folders; public system folders such as <code>Movies/…</code> cannot hold it, and enabling the option or switching to an unsupported location prompts you to pick a SAF folder via “New folder / Custom location”.</li>
 <li>SMB uploads each finished segment in the background and creates missing folders; credentials stay on the device.</li>
 </ul>
 
@@ -205,7 +210,7 @@ th{background:var(--chip)}
 <p class="tip">These triggers are only listened to while recording or monitoring, and unregistered when stopped.</p>
 
 <h2 id="m9">9. Permission centre</h2>
-<p>“Settings → App permissions” lists 14 permissions and system capabilities with app-detected <strong>granted / partially granted / not granted</strong> status, and jumps to the right system page (overlay, battery whitelist, full-screen intent, write settings…).</p>
+<p>“Settings → App permissions” starts with a switch to “notify missing permissions on the preview screen”. The permission centre lists 14 permissions and system capabilities (camera, microphone, photos read/write, media read/write, notifications, coarse/fine location, internet, network state, nearby devices/Bluetooth, display over other apps, show on lock screen, send SMS, place call) with app-detected <strong>granted / partially granted / not granted</strong> status; tapping most items opens app details, while display-over-other-apps opens the overlay permission page.</p>
 <p>A <strong>battery optimisation whitelist</strong> card at the bottom lets you add the app in one tap — the key step for stable background recording.</p>
 
 <h2 id="m10">10. Debug mode</h2>
@@ -217,18 +222,11 @@ th{background:var(--chip)}
 </ul>
 <div class="tip">Stopping recording or monitoring <strong>keeps debug mode</strong>. Tap the debug icon at the top-left, the close button next to it, or press Back to exit to Settings → Experimental.</div>
 
-<h2 id="m11">11. History and events</h2>
-<ul>
-<li><strong>List</strong>: grouped by date with duration and event count, 6 sort modes, sharing.</li>
-<li><strong>Player</strong>: play/pause, seek, jump by the configured step, delete.</li>
-<li><strong>Event tags</strong>: only events within <strong>±0.5 seconds</strong> of the playhead are shown; the strip scrolls horizontally.</li>
-<li><strong>Event details</strong>: all events of that recording (time, type, duration).</li>
-</ul>
-
 <h2 id="m11">11. History, playback and playback settings</h2>
 <h3>11.1 History list</h3>
 <ul>
-<li>Newest first, showing date, duration, size and event count, with search, sorting, multi-select delete and share.</li>
+<li>Newest first, showing date, duration, size and event count, with search, 6 sort modes, multi-select (select all / clear selection) delete and share; deleting asks for confirmation.</li>
+<li>Indexes, thumbnails, playback, sharing and deletion work for recordings in the system gallery, app-internal storage and SAF custom folders.</li>
 <li>Tap to open playback; records without video only list events.</li>
 </ul>
 <h3>11.2 Playback page</h3>
@@ -238,6 +236,8 @@ th{background:var(--chip)}
 <li>With "Show event ranges on the progress bar" enabled, events are overlaid in translucent type colours (overlaps blend); <strong>system events such as monitoring/recording start and stop are hidden</strong>.</li>
 <li>The top row shows date, wall-clock time, frame rate and location, each toggleable.</li>
 <li>Tapping an event seeks to it and keeps the current play/pause state.</li>
+<li>The event list supports search, type filters and sorting by time/type, and “Export events” shares a CSV file; event tags below the player show only events within <strong>±0.5 seconds</strong> of the playhead and scroll horizontally.</li>
+<li><strong>Event details</strong>: all events of that recording (time, type, duration).</li>
 </ul>
 <h3>11.3 Event merging and date dividers</h3>
 <ul>
@@ -256,14 +256,16 @@ th{background:var(--chip)}
 A: Allow background activity, disable battery optimisation, join the battery whitelist, and permit auto-start.</p>
 <p><strong>Q: Where are my videos?</strong><br>
 A: By default in the gallery under <code>Movies/SleepyMonitor</code>; otherwise check your custom or app-internal folder.</p>
+<p><strong>Q: “Hide from gallery” cannot be enabled, or a storage change is rejected?</strong><br>
+A: Public system folders such as <code>Movies</code> and <code>Recordings</code> cannot hold <code>.nomedia</code>. Pick a SAF folder via “New folder / Custom location” under Storage location, or use an app-internal folder, then enable it again; switching to a non-writable folder is also rejected with a hint.</p>
 <p><strong>Q: Why does a larger frame-skip value reduce quality?</strong><br>
 A: It lowers the recording frame rate to save storage; set it back to a small value (<code>1</code> = no skipping) for smooth video.</p>
 <p><strong>Q: Will the flashlight alert loop?</strong><br>
 A: No; frame-change triggers are auto-exempted while it flashes and shortly after.</p>
 <p><strong>Q: A mapping card is configured but nothing alerts.</strong><br>
-A: check ① the card is enabled ② the trigger is in “WHEN” ③ “IF” conditions can be met (time range / latch) ④ the mode is Mapping ⑤ the action is implemented (see badges in 4.2).</p>
+A: check ① the card is enabled ② the trigger is in “WHEN” ③ “IF” conditions can be met (time range / latch) ④ the mode is Mapping ⑤ action parameters, SMS/call numbers, URLs and permissions are complete.</p>
 <p><strong>Q: Where is the high-temperature frame drop?</strong><br>
-A: “Settings → Sampling → Other → Auto frame-drop when hot”.</p>
+A: Enable “Experimental → Advanced settings” first, then go to “Sampling → Other → Auto frame-drop when hot”.</p>
 <p><strong>Q: How do I report a problem?</strong><br>
 A: “About → Export logs”, plus a screenshot of the debug page (FPS / temperature / current status).</p>
 
