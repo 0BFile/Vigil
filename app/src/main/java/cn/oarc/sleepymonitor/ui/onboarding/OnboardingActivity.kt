@@ -227,7 +227,7 @@ private fun WelcomePage(versionName: String, onSkip: () -> Unit, onNext: () -> U
             Spacer(Modifier.height(32.dp))
             Row(verticalAlignment = Alignment.Bottom) {
                 Text(
-                    text = "Sleepy Monitor",
+                    text = I18n.t("觉"),
                     color = MaterialTheme.colorScheme.onSurface,
                     fontSize = 30.sp,
                     fontWeight = FontWeight.Bold,
@@ -385,7 +385,7 @@ private fun PrivacyPage(onOpenDoc: (String) -> Unit, onAgree: () -> Unit) {
                 .verticalScroll(rememberScrollState()),
         ) {
             Text(
-                text = I18n.t("Sleepy Monitor 是一款 Android 设备监控工具，请在使用前仔细阅读以下条款：\n\n") +
+                text = I18n.t("觉（Vigil）是一款 Android 设备监控工具，请在使用前仔细阅读以下条款：\n\n") +
                     I18n.t("1. 本应用仅供在您拥有合法使用权的场所使用。您有责任确保监控行为符合当地法律法规。\n\n") +
                     I18n.t("2. 请勿将本应用用于侵犯他人隐私、偷拍偷录或其他任何非法目的。\n\n") +
                     I18n.t("3. 所有数据均在设备本地处理，本应用不收集、不上传您的任何个人信息。\n\n") +

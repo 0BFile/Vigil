@@ -2,6 +2,7 @@ package cn.oarc.sleepymonitor.ui.i18n
 
 // 中文 → English 词典（用于 I18n.t()）。键为源码中的中文字面量。
 val ZH_EN: Map<String, String> = mapOf(
+    "觉" to "Vigil",
     "画面变化" to "Motion",
     "画面变动" to "Frame change",
     "人形检测" to "Person detected",
@@ -653,13 +654,13 @@ val ZH_EN: Map<String, String> = mapOf(
     "无法开始录制: " to "Cannot start recording: ",
     "录制失败(" to "Recording failed (",
     "生物识别验证" to "Biometric verification",
-    "验证以进入 SleepyMonitor" to "Verify to open SleepyMonitor",
+    "验证以进入觉" to "Verify to open Vigil",
     "验证以打开设置" to "Verify to open settings",
     "验证以打开历史记录" to "Verify to open history",
     "已锁定" to "Locked",
     "通过生物识别验证后可继续使用" to "Verify with biometrics to continue",
     "重新验证" to "Retry verification",
-    "Sleepy Monitor 告警" to "Sleepy Monitor Alert",
+    "觉 告警" to "Vigil Alert",
     "告警通知" to "Alert notifications",
     "录制失败" to "Recording failed",
     "监测抽帧、触发测试、保活间隔" to "Frame skip, trigger tests, keepalive",
@@ -685,8 +686,8 @@ val ZH_EN: Map<String, String> = mapOf(
     "陀螺仪" to "Gyroscope",
     "成功率" to "Success ",
     "，平均延迟 " to ", average ",
-    "Sleepy Monitor 是一款 Android 设备监控工具，请在使用前仔细阅读以下条款：\n\n" to
-        "Sleepy Monitor is an Android device monitoring tool. Please read the following terms before use:\n\n",
+    "觉（Vigil）是一款 Android 设备监控工具，请在使用前仔细阅读以下条款：\n\n" to
+        "Vigil is an Android device monitoring tool. Please read the following terms before use:\n\n",
     "1. 本应用仅供在您拥有合法使用权的场所使用。您有责任确保监控行为符合当地法律法规。\n\n" to
         "1. This app may only be used in places you are legally entitled to monitor. You are responsible for compliance with local laws.\n\n",
     "2. 请勿将本应用用于侵犯他人隐私、偷拍偷录或其他任何非法目的。\n\n" to

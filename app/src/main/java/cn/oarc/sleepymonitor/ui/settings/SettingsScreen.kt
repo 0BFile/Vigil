@@ -2522,9 +2522,7 @@ private fun AboutGroupPage(settings: AppSettings, onOpenHelp: () -> Unit) {
     val versionCode = pkgInfo?.let {
         androidx.core.content.pm.PackageInfoCompat.getLongVersionCode(it)
     } ?: 0L
-    val appName = runCatching {
-        context.packageManager.getApplicationLabel(context.applicationInfo).toString()
-    }.getOrDefault("Sleepy Monitor")
+    val appName = I18n.t("觉")
     val appIcon = remember(context) {
         runCatching {
             val d = androidx.core.content.ContextCompat.getDrawable(context, context.applicationInfo.icon)

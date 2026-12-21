@@ -161,7 +161,7 @@ class MainActivity : ComponentActivity() {
                         val reqId = startBiometricPrompt(
                             this@MainActivity,
                             title = I18n.t("生物识别验证"),
-                            subtitle = I18n.t("验证以进入 SleepyMonitor"),
+                            subtitle = I18n.t("验证以进入觉"),
                             negativeText = I18n.t("取消"),
                         )
                         if (awaitBiometric(reqId)) {

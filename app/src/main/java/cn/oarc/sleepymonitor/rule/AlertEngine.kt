@@ -220,7 +220,7 @@ class AlertEngine(
             )
             val notification = NotificationCompat.Builder(context, CHANNEL_ID)
                 .setSmallIcon(context.applicationInfo.icon)
-                .setContentTitle(I18n.t("Sleepy Monitor 告警"))
+                .setContentTitle(I18n.t("觉 告警"))
                 .setContentText(renderContent(action.label, action.time, template))
                 .setAutoCancel(true)
                 .build()

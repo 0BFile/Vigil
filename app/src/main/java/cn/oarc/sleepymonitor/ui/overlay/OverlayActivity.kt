@@ -104,7 +104,7 @@ private fun OverlayCard(
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
             Text(
-                text = "Sleepy Monitor",
+                text = I18n.t("觉"),
                 color = MaterialTheme.colorScheme.onSurface,
                 fontSize = 20.sp,
                 lineHeight = 22.sp,

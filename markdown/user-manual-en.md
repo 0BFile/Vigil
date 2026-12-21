@@ -1,9 +1,9 @@
-# Sleepy Monitor User Manual
+# Vigil User Manual
 
-> Version: 0.11.21 (218) ｜ Updated: 2026-12-22 ｜ Applies to: Sleepy Monitor (cn.oarc.sleepymonitor)
+> Version: 1.0beta (219) ｜ Updated: 2026-12-22 ｜ Applies to: Vigil (cn.oarc.sleepymonitor)
 > 中文版：[user-manual.md](user-manual.md)
 
-Sleepy Monitor turns your phone into a "watchdog camera": it records continuously while the screen is off or in the background, and alerts you by rule when it detects frame changes, people, sound, device movement or device-state changes. By default all data stays on the device.
+Vigil turns your phone into a "watchdog camera": it records continuously while the screen is off or in the background, and alerts you by rule when it detects frame changes, people, sound, device movement or device-state changes. By default all data stays on the device.
 
 ---
 

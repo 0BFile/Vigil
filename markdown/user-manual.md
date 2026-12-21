@@ -1,9 +1,9 @@
-# Sleepy Monitor 用户手册
+# 觉（Vigil）用户手册
 
-> 版本：0.11.21 (218) ｜ 更新：2026-12-22 ｜ 适用：Sleepy Monitor（cn.oarc.sleepymonitor）
+> 版本：1.0beta (219) ｜ 更新：2026-12-22 ｜ 适用：觉（Vigil）（cn.oarc.sleepymonitor）
 > English version: [user-manual-en.md](user-manual-en.md)
 
-Sleepy Monitor 是一款把手机变成「值守看护相机」的监控应用：在锁屏或后台持续录像，并在检测到画面变化、人形、声音、设备移动或设备状态变化时按规则告警，全部数据默认只留在本机。
+觉（Vigil）是一款把手机变成「值守看护相机」的监控应用：在锁屏或后台持续录像，并在检测到画面变化、人形、声音、设备移动或设备状态变化时按规则告警，全部数据默认只留在本机。
 
 ---
 
