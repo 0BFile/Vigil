@@ -22,5 +22,5 @@ dependencyResolutionManagement {
     }
 }
 
-rootProject.name = "SleepyMonitor"
+rootProject.name = "Vigil"
 include(":app")

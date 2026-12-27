@@ -2510,7 +2510,7 @@ private fun PlaybackGroupPage(
 }
 
 /** 项目地址（显示在「关于」顶部卡片，按需修改） */
-private const val PROJECT_URL = "https://github.com/oarc/SleepyMonitor"
+private const val PROJECT_URL = "https://github.com/0BFile/Vigil"
 
 @Composable
 private fun AboutGroupPage(settings: AppSettings, onOpenHelp: () -> Unit) {

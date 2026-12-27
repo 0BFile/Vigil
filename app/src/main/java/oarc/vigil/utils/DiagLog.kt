@@ -73,7 +73,7 @@ object DiagLog {
             val ts = SimpleDateFormat("yyyyMMdd-HHmmss", Locale.US).format(Date())
             File(dir, "diag_$ts.log").apply {
                 appendText(
-                    "# SleepyMonitor diag session " +
+                    "# Vigil diag session " +
                         SimpleDateFormat("yyyy-MM-dd HH:mm:ss", Locale.US).format(Date()) +
                         " v" + appVersion(context) + "\n",
                 )
