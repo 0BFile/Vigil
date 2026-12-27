@@ -1,0 +1,98 @@
+name: Pre-release
+
+on:
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: 'Release tag (optional; default: v<version>-pre.<run_number>)'
+        required: false
+        default: ''
+  push:
+    branches:
+      - main
+    paths-ignore:
+      - 'README.md'
+      - 'README_ZH.md'
+      - 'LICENSE'
+      - 'markdown/**'
+      - '.idea/**'
+
+permissions:
+  contents: write
+
+concurrency:
+  group: pre-release-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  build:
+    name: Build debug APK and publish pre-release
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up JDK 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - name: Set up Gradle
+        uses: gradle/actions/setup-gradle@v4
+
+      - name: Resolve release metadata
+        id: meta
+        shell: bash
+        run: |
+          VERSION_NAME=$(grep -E 'versionName = ' app/build.gradle.kts | sed -E 's/.*"([^"]+)".*/\1/')
+          VERSION_CODE=$(grep -E 'versionCode = ' app/build.gradle.kts | sed -E 's/[^0-9]//g')
+          TAG='${{ inputs.tag }}'
+          if [ -z "$TAG" ]; then
+            TAG="v${VERSION_NAME}-pre.${GITHUB_RUN_NUMBER}"
+          fi
+          APK_NAME="vigil-${VERSION_NAME}-build${VERSION_CODE}-debug.apk"
+          echo "version_name=${VERSION_NAME}" >> "$GITHUB_OUTPUT"
+          echo "version_code=${VERSION_CODE}" >> "$GITHUB_OUTPUT"
+          echo "tag=${TAG}" >> "$GITHUB_OUTPUT"
+          echo "apk_name=${APK_NAME}" >> "$GITHUB_OUTPUT"
+          echo "Version: ${VERSION_NAME} (${VERSION_CODE}), tag: ${TAG}, APK: ${APK_NAME}"
+
+      - name: Make Gradle wrapper executable
+        run: chmod +x ./gradlew
+
+      - name: Unit tests and build debug APK
+        run: ./gradlew :app:testDebugUnitTest :app:assembleDebug --console=plain --no-daemon
+
+      - name: Prepare release files
+        shell: bash
+        run: |
+          mkdir -p dist
+          cp app/build/outputs/apk/debug/app-debug.apk "dist/${{ steps.meta.outputs.apk_name }}"
+          (cd dist && sha256sum *.apk > SHA256SUMS.txt)
+          ls -lh dist
+
+      - name: Upload workflow artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: vigil-pre-release-${{ steps.meta.outputs.version_name }}-build${{ github.run_number }}
+          path: dist/*
+          retention-days: 14
+
+      - name: Publish GitHub pre-release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ${{ steps.meta.outputs.tag }}
+          name: Vigil ${{ steps.meta.outputs.version_name }} pre-release
+          prerelease: true
+          files: dist/*
+          body: |
+            Automated pre-release build from `${{ github.sha }}` on `${{ github.ref_name }}`.
+
+            - Version: `${{ steps.meta.outputs.version_name }}` (`${{ steps.meta.outputs.version_code }}`)
+            - Package: `oarc.vigil`
+            - APK: debug-signed test build, arm64-v8a, Android 10+ (API 29+)
+            - Includes unit test run and SHA-256 checksums
+
+            This is a pre-release test build. See the repository README for features, permissions, privacy and license details.
