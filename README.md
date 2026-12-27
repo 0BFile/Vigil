@@ -10,6 +10,8 @@
 
 `Android 10+ (API 29)` · `Kotlin` · `Jetpack Compose` · `CameraX` · `1.0beta (219)`
 
+<p>简体中文 · <a href="README_EN.md">English</a></p>
+
 </div>
 
 ---
