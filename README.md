@@ -165,7 +165,6 @@ This is `1.0beta`; Debug builds and basic unit tests pass, while automated testi
 - History currently scans the media store and recording logs on load; index/thumbnail caching can be added for large libraries.
 - Frame analysis converts and scales bitmaps per frame; buffer reuse and fewer copies can reduce CPU and memory pressure.
 - Planned: unit tests for the rule engine and file naming/storage logic, regression tests for mapping cards and alert chains, and multi-device background stability and battery tests.
-- Open-source license: add a root `LICENSE` file before publishing.
 
 ## Contributing
 
@@ -175,6 +174,8 @@ This is `1.0beta`; Debug builds and basic unit tests pass, while automated testi
 4. Describe the change, test method and impact in your PR.
 
 ## Acknowledgements & license
+
+This project is licensed under the [MIT + No Capture License (MITNC-1.1)](LICENSE), the current version of the [MIT-No Claude / MITNC license](https://github.com/the-shop/mitnc) (frozen v1.0: `MITNC-1.0`). It is a source-available license, not OSI Open Source; see [LICENSE](LICENSE) for the full terms.
 
 This app uses AndroidX / Jetpack, Jetpack Compose, CameraX, Room, DataStore, Navigation Compose, Google ML Kit, jcifs-ng and other open-source or third-party components. See [Open-source notices](app/src/main/assets/licenses_en.html) for the full list and licenses.
 

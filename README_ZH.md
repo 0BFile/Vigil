@@ -165,7 +165,6 @@ adb install -r app/build/outputs/apk/debug/app-debug.apk
 - 历史记录目前会在载入时扫描媒体库与录像日志；数据量大时可进一步引入索引缓存与缩略图缓存。
 - 画面分析存在逐帧位图转换与缩放开销，后续可复用缓冲区/减少拷贝以降低 CPU 与内存压力。
 - 计划补充：核心规则引擎与文件命名/存储逻辑单元测试、映射卡与告警链路回归测试、多机型后台稳定性与耗电测试。
-- 开源许可证：发布前请在仓库根目录添加 `LICENSE` 文件。
 
 ## 参与贡献
 
@@ -175,6 +174,8 @@ adb install -r app/build/outputs/apk/debug/app-debug.apk
 4. 在合并请求中说明变更内容、测试方式与影响范围
 
 ## 致谢与许可
+
+本项目采用 [MIT + No Capture License（MITNC-1.1）](LICENSE) 授权，即 [MIT-No Claude / MITNC 许可](https://github.com/the-shop/mitnc) 的当前版本（v1.0 已冻结为 `MITNC-1.0`）。该许可属于源码可用许可，并非 OSI 开源许可；完整条款见 [LICENSE](LICENSE)。
 
 本应用使用 AndroidX / Jetpack、Jetpack Compose、CameraX、Room、DataStore、Navigation Compose、Google ML Kit、jcifs-ng 等开源与第三方组件；完整列表与许可证见[开源项目使用声明](app/src/main/assets/licenses.html)。
 
