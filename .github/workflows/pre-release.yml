@@ -32,6 +32,9 @@ jobs:
     steps:
       - name: Checkout
         uses: actions/checkout@v4
+        with:
+          # The repository uses SHA-256 Git object format; fetch refs instead of fetching github.sha directly.
+          fetch-depth: 0
 
       - name: Set up JDK 17
         uses: actions/setup-java@v4
