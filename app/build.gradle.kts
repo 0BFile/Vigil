@@ -5,13 +5,13 @@ plugins {
 }
 
 android {
-    namespace = "cn.oarc.sleepymonitor"
+    namespace = "oarc.vigil"
     compileSdk {
         version = release(37)
     }
 
     defaultConfig {
-        applicationId = "cn.oarc.sleepymonitor"
+        applicationId = "oarc.vigil"
         minSdk = 29
         targetSdk = 37
         versionCode = 219

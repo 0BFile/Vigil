@@ -3,8 +3,8 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=yes">
-<meta name="description" content="觉（Vigil）隐私政策：说明应用在设备本地处理的信息、用途、存储位置与用户权利。">
-<title>隐私政策 - 觉（Vigil）</title>
+<meta name="description" content="觉隐私政策：说明应用在设备本地处理的信息、用途、存储位置与用户权利。">
+<title>隐私政策 - 觉</title>
 <style>
 *{margin:0;padding:0;box-sizing:border-box}
 :root{
@@ -42,7 +42,7 @@ th{background:var(--chip)}
 <body>
 <div class="top">
   <h1>隐私政策</h1>
-  <div class="meta">觉 · Vigil v1.0beta (219) ｜ 最近更新：2026-12-22</div>
+  <div class="meta">觉 v1.0beta (219) ｜ 最近更新：2026-12-22</div>
 </div>
 <div class="wrap">
 <div class="card">
@@ -100,14 +100,14 @@ th{background:var(--chip)}
 <tr><th>选项</th><th>路径</th><th>说明</th></tr>
 <tr><td>默认视频目录</td><td><code>Movies/SleepyMonitor</code></td><td>系统相册可见</td></tr>
 <tr><td>默认音频目录</td><td><code>Recordings/SleepyMonitor</code></td><td>系统录音可见</td></tr>
-<tr><td>App 内部目录</td><td><code>Android/data/cn.oarc.sleepymonitor/files/record/…</code></td><td>卸载应用时删除</td></tr>
+<tr><td>应用内部目录</td><td><code>Android/data/oarc.vigil/files/record/…</code></td><td>卸载应用时删除</td></tr>
 <tr><td>自定义目录</td><td>你通过系统文件选择器（SAF）授权的任意文件夹</td><td>本应用仅访问所选目录，不申请「所有文件访问」权限</td></tr>
 <tr><td>SMB 网络存储</td><td>你填写的 <code>smb://…</code> 共享</td><td><strong>仅在你开启后</strong>，每个视频分片结束后经局域网 SMB 上传，凭据仅保存在本机</td></tr>
 </table>
-<p>开启「隐藏相册」时，本应用会在 App 内部目录或通过系统选择器授权的可写 SAF 目录中写入 <code>.nomedia</code>，使相册不展示该目录；系统公共目录（如 <code>Movies</code>、<code>Recordings</code>）无法写入 <code>.nomedia</code>，此时应用会提示改用 SAF 目录。隐式收音产生的临时音频保存在应用私有目录，停止隐式收音后按你的音频存储设置保存。</p>
+<p>开启「隐藏相册」时，本应用会在 应用内部目录或通过系统选择器授权的可写 SAF 目录中写入 <code>.nomedia</code>，使相册不展示该目录；系统公共目录（如 <code>Movies</code>、<code>Recordings</code>）无法写入 <code>.nomedia</code>，此时应用会提示改用 SAF 目录。隐式收音产生的临时音频保存在应用私有目录，停止隐式收音后按你的音频存储设置保存。</p>
 
 <h2 id="s5">五、识别与模型</h2>
-<p>人形检测使用 Google ML Kit 人体关键点模型，<strong>在设备本地推理</strong>，帧数据不会离开手机。画面变化、声音与设备移动检测同样在本地完成。</p>
+<p>人形检测使用 Google ML Kit 人体关键点模型，<strong>在设备本地推理</strong>，帧数据不会离开设备。画面变化、声音与设备移动检测同样在本地完成。</p>
 <p class="note"><strong>准确性：</strong>识别与检测结果仅供参考，可能受环境、设备性能与参数设置影响而出现误报、漏报、延迟或无法识别，不应作为安全、安防、医疗或法律等关键决策的唯一依据。</p>
 <p class="note">本版本不提供物品识别、动作识别与手势识别（需要额外模型），界面中也没有这些检测项，不会上传或分析相关画面。</p>
 
@@ -135,10 +135,10 @@ th{background:var(--chip)}
 <tr><td>通知</td><td>告警通知</td><td>无通知告警</td></tr>
 <tr><td>位置</td><td>位置水印与位置记录</td><td>不记录位置</td></tr>
 <tr><td>短信 / 电话</td><td>你主动配置的告警动作</td><td>对应动作不可用</td></tr>
-<tr><td>悬浮窗</td><td>黑屏遮挡；离开 App 时的悬浮窗或透明浮窗保活</td><td>无法使用相应功能（画中画不需要此权限）</td></tr>
+<tr><td>悬浮窗</td><td>黑屏遮挡；离开应用 时的悬浮窗或透明浮窗保活</td><td>无法使用相应功能（画中画不需要此权限）</td></tr>
 <tr><td>附近设备（蓝牙）</td><td>蓝牙断开触发（Android 12+ 使用附近设备权限，旧版本使用蓝牙权限）</td><td>对应触发不可用</td></tr>
 <tr><td>网络访问</td><td>IP 监测、curl/wget、SMB（联网权限、网络状态权限、Wi-Fi 状态）</td><td>对应网络功能不可用</td></tr>
-<tr><td>相册/媒体读取（相册读写、媒体读写）</td><td>在历史记录中读取、索引系统相册中的录像与音频</td><td>历史记录无法读取系统相册媒体，可使用 App 内部或 SAF 自定义目录</td></tr>
+<tr><td>相册/媒体读取（相册读写、媒体读写）</td><td>在历史记录中读取、索引系统相册中的录像与音频</td><td>历史记录无法读取系统相册媒体，可使用 应用内部或 SAF 自定义目录</td></tr>
 </table>
 <p>你可在「设置 → 应用权限管理」逐项查看授权状态，并跳转系统设置修改。应用还会使用前台服务与唤醒锁以维持录制稳定性。</p>
 <p class="note">本应用不申请「所有文件访问」（MANAGE_EXTERNAL_STORAGE）或无障碍权限；需要访问系统默认目录以外的位置时，仅通过系统文件选择器（SAF）授权访问你所选择的目录。</p>
@@ -153,7 +153,7 @@ th{background:var(--chip)}
 <p>功能变化时本政策会同步更新，更新后的版本与日期显示在页首。重大变更会在应用内提示。</p>
 
 <h2 id="s12">十二、反馈与联系</h2>
-<p>如对本政策有疑问，可通过「设置 → 关于 → 反馈与建议」或项目仓库的 Issue 反馈。</p>
+<p>如对本政策有疑问，可通过「设置 → 关于 → 反馈与建议」或项目仓库的反馈渠道反馈。</p>
 
 <div class="warn">本应用仅可用于本人拥有或已获得明确授权的场所。请勿用于侵犯隐私、秘密拍摄或任何违法用途，并遵守所在地法律法规。</div>
 

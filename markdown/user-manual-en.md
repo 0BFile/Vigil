@@ -1,7 +1,7 @@
 # Vigil User Manual
 
-> Version: 1.0beta (219) ｜ Updated: 2026-12-22 ｜ Applies to: Vigil (cn.oarc.sleepymonitor)
-> 中文版：[user-manual.md](user-manual.md)
+> Version: 1.0beta (219) ｜ Updated: 2026-12-22 ｜ Applies to: Vigil (oarc.vigil)
+> Chinese version: [user-manual.md](user-manual.md)
 
 Vigil turns your phone into a "watchdog camera": it records continuously while the screen is off or in the background, and alerts you by rule when it detects frame changes, people, sound, device movement or device-state changes. By default all data stays on the device.
 
@@ -149,7 +149,7 @@ Presets let you **switch quickly between multiple trigger/alert configurations**
 ### 6.2 Storage locations
 
 - **Default folders**: video `Movies/SleepyMonitor` (also `DCIM/SleepyMonitor`, `Pictures/SleepyMonitor`), audio `Recordings/SleepyMonitor` (also `Music/SleepyMonitor`).
-- **App-internal folder**: `Android/data/cn.oarc.sleepymonitor/files/record/...` (removed on uninstall).
+- **App-internal folder**: `Android/data/oarc.vigil/files/record/...` (removed on uninstall).
 - **Custom folder**: any folder granted via the system file picker (SAF); records to a temp file, then moves it. The app only accesses the selected folder and does not request "all files access".
 - **Hide from gallery**: writes `.nomedia` only in app-internal folders or writable SAF custom folders; public system folders such as `Movies/…` cannot hold it and unsupported locations are rejected with a hint.
 - **SMB network storage**: enable it and fill in `smb://server/share` plus username/password/domain (all may be left empty for anonymous access); every finished segment is uploaded in the background and missing folders are created automatically.

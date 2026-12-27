@@ -100,14 +100,14 @@ th{background:var(--chip)}
 <tr><th>Option</th><th>Path</th><th>Notes</th></tr>
 <tr><td>Default video folder</td><td><code>Movies/SleepyMonitor</code></td><td>Visible in the system gallery</td></tr>
 <tr><td>Default audio folder</td><td><code>Recordings/SleepyMonitor</code></td><td>Visible in system recorders</td></tr>
-<tr><td>App-internal folder</td><td><code>Android/data/cn.oarc.sleepymonitor/files/record/…</code></td><td>Deleted when the app is uninstalled</td></tr>
+<tr><td>App-internal folder</td><td><code>Android/data/oarc.vigil/files/record/…</code></td><td>Deleted when the app is uninstalled</td></tr>
 <tr><td>Custom folder</td><td>Any folder you authorise through the system file picker (SAF)</td><td>The app only accesses the selected folder and does not request “all files access”</td></tr>
 <tr><td>SMB storage</td><td>The <code>smb://…</code> share you configure</td><td><strong>Only when enabled</strong>; uploaded over the LAN after each video segment; credentials stay on this device</td></tr>
 </table>
 <p>With “hide from gallery” enabled, the app writes <code>.nomedia</code> in app-internal folders or writable SAF folders you selected; public system folders such as <code>Movies</code> and <code>Recordings</code> cannot hold <code>.nomedia</code>, in which case the app prompts you to pick a SAF folder. Temporary audio from hidden recording is kept in the app-private folder and saved to your audio storage location when hidden recording stops.</p>
 
 <h2 id="s5">5. Detection and models</h2>
-<p>Human detection uses Google ML Kit pose keypoints and runs <strong>on-device</strong>; frames never leave the phone. Frame-change, sound and motion detection are equally local.</p>
+<p>Human detection uses Google ML Kit pose keypoints and runs <strong>on-device</strong>; frames never leave the device. Frame-change, sound and motion detection are equally local.</p>
 <p class="note"><strong>Accuracy:</strong> Detection results are for reference only. Environment, device performance and settings may cause false positives, missed detections, delays or failures. Do not use them as the sole basis for critical security, safety, medical or legal decisions.</p>
 <p class="note">Object, action and gesture recognition are not offered in this version (they require extra models); these detections are not listed in the UI and no related frame data is uploaded or analysed.</p>
 

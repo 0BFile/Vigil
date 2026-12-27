@@ -3,8 +3,8 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=yes">
-<meta name="description" content="觉（Vigil）用户手册：快速上手、监测与告警、映射卡与配置集、录制与存储、权限管理、调试模式。">
-<title>用户手册 - 觉（Vigil）</title>
+<meta name="description" content="觉用户手册：快速上手、监测与告警、映射卡与配置集、录制与存储、权限管理、调试模式。">
+<title>用户手册 - 觉</title>
 <style>
 *{margin:0;padding:0;box-sizing:border-box}
 :root{
@@ -44,12 +44,12 @@ th{background:var(--chip)}
 <body>
 <div class="top">
   <h1>用户手册</h1>
-  <div class="meta">觉 · Vigil v1.0beta (219) ｜ 最近更新：2026-12-22</div>
+  <div class="meta">觉 v1.0beta (219) ｜ 最近更新：2026-12-22</div>
 </div>
 <div class="wrap">
 <div class="card">
 
-<p>觉（Vigil）把手机变成「值守看护相机」：在锁屏或后台持续录像，并在检测到画面变化、人形、声音、设备移动或设备状态变化时按规则告警。全部数据默认只留在本机。</p>
+<p>觉把设备变成「值守看护相机」：在锁屏或后台持续录像，并在检测到画面变化、人形、声音、设备移动或设备状态变化时按规则告警。全部数据默认只留在本机。</p>
 
 <div class="toc">
   <p>目录</p>
@@ -186,12 +186,12 @@ th{background:var(--chip)}
 <tr><th>位置</th><th>路径</th></tr>
 <tr><td>默认视频</td><td><code>Movies/SleepyMonitor</code>（另可选 <code>DCIM/SleepyMonitor</code>、<code>Pictures/SleepyMonitor</code>）</td></tr>
 <tr><td>默认音频</td><td><code>Recordings/SleepyMonitor</code>（另可选 <code>Music/SleepyMonitor</code>）</td></tr>
-<tr><td>App 内部</td><td><code>Android/data/cn.oarc.sleepymonitor/files/record/…</code>（卸载即删）</td></tr>
+<tr><td>应用内部</td><td><code>Android/data/oarc.vigil/files/record/…</code>（卸载即删）</td></tr>
 <tr><td>自定义目录</td><td>通过系统文件选择器（SAF）授权的任意文件夹；仅访问所选目录，不申请「所有文件访问」权限（先录临时文件，结束后搬运过去）</td></tr>
 <tr><td>SMB 网络存储</td><td><code>smb://服务器/共享目录</code> + 用户名/密码/域（可留空匿名）</td></tr>
 </table>
 <ul>
-<li>「隐藏相册」仅在 App 内部目录或可写的 SAF 自定义目录中写入 <code>.nomedia</code>；<code>Movies/…</code> 等系统公共目录无法写入，开启或更改到不受支持的位置时会提示并引导通过「新建目录 / 自定义位置」选择 SAF 目录。</li>
+<li>「隐藏相册」仅在 应用内部目录或可写的 SAF 自定义目录中写入 <code>.nomedia</code>；<code>Movies/…</code> 等系统公共目录无法写入，开启或更改到不受支持的位置时会提示并引导通过「新建目录 / 自定义位置」选择 SAF 目录。</li>
 <li>SMB 在每个分片结束后于后台上传，目录不存在会自动创建；凭据只存在本机。</li>
 </ul>
 
@@ -220,13 +220,13 @@ th{background:var(--chip)}
 <li><strong>右侧</strong>：日期时间、录制 / 监测状态、录制时长、负载与权限提示，以及经纬度、FPS、设备温度、网络、蓝牙和电量；</li>
 <li>面板控制区与标准预览完全一致（同一套「录制 / 终止 / 监测」药丸）。</li>
 </ul>
-<div class="tip">结束录制或监测后<strong>仍保持调试模式</strong>；点左上角 debug 图标、其右侧的关闭按钮或按返回键退出，并自动回到「设置 → 实验性设置」。</div>
+<div class="tip">结束录制或监测后<strong>仍保持调试模式</strong>；点左上角 调试图标、其右侧的关闭按钮或按返回键退出，并自动回到「设置 → 实验性设置」。</div>
 
 <h2 id="m11">11. 历史、回放与播放设置</h2>
 <h3>11.1 历史列表</h3>
 <ul>
 <li>按时间倒序排列，显示日期、时长、大小与事件数量，支持搜索、6 种排序、多选（全选/取消全选）删除与分享；删除前会确认。</li>
-<li>支持系统相册、App 内部目录与 SAF 自定义目录中的录像索引、缩略图、播放、分享与删除。</li>
+<li>支持系统相册、应用内部目录与 SAF 自定义目录中的录像索引、缩略图、播放、分享与删除。</li>
 <li>点击进入播放详情；无视频的记录只能查看事件。</li>
 </ul>
 <h3>11.2 播放页</h3>
@@ -257,7 +257,7 @@ A：允许后台运行、关闭电池优化、加入电池白名单，并在自�
 <p><strong>Q：录像文件在哪里？</strong><br>
 A：默认在系统相册 <code>Movies/SleepyMonitor</code>；若设置了自定义或内部目录，请到对应位置查看。</p>
 <p><strong>Q：隐藏相册开关无法开启，或切换存储位置后被拒绝？</strong><br>
-A：系统公共目录（如 <code>Movies</code>、<code>Recordings</code>）无法写入 <code>.nomedia</code>。请到「存储位置」使用「新建目录 / 自定义位置」通过系统文件选择器选择 SAF 目录，或改用 App 内部目录后再开启；切换到不可写目录时也会提示并阻止。</p>
+A：系统公共目录（如 <code>Movies</code>、<code>Recordings</code>）无法写入 <code>.nomedia</code>。请到「存储位置」使用「新建目录 / 自定义位置」通过系统文件选择器选择 SAF 目录，或改用 应用内部目录后再开启；切换到不可写目录时也会提示并阻止。</p>
 <p><strong>Q：为什么抽帧值越大画质越差？</strong><br>
 A：抽帧降低录制帧率以省空间；需要高流畅度时把值调小（<code>1</code> 为不抽帧）。</p>
 <p><strong>Q：闪光灯告警会不会自己反复触发？</strong><br>
